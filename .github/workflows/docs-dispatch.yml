@@ -1,7 +1,14 @@
 name: Notify Upstream on Merged PR
 
+# 使用 pull_request_target（而非 pull_request）：
+# 社区贡献者的 PR 来自 Fork，GitHub Actions 对 Fork PR 的 `pull_request` 事件
+# 即使在合并后也会清空所有 Secrets；仅 `pull_request_target` 能在受信任的 base
+# 分支上下文中访问 dispatch Secret。
+#
+# 安全保证：本工作流严禁 checkout 任何 PR 代码，仅在维护者合并到 main 后向
+# 上游发送经正则校验的纯数字 PR 编号与 40 位 hex commit SHA。
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
     branches: [main]
 
@@ -18,6 +25,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Validate PR metadata
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "Invalid PR number: $PR_NUMBER" >&2
+            exit 1
+          fi
+          if ! [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid merge commit SHA: $MERGE_SHA" >&2
+            exit 1
+          fi
+
       - name: Mint minimal dispatch GitHub App token
         id: app_token
         uses: actions/create-github-app-token@v2
