@@ -1,70 +1,120 @@
 ---
 title: Hermes Agent
-description: 通过 Hermes Agent 的自定义端点配置接入 Amux AI，运行 hermes model 即可完成设置。
-updatedAt: '2026-08-26'
+seoTitle: 'Hermes Agent 接入 Amux AI：官方插件与自定义端点配置指南'
+description: 通过 Hermes Marketplace 安装官方 Amux AI 插件（推荐），或通过 CC Switch / 自定义端点接入 Amux AI，一站式调用多厂商工具调用模型。
+updatedAt: '2026-12-09'
 group: 最佳实践
 order: 55
 icon: hermesagent
 ---
 
-Hermes Agent 是一款支持多轮工具调用、浏览器自动化、代码执行与文件操作的 Agent 框架，使用 **OpenAI 协议**。
-
-## 推荐：使用 CC Switch 配置
-
-[CC Switch](/integrations/cc-switch) 原生支持 Hermes Agent。添加供应商并填入 Base URL `{{BASE_URL}}` 即可。切换配置后请重启终端。
-
-下文为手动配置步骤。
+Hermes Agent 是一款支持多轮工具调用、浏览器自动化、代码执行与文件操作的 Agent 框架。推荐直接从 [Hermes Marketplace](https://hermesagent.com/marketplace/amuxai) 安装官方 **Amux AI** 插件，一条命令即可免填接口地址、自动同步支持工具调用的模型并识别上下文窗口与推理档位；也可通过 [CC Switch](/integrations/cc-switch) 或自定义端点手动接入。
 
 ## 一、创建 Amux AI 密钥
 
-在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+在控制台的密钥页创建 API 密钥（以 `amux-` 开头）。创建后仍可在该页面随时查看，无需重新生成。
 
-## 二、运行配置向导
+## 二、方式一：安装官方插件（推荐）
+
+官方插件（[Hermes Marketplace](https://hermesagent.com/marketplace/amuxai) · [GitHub](https://github.com/amuxai/hermes-provider-amuxai)）使用纯 Python 标准库构建，开箱提供以下能力：
+
+- **免填接口地址**：默认对接官方网关 `{{BASE_URL}}`，支持 Hermes 多 Profile 密钥隔离。
+- **实时筛选工具调用模型**：自动拉取当前活跃且支持工具调用的对话模型（排除图像、视频与向量模型），断网时自动回退至内置旗舰模型目录。
+- **精准上下文与推理档位**：自动同步各模型及指定上游供应商的上下文窗口、视觉与推理能力，并将 Hermes 推理档位（`minimal` / `low` / `medium` / `high` / `xhigh` / `max`）透传至网关。
+
+### 1. 安装插件
+
+```bash
+hermes plugins install amuxai
+```
+
+### 2. 配置 API 密钥
+
+在当前激活的 Hermes Profile 中设置密钥：
+
+```bash
+hermes config set AMUX_API_KEY "<YOUR_AMUX_API_KEY>"
+```
+
+如需通过私有代理或自定义网关地址访问，可选设置 `AMUX_BASE_URL`：
+
+```bash
+hermes config set AMUX_BASE_URL "{{BASE_URL}}"
+```
+
+### 3. 选择模型并启动
+
+运行交互式向导选择 **Amux AI** 与目标模型，或在命令行直接通过 `--provider` 指定（同时支持别名 `amux` 与 `amux-ai`）：
+
+```bash
+# 交互式选择 Amux AI 及模型
+hermes model
+
+# 或命令行直接指定供应商与模型
+hermes --provider amuxai -m anthropic/claude-sonnet-5-5
+```
+
+新模型上架后，可在会话中执行 `/model --refresh` 立即刷新模型列表缓存。
+
+## 三、方式二：使用 CC Switch 或手动配置自定义端点
+
+### 使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 Hermes Agent。添加供应商并填入 Base URL `{{BASE_URL}}` 即可，切换配置后请重新打开终端。
+
+### 手动运行配置向导
+
+如果不安装插件，可运行交互式向导手动配置自定义端点：
 
 ```bash
 hermes model
 ```
 
-该命令为交互式向导，无需手动编辑配置文件。在供应商列表中选择「自定义端点」（Custom endpoint），依次填写以下配置项：
+在供应商列表中选择「自定义端点」（Custom endpoint），依次填写：
 
 | 配置提示 | 配置值 |
 |---|---|
-| API Base URL | `{{BASE_URL}}` |
+| API Base URL | `{{BASE_URL}}`（**必须包含 `/v1`**） |
 | API Key | 你的 Amux AI 密钥 |
-| 模型名 | 规范模型 ID，例如 `anthropic/claude-opus-5` |
+| 模型名 | 规范模型 ID，例如 `anthropic/claude-sonnet-5-5` |
 
-**必须包含 `/v1`**：OpenAI 客户端会在该地址后直接追加 `/chat/completions`。
+向导会将配置写入 `~/.hermes/config.yaml`，其中 `provider` 为 `custom`，`base_url` 指向上文地址。
 
-## 三、配置文件位置
+## 四、验证与路由策略
 
-向导会将配置写入 `~/.hermes/config.yaml`，其中 `provider` 为 `custom`，`base_url` 指向上文中的服务地址。排查问题时可直接检查该文件。
-
-## 四、验证
+### 验证工具调用链路
 
 启动 Hermes Agent 后，下发一个需要调用工具的简单任务（例如「读取当前目录的 README 并生成摘要」）。由于 Hermes Agent 高度依赖工具调用，仅发送纯文本消息无法验证完整链路。
 
-## 选择模型
+### 按次路由策略与供应商锁定
 
-重新运行 `hermes model` 即可切换模型。
+模型名称需使用规范模型 ID，**不限于 OpenAI 模型**。在控制台对应密钥设置中开启「允许请求覆盖策略」后，可在模型 ID 后添加冒号及后缀（官方插件会自动保留基础模型或目标供应商对应的上下文窗口元数据）：
 
-模型名称需使用规范模型 ID，**不限于 OpenAI 模型**。由于 Hermes Agent 对工具调用能力依赖较高，建议参考模型详情页的能力标注，选择工具调用表现较强的模型。
+- `anthropic/claude-sonnet-5-5:@reliability`（高成功率优先，长任务场景推荐）
+- `anthropic/claude-sonnet-5-5:@price`（价格优先）
+- `anthropic/claude-sonnet-5-5:@latency`（首字延迟优先）
+- `anthropic/claude-sonnet-5-5:anthropic`（锁定指定上游供应商）
 
-如需锁定特定供应商或指定路由策略，可在模型 ID 后添加冒号及后缀（例如 `anthropic/claude-opus-5:@reliability`），详见 [API 参考](/api-reference#模型标识)。在长任务场景下，推荐使用 `:@reliability` 以提升执行稳定性。
+策略规则与故障转移说明详见[路由与故障转移](/docs/routing)与 [API 参考](/api-reference#模型标识)。
 
-## 故障排查
+## 五、故障排查
 
 ### 鉴权失败
 
-请确认密钥复制完整、在控制台中处于启用状态且工作区余额充足。同时确认 Base URL 包含 `/v1`——缺少 `/v1` 同样可能触发鉴权类报错。
+请确认密钥复制完整（无首尾空格或换行符）、在控制台中处于启用状态且工作区余额充足。若使用自定义端点或设置了 `AMUX_BASE_URL`，请同时确认地址包含 `/v1`——缺少 `/v1` 同样可能触发鉴权类报错。
+
+### 新上架模型未出现在列表中
+
+官方插件默认将模型目录缓存 10 分钟。在会话内执行 `/model --refresh` 即可立即拉取最新列表。
 
 ### 配置修改未生效
 
-请重新打开终端，并检查 `~/.hermes/config.yaml`，确认 `provider` 为 `custom` 且 `base_url` 配置正确。
+请重新打开终端，检查当前 Profile 中的 `AMUX_API_KEY` 配置；手动配置方式可检查 `~/.hermes/config.yaml` 中的 `provider` 与 `base_url` 是否正确。
 
 ### 工具调用持续失败
 
-通常与所选模型的工具调用能力有关，而非配置问题。建议切换至工具调用能力更强的模型（参考模型详情页的能力标注）。
+通常与所选模型的工具调用能力有关，而非配置问题。建议优先使用官方插件自动筛选出的支持工具调用的模型，或参考模型详情页的能力标注切换工具调用表现更强的模型。
 
 ### 长任务中途中断
 
-建议添加 `:@reliability` 后缀，优先路由至高成功率供应商。同时确认工作区余额充足，避免任务执行中途因余额不足导致请求失败。
+建议添加 `:@reliability` 后缀优先路由至高成功率供应商，同时确认工作区余额充足，避免任务执行中途因余额不足导致请求失败。
