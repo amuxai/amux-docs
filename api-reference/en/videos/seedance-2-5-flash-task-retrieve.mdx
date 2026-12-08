@@ -1,0 +1,36 @@
+---
+title: Retrieve task
+description: 'Retrieve task status, video output, token usage, and settled cost for bytedance/seedance-2.5-flash in the unified format.'
+updatedAt: '2026-11-22'
+section: Video
+group: Bytedance
+subgroup: Seedance 2.5 Flash
+order: 117
+method: GET
+openapi: 'models-seedance-2-5-flash.yaml#getTaskSeedance25Flash'
+source:
+  locale: zh-Hans
+  hash: 'sha256:5f3c02f0379ff09e'
+---
+
+Retrieve task status, video output, token usage, and settled cost for `bytedance/seedance-2.5-flash` in the unified response format.
+
+<Operation />
+
+## Task status
+
+HTTP status is 200 regardless of completion; inspect `status` for progress: `queued` and `running` indicate an active task, while `succeeded`, `failed`, `canceled`, and `expired` are terminal states. `expired` indicates the task timed out before completion, is not billed, and releases any reserved balance.
+
+## Usage field: `output_video_tokens`
+
+Seedance models bill per generated video token rather than per second, reporting usage in `usage.output_video_tokens` (rather than `output_video_seconds`):
+
+| Field | Description |
+|---|---|
+| `input_tokens` / `output_tokens` / `total_tokens` | Always 0 |
+| `output_video_tokens` | Generated video token count used to calculate settled `cost` |
+
+## Output URLs and parameter notes
+
+- `output.videos[]` contains the generated video URLs; `output.images[]` is always an empty array. Video links expire periodically; download files needed for long-term storage.
+- `notes` is present only when request parameters were automatically adjusted or ignored.

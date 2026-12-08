@@ -1,0 +1,27 @@
+---
+title: Web Search
+description: Unified web search endpoint routing by model ID and returning structured results with optional full-page content.
+updatedAt: '2026-11-22'
+section: Model endpoints
+group: Amux Tools
+order: 85
+method: POST
+openapi: 'gateway.yaml#toolSearch'
+source:
+  locale: zh-Hans
+  hash: 'sha256:9df81bdd49fb8a24'
+---
+
+Unified synchronous web search endpoint routing by `model` (currently supporting [Jina Search](/api-reference/tools/jina-search) and [DeepSeek Search](/api-reference/tools/deepseek-search)) and normalizing vendor-specific request headers and responses into a consistent JSON format.
+
+<Operation />
+
+## Protocol overview
+
+- **Unified JSON contract**: Switch search providers by changing `model` without rewriting headers or response parsers.
+- **Optional full content**: Set `need_content: false` to return lightweight titles, URLs, and snippets instead of full extracted page bodies.
+- **Synchronous, non-streaming**: `stream: true` is rejected with `400`; response payloads are capped at 16 MB.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Missing `query`, out-of-range `count`, or unsupported models return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

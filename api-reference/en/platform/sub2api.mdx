@@ -1,0 +1,35 @@
+---
+title: sub2api Format
+description: Compatible with the sub2api usage API for new-api instances configured as a Sub2API channel and tools such as cc-switch.
+updatedAt: '2026-10-29'
+section: Account & platform
+group: Relay compatibility
+order: 10
+method: GET
+openapi: 'gateway.yaml#getSub2ApiUsage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:75949489287689e6'
+---
+
+Compatible with the sub2api usage endpoint for balance queries in the following scenarios:
+
+- Channel balance queries from new-api when configured with the "Sub2API" channel type
+- Balance checks from client utilities such as cc-switch
+
+<Operation />
+
+## Limit modes
+
+| `mode` | Meaning | Balance fields returned |
+|---|---|---|
+| `unrestricted` | Constrained only by available account balance | `remaining`, `balance` |
+| `quota_limited` | Constrained by key-level or workspace-level spend limits | `remaining` |
+
+`remaining` reports the [spendable amount](/api-reference/platform/credits#spendable-amount) of the current API key in USD.
+
+When the spendable amount is unlimited, both `remaining` and `balance` are omitted. While sub2api natively uses `-1` to represent an unlimited quota, downstream relays such as new-api interpret `-1` as a literal negative balance, so Amux AI omits the fields instead.
+
+## Integration notes
+
+sub2api natively queries balances only for OAuth accounts and select official vendor keys. When Amux AI is added to sub2api as a generic API key account, sub2api does not invoke this balance endpoint.

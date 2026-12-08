@@ -1,0 +1,162 @@
+---
+title: Accounts, organizations, and workspaces
+description: The difference between personal and organization accounts, how workspaces divide things up, how balance isolation and quota allocations work, and how invitations and member management work.
+updatedAt: '2026-11-19'
+group: Accounts and teams
+order: 40
+source:
+  locale: zh-Hans
+  hash: 'sha256:3f5466d8840e6930'
+
+---
+
+Individual use rarely needs this page: the personal workspace created at sign-up is enough. Reach for organizations when you need team collaboration, per-department cost separation, or access control.
+
+Roles and permissions are covered separately in [roles and permissions](/docs/roles).
+
+## Two kinds of account
+
+```
+Account (personal | organization)
+  ← balance, invoices, receipts, and negotiated discounts live here
+        │
+        ├── Personal account     exactly 1 workspace, fixed, no invitations
+        └── Organization account multiple workspaces, members can be invited
+```
+
+**Balance belongs to the account**: one for the personal account, one for each organization. They are independent and cannot be transferred between each other, so decide the billing owner before adding credit.
+
+> **Organization balance isolation**: Although all workspaces under an organization draw from that organization's balance, **the organization's total account balance is visible only to the organization owner, organization admins, and organization finance**. Workspace admins and regular members cannot read the total organization balance in the console or via `/v1/credits`; instead, the console header shows their remaining workspace or personal quota.
+
+Charges always follow one path:
+
+```
+API key → its workspace → that workspace's account → deducted from that account's balance
+```
+
+## The personal workspace
+
+- Created automatically at sign-up. **Each account has exactly one**; it cannot be deleted, transferred, or duplicated
+- Holds its own account, fully separate from any organization's
+- **Cannot invite others.** Create an organization for collaboration
+- Cannot be moved under an organization — usage history and ledgers are append-only, and moving would rewrite historical attribution
+
+## Organizations
+
+- Each user can **create up to 5** organizations; organizations you are invited to do not count toward that limit
+- **Creating the next organization requires the current one to have been funded**
+- Each organization has an **independent balance**, separate from your personal account and from other organizations
+- **No nesting**, and no sub-organizations. Internal hierarchy is expressed as multiple workspaces under one organization
+- A default workspace is created automatically
+
+Organization details include name, avatar, industry, size, and billing email, all editable in organization settings.
+
+### Closing an organization
+
+Only the organization owner can close an organization. On closing:
+
+- **Every workspace under it closes with it**, and all API keys in them stop working immediately
+- **The balance must be zero**; spend it down or request a refund first
+- The action is **not reversible**
+- Usage history and billing records are retained
+
+## Workspaces
+
+Workspaces express team, department, or project boundaries. An organization can hold up to **50** workspaces, all sharing that organization account's balance.
+
+A workspace separates **members, keys, usage, and logs** — not balance.
+
+Workspaces cannot move between organizations. Deletion is soft: call records and ledgers reference them, and a hard delete would leave data with no traceable owner.
+
+### Per-workspace rules
+
+An organization can set rules for a single workspace, from **the organization console → Workspaces → Set rules / Quotas**:
+
+| Item | Kind | What it does |
+|---|---|---|
+| Budgets & spend limits | Constraint | Manage cyclical budgets via quota allocations (reset / accumulate with rollover), optionally alongside static total and UTC daily / weekly / monthly caps |
+| Supply-tier scope | Constraint | Which tiers enter the candidate pool |
+| Pinned providers | Constraint | Only these providers are used |
+| Callable models | Constraint | Allowlist; empty means no restriction |
+| Sorting strategy, preferred providers | Preference | Defaults for keys in this workspace; a key may override them |
+
+> ⚠️ **Only organization owners and organization admins can set these; workspace admins can only view them.** This boundary ensures workspace-level restrictions cannot be lifted by workspace members.
+
+**Constraints intersect layer by layer, and lower layers cannot get around them.** Once a workspace is limited to "value only", anyone creating a key in it stays within the value tier, even if they never touch the key's routing settings.
+
+This differs fundamentally from narrowing key by key: **any member can create a key, and a new key follows the layer above by default** — relying on per-key configuration means one missed key defeats the whole restriction.
+
+Workspace budgets and spend limits apply **alongside** member quotas and key limits; whichever runs out first stops the call. In the organization console, the Workspaces overview also summarizes available account balance, total unspent allocated workspace quotas, and current-month spend — showing a warning when total allocated remaining budgets exceed the organization's available balance so admins can top up or enable auto top-up in advance.
+
+Each workspace can also set its own **playground default model** (the model preselected for new conversations) and a **default initial member quota** granted automatically when new members join.
+
+A personal workspace has no layer like this — only the account settings above it.
+
+## Budgets and quota allocations
+
+For teams and departments, the organization account handles funding and invoicing centrally while admins distribute budgets to workspaces and members using **quota allocations**:
+
+- **Two allocation modes**:
+  - **Reset**: resets remaining available quota to a fixed amount without altering historical usage logs or accounting records — ideal for fixed monthly allowances.
+  - **Accumulate (with optional rollover cap)**: adds an amount onto the current remaining quota (useful for one-off top-up boosters or recurring allowances with an optional rollover cap to prevent unbounded hoarding).
+- **Scheduled auto-grants**: run weekly (chosen weekday and hour) or monthly (day 1–28 or last day of month, at a chosen hour) in the **organization's chosen time zone**, targeting a workspace, all members of a workspace, or selected members.
+- **Batch grants and join defaults**: select multiple workspaces or members to batch reset, accumulate, or clear quotas, paste `email, amount` spreadsheets for bulk allocation, and configure initial quotas for new members joining a workspace (optionally enrolling them in the workspace's recurring schedule).
+
+When static UTC **spend limits** (total or daily / weekly / monthly caps) are also configured, both apply simultaneously and the stricter cap governs.
+
+## Invitations
+
+An invitee must accept using **the email address the invitation was sent to**. Users who have not signed up yet can also be invited; they join the corresponding organization and workspace automatically after registering.
+
+| Invitation | Who can send it |
+|---|---|
+| Organization admin | The organization **owner** only |
+| Organization finance | The organization owner or an organization admin |
+| A workspace **member** | Any **admin of that workspace** |
+| A workspace **admin** | That workspace's owner, or the organization owner |
+
+> ⚠️ **A workspace must be specified when inviting an ordinary member.** Organization membership alone grants no workspace access, so without one the invitee lands in an empty console after accepting. Finance and admin invitations are exempt.
+
+Invitations are valid for **7 days** and must be resent after expiry. An organization can have at most **100** pending invitations at a time.
+
+A member's spend limit for the target workspace can be set as part of the invitation; if the target workspace configures a default initial member quota, new joiners receive it automatically upon accepting.
+
+## Member spend limits and quotas
+
+Workspace admins (and organization owners / admins) can allocate **available quotas** to members in their workspace, or set total and daily / weekly / monthly **spend caps** computed in **UTC**.
+
+**Member quotas/caps and key caps both apply, and the stricter one governs.** Members can only tighten limits on their own keys; loosening requires an admin. Regular members can see their own remaining quota and next scheduled grant in the console header and on the usage page, without seeing coworkers' quotas or the organization's total balance.
+
+## Removing a member
+
+Once removed, the member immediately loses access to every workspace under that organization, and **the API keys they created in it are disabled immediately**.
+
+Call records and billing are unaffected — they are append-only and are not rewritten when membership changes.
+
+## Common questions
+
+### Can a personal workspace be upgraded to an organization
+
+No. A personal workspace cannot be transferred or moved under an organization. For team use, create a new organization and set up funding and workspaces there.
+
+### Can balance be transferred between organizations
+
+No. Each account's balance is independent; add credit to the target account instead.
+
+### I belong to several organizations — how do I switch
+
+Switch the current organization and workspace at the top of the console. Keys, usage, logs, and member lists all follow the current workspace.
+
+### What happens when a member leaves
+
+Remove them from the member list; the keys they created are disabled immediately. Those keys keep their original ownership record, and workspace admins can continue to view, restore, or delete them.
+
+### What if a workspace owner leaves
+
+The organization owner also holds workspace-level authority and can continue managing that workspace after its owner departs.
+
+## Related
+
+- [Roles and permissions](/docs/roles) — what each role can do
+- [API keys](/docs/api-keys) — key ownership and visibility
+- [Billing overview](/docs/billing) — how charges are attributed to an account

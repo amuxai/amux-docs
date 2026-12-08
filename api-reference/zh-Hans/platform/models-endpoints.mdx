@@ -1,0 +1,40 @@
+---
+title: 模型列表接口
+description: Amux AI 提供的多协议模型列表接口、响应格式与模型命名规则。
+updatedAt: '2026-10-29'
+section: 账户与平台
+group: Amux AI 原生
+order: 7
+method: GET
+openapi: 'gateway.yaml#listModels'
+---
+
+返回当前可调用的模型列表。同一端点可根据请求携带的鉴权头自动返回 OpenAI、Anthropic 或 Google Gemini 协议格式。
+
+<Operation />
+
+## 端点与响应格式
+
+| 请求路径 | 鉴权方式 | 响应格式 | 详细参考 |
+|---|---|---|---|
+| `GET /v1/models` | `Authorization: Bearer` | OpenAI | [列出模型（OpenAI）](/api-reference/models/list-models) |
+| `GET /v1/models` | `x-api-key` 且携带 `anthropic-version` | Anthropic | [列出模型（Anthropic）](/api-reference/models/anthropic-list-models) |
+| `GET /v1/models` | `x-goog-api-key` 或 `?key=` | Gemini | [列出模型（Gemini）](/api-reference/models/gemini-list-models) |
+| `GET /v1beta/models` | `x-goog-api-key` 或 `?key=` | Gemini | [列出模型（Gemini）](/api-reference/models/gemini-list-models) |
+
+各官方 SDK 会自动附带对应协议的鉴权头，无需修改请求路径即可获取匹配的响应结构。
+
+## 模型标识规则
+
+列表中的 `id`（Gemini 格式为 `baseModelId`）默认返回省略厂商前缀的模型简称（如 `claude-opus-5`）；未配置简称的模型返回规范 ID。中转服务同步列表后，可直接与其他上游的同名模型聚合，无需逐一配置名称映射。
+
+带厂商前缀的规范 ID（如 `anthropic/claude-opus-5`）同样支持直接调用，可通过 `canonical_id`（Gemini 格式为 `canonicalId`）与 `aliases` 字段读取。
+
+无论调用时传入简称还是规范 ID，推理响应中的 `model` 字段统一返回规范 ID。
+
+## 鉴权行为
+
+模型列表接口支持免鉴权访问：
+
+- **携带有效密钥**：仅返回该密钥允许调用的模型，且报价按所属账户折扣计算。
+- **未携带密钥或密钥无效**：按公开未鉴权请求处理，返回平台全部公开模型与标准报价。

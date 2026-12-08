@@ -1,0 +1,37 @@
+---
+title: Jina Embeddings v5 Omni Small
+description: Jina AI 嵌入模型 Jina Embeddings v5 Omni Small（jina/jina-embeddings-v5-omni-small）的规格参数、维度截断与调用示例。
+updatedAt: '2026-11-22'
+section: 向量
+group: Jina AI
+order: 162
+method: POST
+openapi: 'models-jina-embeddings-v5-omni-small.yaml#embedJinaV5OmniSmall'
+---
+
+Jina Embeddings v5 Omni Small 是第五代全模态嵌入模型（1.66B 参数），以 `jina-embeddings-v5-text-small` 为文本主干并集成 SigLIP2 So400m 视觉编码器与 Whisper-large-v3 音频编码器，可将文本、图像、音频、视频与 PDF 统一编码至 1024 维共享向量空间（32K 上下文，Matryoshka 可截断至 32 维）。
+
+该模型通过 [Create Embeddings](/api-reference/models/embeddings)（`POST /v1/embeddings`）端点调用，支持通过 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-embeddings-v5-omni-small` |
+| 可用别名 | `jina-embeddings-v5-omni-small` |
+| 上下文上限 | 32,768 token（32K） |
+| 输出维度 | 默认 1024 维（API 支持 1–1024，Matryoshka 推荐 32–1024 维） |
+| 支持输入 | 文本、图像、音频、视频、PDF（支持 `{ content: [...] }` 多模态融合分组；PDF 须单独提交） |
+| 支持任务适配器 | `retrieval.query`、`retrieval.passage`、`text-matching`、`clustering`、`classification` |
+| 计费方式 | 仅按总输入 token（`usage.total_tokens`）计费，无输出 token 费用；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+与 [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small) 共享完全一致的向量空间。数组中可传入 `{"content": [{"text": "..."}, {"image": "..."}]}` 将多个模态分片融合为单条向量；PDF 文件必须以顶层对象 `{"pdf": "..."}` 单独提交（渲染后的页面计入 `usage.image_tokens`）。单次请求体上限 32 MB，大体积媒体建议优先传公开 URL。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构（`{ "error": { "type", "message", … } }`）。输入超长或字段校验失败返回 `400 invalid_request`；单次请求体超过 32 MB 直接拒绝且不触发跨渠道重试。完整错误码见[错误与重试](/api-reference/errors)。

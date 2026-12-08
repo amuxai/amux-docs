@@ -1,0 +1,35 @@
+name: Docs PR Check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+# Strict read-only permissions — PR checks never touch secrets
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Frontmatter, MDX Safety, Links & OpenAPI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install validator dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run documentation checks
+        run: npm run check

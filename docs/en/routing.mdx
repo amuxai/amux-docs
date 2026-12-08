@@ -1,0 +1,224 @@
+---
+title: Routing and failover
+description: How Amux AI builds and orders the provider candidate pool, handles failover, and merges multi-layer routing configurations.
+updatedAt: '2026-11-19'
+group: Models and routing
+order: 22
+source:
+  locale: zh-Hans
+  hash: 'sha256:96a2ba45e3400f7f'
+
+---
+
+The same model is usually served by several providers. When a request does not name one, the platform produces an **ordered sequence of candidates** and tries them in turn until one succeeds. This page explains how that sequence is built and where you can influence it.
+
+## Routing has two steps
+
+| Step | Question | Based on |
+|---|---|---|
+| **Admission** | Candidate pool criteria | Model allowlist, supply-tier scope, pinned providers, context capacity, protocol reachability, provider status |
+| **Ordering** | Candidate priority order | Sorting strategy, preferred providers |
+
+The two never interfere: **ordering can never widen the pool**, and admission does not decide order. That distinction explains most cases where a request is routed to a different provider than expected.
+
+## Admission: candidate pool criteria
+
+A model-provider price enters the candidate pool only if all of the following hold:
+
+- The model is in the key's **model allowlist** (an empty allowlist means no restriction)
+- The provider is in the key's and account's **pinned provider list** (an empty list means no restriction)
+- Its **supply tier** is within the effective supply-tier scope
+- Its **context limit** meets the request's context length requirement
+- It supports the **protocol** used for this request
+- The provider and that price are in a **routable state**
+
+When the pool is empty the request returns an error rather than falling back to a provider outside the scope. This is deliberate: silently widening a constraint means the limit you believe is in force is not.
+
+> ⚠️ Context capacity is compared using an estimate, and **requests are admitted when the estimate falls short**. Requests extremely close to the limit may therefore still be rejected upstream.
+
+## Ordering: candidate priority
+
+### Sorting strategies
+
+| Strategy | Based on | Tie tolerance |
+|---|---|---|
+| `balanced` | All candidates treated as one band, weighted random. **Default** | —— |
+| `price` | Listed price, ascending | 2% relative |
+| `latency` | Average time to first token over the last 24 hours, ascending | 20% relative |
+| `throughput` | Average output rate over the last 24 hours, descending | 20% relative |
+| `reliability` | Success rate over the last 24 hours, descending | 1 percentage point absolute |
+
+### Tie tolerance and traffic distribution
+
+**A strategy expresses a preference, not a guarantee.** Ordering first computes a total order by the metric, then groups into bands by tolerance — **candidates within the tolerance of each other form one band, and within a band traffic is again split by weighted random**.
+
+The tolerances are not conservative padding; they match the real noise level of each metric:
+
+- **20% for latency and throughput** — measurement noise is already of that magnitude, and ordering on a 5% difference is false precision. This also explains a common question: after selecting "latency first", traffic is **still spread out**, because providers performing similarly are judged to be in the same band.
+- **2% for price** — price is an exact value, and the tolerance only absorbs rounding in promotional multipliers.
+- **1 percentage point for reliability** — success rate is already a ratio, and a relative tolerance would be unduly amplified at the low end (0.99 versus 0.98 differs by 1%, 0.10 versus 0.09 by 11%, yet both differ by one percentage point).
+
+### `price` compares a blended rate
+
+The price strategy orders by a blended unit price of **input × 3 + output × 1**, not by any single item. A provider with cheap output but expensive input may therefore not come first.
+
+Ordering is based on the **effective published price** (including active promotions and account-specific discounts).
+
+### What statistical strategies do without enough data
+
+`latency`, `throughput`, and `reliability` rely on measurements from the last 24 hours, and candidates with too few samples are not judged:
+
+- **Some candidates lack samples** — they are inserted at the median rather than placed last. No data does not mean poor performance, and placing them last would make samples even harder to obtain, creating a self-fulfilling judgment
+- **All candidates lack samples** — the whole pass degrades to `balanced`. This is normal for a newly launched model or provider, and resolves itself as data accumulates
+
+All three exclude **client errors** from the denominator: failures caused by a malformed request are not counted against the provider.
+
+### Session affinity: stable ordering within a session
+
+If a multi-turn conversation switches provider on every turn, the upstream **prompt cache will never hit** — input tokens are billed at full price, where a cache hit typically costs about a tenth of that, and time to first token is higher too.
+
+When a **session key** is present, the same session produces a consistent candidate order on every turn while traffic across different sessions still splits by weight. If one provider trips or recovers, only sessions previously on that provider switch; active sessions on healthy providers keep their existing order and prompt cache hits.
+
+The session key is determined in this order:
+
+| Priority | Source |
+|---|---|
+| 1 | `prompt_cache_key` in the request body |
+| 2 | `user` or `metadata.user_id` in the request body |
+| 3 | Derived from the system prompt and first message |
+
+> **Pass `prompt_cache_key` explicitly.** Automatic derivation depends on the start of the conversation staying unchanged, whereas an explicit key does not — it is more reliable for long sessions and branching conversations. This is the highest-value single change for cost optimization.
+
+### Preferred providers
+
+Beyond the sorting strategy, a set of **preferred providers** can be named. The pool is split into two groups — preferred first, the rest second — and each group is ordered by the sorting strategy.
+
+Preferred providers **do not change the pool**, so they can never make a model uncallable: if all preferred providers are unavailable, the request still reaches the others.
+
+When the preferred list matches none of the candidates, or all of them, grouping is dropped and ordering falls back to a single pass.
+
+### Circuit breaking wins over everything
+
+Links that fail repeatedly are tripped and moved to the end of the sequence **after** ordering. In other words, circuit breaking can override your preference: a preference defines priority under normal operation, whereas a circuit-breaker trip indicates recent consecutive failures on that route.
+
+If every link is cooling down, the request returns an error stating that explicitly.
+
+## Failover
+
+Whether a failed attempt moves to the next candidate depends on the error type:
+
+- **Transferable**: connection failures, timeouts, upstream 429, upstream 5xx
+- **Not transferable**: parameter errors, authentication failures, content policy refusals, context overflow, and other client-attributed errors
+
+Non-transferable errors return immediately. Another provider would give the same result, and continuing only adds latency. For which error types trigger failover, see the [error table in the API reference](/api-reference/errors).
+
+**Attempts that fail during a transfer are not billed**; the upstream cost is absorbed by the platform. The full attempt chain is recorded under "routing attempts" in the call log, showing which providers were tried and why each failed.
+
+Only upstream-attributed failures count toward circuit breaking. Client errors do not count toward circuit breaking, preventing malformed client requests from falsely tripping healthy routes.
+
+### Multi-turn failover and price protection
+
+To keep multi-turn conversations reliable and predictable during failover, three additional mechanisms apply:
+
+- **Multi-turn failover continuity**: when a multi-turn conversation with a session key fails over to a healthy backup provider, subsequent turns stay on that working backup for a short period instead of bouncing back immediately and losing prompt cache.
+- **Cross-provider signature compatibility**: different hosting platforms for the same model (such as direct vendor APIs versus cloud-hosted platforms) use incompatible reasoning signatures. Failover prefers compatible providers first, and automatically strips incompatible historical signatures when switching across platforms (reported via `x-amux-dropped-params` or `amux.droppedParams`) so the conversation does not fail with a parameter error.
+- **Prevent fallback price spike (optional)**: configurable on account, workspace, or API key. When enabled, backup providers priced **more than 5%** above the primary provider on blended price are excluded from failover so an outage on a lower-cost provider never silently routes to a much costlier one.
+
+## Four configuration layers
+
+Sorting strategy and candidate scope can be set in four places, **the closer to the request, the more specific**:
+
+| Layer | Scope | Who can change it |
+|---|---|---|
+| Account settings | A personal account covers its personal workspace; an organization account covers every workspace under it | Account owner / organization admin |
+| Workspace | Every key in that workspace | **Organization admins only** (workspace admins can view) |
+| API key | That key only | The key's owner |
+| Request suffix | That request only | The caller |
+
+> The workspace layer exists only for organization workspaces. A personal workspace has nothing above it but the account settings.
+
+**The two kinds of configuration merge differently, and that is deliberate:**
+
+| Axis | Fields | Merge rule |
+|---|---|---|
+| **Preference** | Sorting strategy, preferred providers | **Most specific wins.** A key that has been configured ignores the account settings entirely |
+| **Constraint** | Supply-tier scope, pinned providers | **Intersection.** A key can only narrow, never widen |
+| **Price-spike guardrail** | Prevent fallback price spike | **Inherited upward OR.** Once enabled on an upper layer, lower layers inherit it and cannot disable it |
+
+The preference axis replaces wholesale rather than merging field by field. Otherwise you get "this key overrode half the configuration while the other half drifts with the global default", when the administrator believed they had only changed a default.
+
+The constraint axis intersects so that a floor set at the account level cannot be bypassed by a key.
+
+### Intersecting supply-tier scopes
+
+The three values are not a total order — "official quality only" and "value only" do not contain each other, and their intersection is empty. Intersection is applied **layer by layer** (account ∩ workspace ∩ key); the table below holds for any two adjacent layers:
+
+| Upper ＼ lower | All tiers | Official quality only | Value only |
+|---|---|---|---|
+| **All tiers** | All tiers | Official quality only | Value only |
+| **Official quality only** | Official quality only | Official quality only | Conflict |
+| **Value only** | Value only | Conflict | Value only |
+
+Conflicting combinations are rejected on save, never left to runtime. Narrowing an upper layer is likewise rejected — and names the affected workspaces or keys — when it would leave something below with no candidate at all.
+
+### Once an upper layer pins it, the layer below shows the result
+
+When an upper layer has already fixed the supply-tier scope, the layer below no longer offers a dropdown: every legal option would produce the same effective value. The interface shows that value directly and states which layer fixed it.
+
+Pinned providers work the same way — once an upper layer names them, only those remain as candidates below.
+
+## Request-level suffixes
+
+Suffixes follow the model ID, separated by a colon.
+
+### Pinning a provider
+
+```json
+{ "model": "anthropic/claude-opus-5:anthropic" }
+```
+
+Pinning reduces the pool to that provider alone; if it is unavailable the request fails outright with no switching. Pin when you need determinism; leave routing automatic when you need availability.
+
+If the pinned provider is not in the key's allowed list, the request returns `invalid_request` — retrying will not change the outcome.
+
+### Setting the sorting strategy
+
+```json
+{ "model": "anthropic/claude-opus-5:@price" }
+```
+
+`@` is the fixed prefix for strategy suffixes, distinguishing them from provider identifiers.
+
+> ⚠️ **Strategy suffixes are locked by the key by default.** To let callers set a strategy per request, enable "allow request override" in the key's settings. Without it, using the suffix returns an error rather than being silently ignored.
+
+> ⚠️ **The two suffixes cannot be combined.** Pinning a provider leaves a single candidate, so ordering is meaningless and such requests return an error.
+
+**A request suffix can only change ordering, never widen scope.** Supply-tier scope and pinned providers are decided by the configuration layers and cannot be overridden by a request.
+
+### When the model ID itself contains a colon
+
+Some canonical names and aliases contain colons, such as `llama3.1:70b` or Bedrock-style `...-v2:0`. Resolution **looks up the complete string in the alias table first** and treats a hit as a full model name; only a miss falls back to splitting on the last colon. These names can be used as-is, with no escaping.
+
+## Common questions
+
+### Why was a request not routed to the lowest-priced provider
+
+In order of likelihood: that provider is outside the effective scope (supply tier or pinned provider list); its context limit is below the request's required length; it does not support the protocol in use; it is cooling down after circuit breaking; or the current sorting strategy is not `price`. "Routing attempts" in the call log shows which providers were actually tried.
+
+### I changed the account default strategy — why did some keys not change
+
+Sorting strategy is on the preference axis, where the most specific setting wins. Keys that have their own strategy do not follow the account default; change them individually, or set them back to "follow workspace default".
+
+### Does failover charge twice
+
+No. Attempts that fail during a transfer are not billed; only the successful one incurs a charge.
+
+### What happens if the upstream fails mid-stream
+
+Content already sent to the client is not rolled back. The request is billed for the usage already produced and marked as upstream-truncated in the log.
+
+## Related
+
+- [Providers and supply tiers](/docs/providers) — tier definitions and how metrics are measured
+- [API keys](/docs/api-keys) — configuring routing and provider scope on a key
+- [Errors and retries](/api-reference/errors) — which error types trigger failover

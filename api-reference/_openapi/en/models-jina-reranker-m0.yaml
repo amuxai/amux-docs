@@ -1,0 +1,166 @@
+# jina/jina-reranker-m0 model-specific API specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `jina/jina-reranker-m0`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Human-readable error message.
+paths:
+  /v1/rerank:
+    post:
+      operationId: rerankJinaM0
+      summary: Rerank documents with Jina Reranker M0
+      description: 'Invoke Jina Reranker M0 (2.4B VLM, 29 languages) via `POST /v1/rerank` for multimodal reranking across text or image queries and mixed text/image candidates.'
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - query
+                - documents
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-reranker-m0
+                  description: 'Model identifier: canonical ID `jina/jina-reranker-m0` or bare alias `jina-reranker-m0`.'
+                query:
+                  oneOf:
+                    - type: string
+                    - type: object
+                      properties:
+                        image:
+                          type: string
+                          description: Visual query image URL or base64 string.
+                  example: financial charts and quarterly reports
+                  description: 'Search query: a plain text string, or an `{ image }` object for a visual query.'
+                documents:
+                  type: array
+                  minItems: 1
+                  description: 'Candidate documents to rank: strings, `{ text }`, or `{ image }` objects.'
+                  items:
+                    oneOf:
+                      - type: string
+                      - type: object
+                        properties:
+                          text:
+                            type: string
+                            description: Candidate document text.
+                          image:
+                            type: string
+                            description: Candidate image URL or base64 string.
+                  example:
+                    - image: https://example.com/chart-q1.png
+                    - text: Q1 financial performance showed steady revenue growth.
+                top_n:
+                  type: integer
+                  minimum: 1
+                  example: 2
+                  description: Maximum number of top-ranked results to return; defaults to all documents.
+                return_documents:
+                  type: boolean
+                  default: true
+                  description: Whether to echo original documents in results (default `true`).
+              example:
+                model: jina/jina-reranker-m0
+                query: financial charts and quarterly reports
+                top_n: 2
+                return_documents: true
+                documents:
+                  - image: https://example.com/chart-q1.png
+                  - text: Q1 financial performance showed steady revenue growth.
+      responses:
+        '200':
+          description: Documents ranked successfully in descending relevance order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: list
+                    description: Object type, always `list`.
+                  model:
+                    type: string
+                    example: jina/jina-reranker-m0
+                    description: Canonical model ID used.
+                  results:
+                    type: array
+                    description: Ranked results ordered from highest to lowest relevance.
+                    items:
+                      type: object
+                      properties:
+                        index:
+                          type: integer
+                          example: 0
+                          description: Original zero-based index in input `documents`.
+                        relevance_score:
+                          type: number
+                          example: 0.9421
+                          description: Semantic relevance score (higher is more relevant).
+                        document:
+                          type: object
+                          description: 'Original document object (omitted when `return_documents` is `false`).'
+                          properties:
+                            text:
+                              type: string
+                              example: Organic skincare for sensitive skin with aloe vera and chamomile.
+                              description: Document text content.
+                  usage:
+                    type: object
+                    description: Token usage statistics.
+                    properties:
+                      total_tokens:
+                        type: integer
+                        example: 42
+                        description: Total tokens consumed across query and candidate documents.
+        '400':
+          description: Invalid request parameters or exceeds model limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

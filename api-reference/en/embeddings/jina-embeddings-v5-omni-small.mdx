@@ -1,0 +1,40 @@
+---
+title: Jina Embeddings v5 Omni Small
+description: Specifications, Matryoshka dimensions, and API examples for Jina Embeddings v5 Omni Small (jina/jina-embeddings-v5-omni-small).
+updatedAt: '2026-11-22'
+section: Embeddings
+group: Jina AI
+order: 162
+method: POST
+openapi: 'models-jina-embeddings-v5-omni-small.yaml#embedJinaV5OmniSmall'
+source:
+  locale: zh-Hans
+  hash: 'sha256:994830f44815a1f8'
+---
+
+Jina Embeddings v5 Omni Small (1.66B parameters) is a fifth-generation omni-modal embedding model extending `jina-embeddings-v5-text-small` with a SigLIP2 So400m vision encoder and Whisper-large-v3 audio encoder. It maps text, images, audio, video, and PDFs into a shared 1024-dimensional space (32K context, Matryoshka down to 32).
+
+Invoke this model via [Create Embeddings](/api-reference/models/embeddings) (`POST /v1/embeddings`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-embeddings-v5-omni-small` |
+| Aliases | `jina-embeddings-v5-omni-small` |
+| Context window | 32,768 tokens (32K) |
+| Output dimensions | Default 1024 (API range 1–1024, Matryoshka recommended 32–1024) |
+| Supported inputs | Text, image, audio, video, and PDF (supports `{ content: [...] }` fused groups; PDF must be sent standalone) |
+| Task adapters | `retrieval.query`, `retrieval.passage`, `text-matching`, `clustering`, `classification` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) only with no output token charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Shares its exact vector space with [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small). List items may use `{"content": [{"text": "..."}, {"image": "..."}]}` to fuse multiple chunks into a single embedding; PDFs must be sent as a standalone top-level object `{"pdf": "..."}` (rendered pages are counted in `usage.image_tokens`). Request payloads are capped at 32 MB; prefer URLs for large media.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Context overflows or schema validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected immediately without cross-channel retries. See [Errors and retries](/api-reference/errors).

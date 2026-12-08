@@ -1,0 +1,158 @@
+---
+title: Jev
+description: 'Question types, response structure, confidence scores, and usage constraints for the TypeSafeAI Jev decision model.'
+updatedAt: '2026-10-07'
+section: Decision
+group: TypeSafeAI
+order: 150
+method: POST
+openapi: 'models-jev.yaml#decisionJev'
+source:
+  locale: zh-Hans
+  hash: 'sha256:655f3550fe93ab03'
+---
+
+Jev is TypeSafeAI's System One decision model. Rather than generating free-form text, it evaluates a set of typed questions in parallel against a given `state` and returns structured answers that application code can branch on directly.
+
+Jev is served through the [TypeSafeAI System One](/api-reference/models/systemone) endpoint. Official SDKs (`typesafe-sdk`, `@typesafe-ai/sdk`) work out of the box once the base URL is pointed to Amux AI.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `typesafe/jev` |
+| Aliases | `jev-latest` (default when `model` is omitted in official SDKs), `jev-preview`, `jev-1.13.0` |
+| Current version | `jev-1.13.0` |
+| Context window | 64K tokens per request; `state` plus any single question ≤ 32K tokens |
+| Input format | Text only (string, JSON object, or array); convert images, audio, and video into text or structured fields beforehand |
+| Billing | Billed on input tokens only; output tokens are free. See the model detail page for unit rates |
+| Streaming | Not supported |
+
+<Operation />
+
+## Question types
+
+Every question specifies `type`, `instructions`, and a type-specific `criteria`. Multiple question types can be combined in a single request; all questions are evaluated independently and in parallel against the same `state`, so adding questions introduces minimal additional latency.
+
+### `noul`: binary evaluation
+
+Evaluates the probability that a statement holds, returning a float from `0` (false) to `1` (true).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | `"noul"` | Yes | Must be `"noul"` |
+| `instructions` | string · object · array | Yes | Statement to evaluate |
+| `criteria` | object | No | `{ "true": …, "false": … }` defining what constitutes true and false |
+
+```json
+"is_urgent": {
+  "type": "noul",
+  "instructions": "Does this convey urgency?",
+  "criteria": { "true": "Explicitly time-sensitive", "false": "No urgency expressed" }
+}
+```
+
+### `choice`: single-choice classification
+
+Selects one option from a predefined set and returns the probability distribution across all options.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | `"choice"` | Yes | Must be `"choice"` |
+| `instructions` | string · object · array | Yes | Classification or decision prompt |
+| `criteria` | map&lt;string, string · object · array · null&gt; | Yes | Option name to rubric mapping; pass `null` for self-explanatory options. Up to 255 options |
+
+```json
+"department": {
+  "type": "choice",
+  "instructions": "Which team should handle this?",
+  "criteria": {
+    "billing": "Payments, invoicing, refunds",
+    "technical": "Bugs, outages, integrations",
+    "sales": null
+  }
+}
+```
+
+### `score`: ordered rating
+
+Rates `state` across an ordered scale from lowest to highest, returning a probability-weighted continuous score that may fall between adjacent levels.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | `"score"` | Yes | Must be `"score"` |
+| `instructions` | string · object · array | Yes | Dimension to rate |
+| `criteria` | array&lt;string · object · array&gt; | Yes | Level descriptions ordered from lowest (`0`) to highest. Accepts 2–10 levels |
+
+```json
+"frustration": {
+  "type": "score",
+  "instructions": "How frustrated is the customer?",
+  "criteria": ["Calm", "Frustrated", "Very angry"]
+}
+```
+
+## Structured instructions and field references
+
+`instructions`, `choice` option descriptions, `score` level descriptions, and `noul` `criteria` all accept structured JSON objects. Place reference data alongside the question text and reference sibling keys in backticks:
+
+```json
+"instructions": {
+  "potential_duplicate": { "name": "John Smith", "location": "Oakland, California" },
+  "question": "Is the resume for the same person as `potential_duplicate`?"
+}
+```
+
+Fields inside `state` are referenced the same way: when `state` is `{ "message": "…" }`, refer to `` `message` `` in the question.
+
+## Response structure
+
+Keys in `answers` match those in `questions`, and each answer object carries the same `type` as its question:
+
+| `type` | Response fields |
+|---|---|
+| `noul` | `noul`: probability from `0` (no) to `1` (yes) |
+| `choice` | `choice`: highest-probability option; `probabilities`: option-to-probability map summing to 1; `confidence`: distribution concentration score |
+| `score` | `score`: probability-weighted score; `legend`: index-to-description map; `probabilities`: index-to-probability map; `confidence`: distribution concentration score |
+
+The response `model` field always returns the exact versioned model ID that evaluated the request (such as `jev-1.13.0`). Because aliases like `jev-latest` advance with new releases, log this field to track model versions across evaluations.
+
+## Confidence scores
+
+`choice` and `score` answers include a `confidence` value (`0`–`1`) measuring how concentrated the probability distribution is: `1` when all probability mass falls on a single option, and `0` when uniformly distributed. `noul` answers omit `confidence` because the output is already a direct probability.
+
+A standard integration pattern divides confidence into three bands: execute automatically at high confidence, request confirmation or human review at medium confidence, and escalate to a human operator or reasoning model at low confidence. Require higher thresholds for state-modifying or irreversible operations. When thresholds are calibrated for a specific release, pin `jev-1.13.0` and recalibrate before upgrading.
+
+## Usage limitations and best practices
+
+Decompose complex decisions into atomic questions and combine results in application logic. Jev 1.13 has known limitations in the following areas:
+
+| Scenario | Recommended approach |
+|---|---|
+| Boundary conditions | State exact conditions and document edge cases explicitly in `criteria` |
+| Arithmetic, counting, numeric comparison | Evaluate individual items with `noul` and perform counting or arithmetic in application code |
+| Date and time comparison | Extract date/time components via `choice` and compare them in code |
+| Indirect references and double negatives | Phrase questions directly and reference `state` fields explicitly in backticks |
+| Large or noisy `state` payloads | Pre-filter `state` to include only fields relevant to the questions |
+| Adversarial or untrusted text in `state` | Define explicit guardrails in `criteria` and test boundary inputs |
+| Cross-question probability consistency | Questions are evaluated independently (complementary probabilities need not sum to 1); calibrate `noul` and `choice` thresholds separately |
+| Open-ended generation | Generate candidates with a text model first, then use Jev to select or score them |
+
+English inputs yield the highest accuracy. Other languages, including Chinese, are supported; validate accuracy on representative domain data and monitor confidence scores closely.
+
+## Request parameter filtering
+
+Only the top-level `model`, `state`, and `questions` fields are forwarded upstream. Any other top-level fields are stripped at the gateway and reported in `amux.droppedParams` and the `x-amux-dropped-params` response header. Fields nested inside `questions` are forwarded unchanged.
+
+## Error handling
+
+Errors are returned in the OpenAI-compatible error schema (`{ "error": { "type", "message", … } }`), which official SDKs parse natively.
+
+| Status | `type` | Condition |
+|---|---|---|
+| 400 | `invalid_request` | Missing required fields or invalid question schema (the error message names the field, e.g., `questions.q.choice.criteria: Field required`) |
+| 400 | `context_length_exceeded` | Request exceeds context length limits |
+| 402 | `insufficient_credits` | Insufficient account balance |
+| 502 | `provider_*` | Upstream rate limit, overload, or transient error; safe to retry with backoff |
+
+See [Errors and retries](/api-reference/errors) for the complete list of error types and retry guidelines.

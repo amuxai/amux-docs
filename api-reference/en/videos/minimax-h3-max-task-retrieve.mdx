@@ -1,0 +1,50 @@
+---
+title: Retrieve task
+description: 'Retrieve minimax/minimax-h3-max task status, video URLs, metered usage, and settled cost via the unified endpoint.'
+updatedAt: '2026-09-07'
+section: Video
+group: MiniMax
+subgroup: MiniMax H3 Max
+order: 108
+method: GET
+openapi: 'models-minimax-h3-max.yaml#getTaskMinimaxH3Max'
+source:
+  locale: zh-Hans
+  hash: 'sha256:837f7454a641fa45'
+---
+
+Retrieve the status, video output URLs, metered usage, and settled cost of a `minimax/minimax-h3-max` task in the unified task schema.
+
+<Operation />
+
+## Task Status and Billing
+
+Both running and completed tasks return HTTP `200`; inspect `status` to track execution:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `queued` | Queued | Quota reserved |
+| `running` | Generating | Quota reserved |
+| `succeeded` | Completed; video artifacts in `output.videos` | Settled by actual usage |
+| `failed` | Task failed | Not billed; reservation released |
+| `canceled` | Task canceled | Tasks canceled after upstream execution has begun remain billable |
+| `expired` | Timed out before completion; no output available | Not billed; reservation released |
+
+## Usage and Settled Cost
+
+`usage.output_video_seconds` reports actual generated video seconds used to compute `cost`; input keyframe images are not billed.
+
+## Request Normalization Notes (`notes`)
+
+Present only when default parameter values were applied by the gateway—for example, when a default aspect ratio was filled in for text-only generation:
+
+```
+set ratio=16:9: this model requires an explicit ratio for text-only generation
+```
+
+When no normalization was needed, `notes` is omitted.
+
+## Output Structure and URL Retention
+
+- `output.videos[].url` provides a direct MP4 download link. Video URLs expire periodically; download the file promptly for long-term storage.
+- `output.images` is always present as an empty array for unified schema compatibility; do not infer task modality from the presence of `images`.

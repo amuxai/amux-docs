@@ -1,0 +1,366 @@
+# google/gemini-3.1-flash-image model-specific OpenAPI specification (English)
+#
+# Structure must remain identical to the matching file under ../zh-Hans/; only prose descriptions differ (enforced by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model-specific API specification for google/gemini-3.1-flash-image. Shares endpoints with the protocol-level specification while narrowing parameters to this model.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+    geminiKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+  schemas:
+    Task:
+      type: object
+      description: Asynchronous generation task object. Submission and retrieval endpoints return the same schema.
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: Unique task identifier used to poll task status and query request logs.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Current task status. `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not transition further.
+
+            `expired` indicates the task timed out before completion and its output is unavailable; failed and expired tasks are not billed and any reserved funds are released.
+        model:
+          type: string
+          description: Model identifier used to execute the task.
+        created_at:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the task was created.
+        output:
+          type: object
+          description: Task output payload, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: Generated image artifacts. This model returns one image per call.
+              items:
+                type: object
+                description: Single generated image artifact.
+                properties:
+                  index:
+                    type: integer
+                    description: Zero-based index of the image within this result set.
+                  url:
+                    type: string
+                    description: |
+                      Temporary URL to the generated image file. Download files promptly if long-term storage is required; expired URLs return 404.
+        usage:
+          type: object
+          description: Actual token usage, populated once the task reaches a terminal state.
+          properties:
+            input_tokens:
+              type: integer
+              description: Total input tokens, including prompt text and reference inputs.
+            output_tokens:
+              type: integer
+              description: Total output tokens, including generated image tokens.
+            total_tokens:
+              type: integer
+              description: Sum of input and output tokens.
+        cost:
+          type: string
+          example: '0.0336'
+          description: Actual settled charge in USD. `0` for failed or expired tasks.
+        error:
+          type: object
+          description: Error details, present only when `status` is `failed`.
+          properties:
+            message:
+              type: string
+              description: Human-readable failure description.
+            code:
+              type: string
+              description: Machine-readable error code.
+    Error:
+      type: object
+      description: Protocol-native error payload compatible with standard SDK error handling.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: Error category identifier.
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: Human-readable error message.
+
+paths:
+  '/v1beta/models/google/gemini-3.1-flash-image:generateContent':
+    post:
+      operationId: createGeminiThreeOneFlashImage
+      x-amux-sdk: google
+      summary: Generate image
+      description: Generates images with `google/gemini-3.1-flash-image` via Gemini's native `generateContent` endpoint. Uses the same URL path as text generation, controlled by `generationConfig.responseModalities`. Billing matches `/v1/images/generations` and `/v1/tasks`; streaming is not supported on this endpoint.
+      security:
+        - geminiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents, generationConfig]
+              properties:
+                contents:
+                  type: array
+                  description: >-
+                    Conversation turns containing prompt text and optional reference images. Place text in `parts[].text` and reference images in `parts[].inline_data` (raw Base64 without a `data:` prefix). Including reference images performs image-to-image generation on the same endpoint.
+                  items:
+                    type: object
+                    description: Single conversation turn. Multi-turn context is ordered sequentially; single-shot image generation typically uses one turn.
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                        description: >-
+                          Turn author: `user` for caller input, `model` for prior model responses. Optional for single-turn requests.
+                      parts:
+                        type: array
+                        description: >-
+                          Ordered content parts for this turn. Text and reference images may be interleaved within a single turn.
+                        items:
+                          type: object
+                          description: Single content part; specify either `text` or `inline_data`.
+                          properties:
+                            text:
+                              type: string
+                              description: Text prompt segment. Multiple `text` parts in one turn are concatenated in order.
+                            inline_data:
+                              type: object
+                              description: >-
+                                Inline reference image. Only inline bytes and Files API URIs are supported; external image URLs are ignored and recorded in `amux.notes`.
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: image/png
+                                  description: Image MIME type, such as `image/png`, `image/jpeg`, or `image/webp`.
+                                data:
+                                  type: string
+                                  description: >-
+                                    Image bytes encoded as Base64 without a `data:image/png;base64,` Data URL prefix.
+                generationConfig:
+                  type: object
+                  required: [responseModalities]
+                  description: >-
+                    Generation configuration. Image output is governed by `responseModalities` and dimensions settings. Both `imageConfig` and `responseFormat.image` are accepted as equivalent dimension forms; if both are supplied, `imageConfig` takes precedence field by field.
+                  properties:
+                    responseModalities:
+                      type: array
+                      items: { type: string, enum: [TEXT, IMAGE] }
+                      description: >-
+                        Output modalities. Must be set to `["TEXT", "IMAGE"]` to enable image generation; omitting `IMAGE` returns text only.
+                      example: [TEXT, IMAGE]
+                    responseFormat:
+                      type: object
+                      description: Response format settings; image dimension controls reside under `image`.
+                      properties:
+                        image:
+                          type: object
+                          description: Output image dimension settings. Both fields are optional and default to model-selected values when omitted.
+                          properties:
+                            aspectRatio:
+                              type: string
+                              enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                              description: >-
+                                Output aspect ratio across the 14 supported values. Unsupported values are ignored, recorded in `amux.notes`, and replaced by the model default (matching `/v1/images/*` and `/v1/tasks`).
+                              example: '1:1'
+                            imageSize:
+                              type: string
+                              enum: ['512', '1K', '2K', '4K']
+                              description: >-
+                                Output resolution tier. Unsupported values follow the same fallback behavior as `aspectRatio`.
+                              example: '512'
+                tools:
+                  type: array
+                  description: >-
+                    Grounding tool configuration. Pass `[{ "google_search": {} }]` to enable Google Search grounding. Billed per deduplicated search query listed in `groundingMetadata.webSearchQueries`.
+                  items: { type: object }
+      responses:
+        '200':
+          description: Generation succeeded. Generated images and text commentary are interleaved in `candidates[].content.parts`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    description: Candidate responses; this endpoint returns a single candidate per request.
+                    items:
+                      type: object
+                      description: Single candidate response.
+                      properties:
+                        content:
+                          type: object
+                          description: Candidate content payload.
+                          properties:
+                            parts:
+                              type: array
+                              description: >-
+                                Ordered output parts containing interleaved images and text. Iterate through the entire array to collect both generated images and accompanying text.
+                              items:
+                                type: object
+                                description: Single output part (`text` for commentary, `inlineData` for generated image bytes).
+                                properties:
+                                  text:
+                                    type: string
+                                    description: Text commentary returned by the model (may be empty).
+                                  inlineData:
+                                    type: object
+                                    description: Inline generated image payload.
+                                    properties:
+                                      mimeType:
+                                        type: string
+                                        example: image/png
+                                        description: MIME type of the generated image.
+                                      data:
+                                        type: string
+                                        description: Base64-encoded image bytes without a `data:` prefix.
+                  usageMetadata:
+                    type: object
+                    description: Token consumption breakdown for this call, used to calculate billing.
+                    properties:
+                      promptTokenCount:
+                        type: integer
+                        description: Total input tokens, including text prompts and reference inputs.
+                      candidatesTokenCount:
+                        type: integer
+                        description: >-
+                          Total output tokens, including generated image tokens. See `candidatesTokensDetails` for per-modality counts.
+                      totalTokenCount:
+                        type: integer
+                        description: Sum of input and output tokens.
+                      promptTokensDetails:
+                        type: array
+                        description: >-
+                          Input token breakdown by modality. When reference inputs are supplied, text and image tokens are metered separately at their respective rates.
+                        items:
+                          type: object
+                          description: Token count entry for a single modality.
+                          properties:
+                            modality:
+                              type: string
+                              example: TEXT
+                              description: Modality identifier (`TEXT` or `IMAGE`).
+                            tokenCount:
+                              type: integer
+                              description: Token count for the modality.
+                      candidatesTokensDetails:
+                        type: array
+                        description: >-
+                          Output token breakdown by modality. Image output tokens and text output tokens carry distinct rates and are billed as separate line items.
+                        items:
+                          type: object
+                          description: Token count entry for a single modality.
+                          properties:
+                            modality:
+                              type: string
+                              example: IMAGE
+                              description: Modality identifier (`TEXT` or `IMAGE`).
+                            tokenCount:
+                              type: integer
+                              description: Token count for the modality.
+
+  /v1/tasks:
+    post:
+      operationId: taskGeminiThreeOneFlashImage
+      summary: Create async task
+      description: |
+        Submits an asynchronous image generation task for `google/gemini-3.1-flash-image`. Returns a task `id` immediately while generation executes in the background—ideal for batch workloads or clients that cannot hold long-lived HTTP connections.
+
+        **Unified endpoint for generation and editing**: omit `image` for text-to-image generation, or supply `image` for reference-based generation using the same parameter set.
+
+        The schema below shows the `multipart/form-data` superset; requests without reference images may send the same fields as `application/json`. As the unified gateway task endpoint, top-level parameters use snake_case (`aspect_ratio`, `image_size`).
+
+        For task lifecycle states, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  description: Model identifier.
+                  example: google/gemini-3.1-flash-image
+                prompt:
+                  type: string
+                  description: Text prompt for generation or editing.
+                image:
+                  type: array
+                  description: |
+                    Optional reference image files (maximum 25 MB each). Omit for text-to-image generation; include for image-to-image editing. For per-model reference image limits, see the [synchronous endpoint](/api-reference/images/gemini-3-1-flash-image-generate).
+
+                    Both `image` and `image[]` field names are accepted.
+                  items: { type: string, format: binary }
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                  description: >-
+                    Output aspect ratio. Unsupported values are ignored, recorded in `amux.notes`, and replaced by the model default. Also accepts Gemini's nested forms `generationConfig.imageConfig.aspectRatio` and `generationConfig.responseFormat.image.aspectRatio`; top-level `aspect_ratio` takes precedence over nested forms, and `imageConfig` takes precedence over `responseFormat.image` (the same precedence applies to `image_size`).
+                image_size:
+                  type: string
+                  enum: ['512', '1K', '2K', '4K']
+                  description: >-
+                    Output resolution tier. Unsupported values follow the same fallback behavior as `aspect_ratio`.
+                size:
+                  type: string
+                  example: 1024x1024
+                  description: >-
+                    OpenAI-style pixel dimension string for callers migrating from OpenAI endpoints. Mapped to a supported aspect ratio and resolution tier for this model, with any lossy conversion recorded in `amux.notes`. Ignored when `aspect_ratio` or `image_size` is explicitly provided.
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    Public HTTPS endpoint to receive the task completion callback (`{event, sent_at, task}` envelope signed with `Amux-Signature` and retried with exponential backoff), identical to `POST /v1/tasks`.
+
+                    Must be a publicly routable HTTPS URL (private and loopback addresses are rejected); validated at submission time.
+      responses:
+        '202':
+          description: |
+            Task accepted and upper-bound funds reserved. Poll or await webhook delivery using the returned `id`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            Invalid request parameters (including streaming parameters, which are unsupported on both `/v1/tasks` and this model).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: Insufficient available workspace balance to cover the upper-bound reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Concurrent task limit reached; retry after the interval indicated in `Retry-After`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

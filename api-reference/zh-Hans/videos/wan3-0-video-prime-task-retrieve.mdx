@@ -1,0 +1,61 @@
+---
+title: Retrieve task
+description: '通过统一任务端点查询 alibaba/wan3.0-video-prime 任务状态、视频链接、实际用量与结算费用。'
+updatedAt: '2026-09-06'
+section: 视频
+group: Alibaba
+subgroup: Wan3.0 Video Prime
+order: 88
+method: GET
+openapi: 'models-wan3-0-video-prime.yaml#getTaskWan30VideoPrime'
+---
+
+按统一任务格式查询 `alibaba/wan3.0-video-prime` 任务状态、视频产物、实际用量与结算费用。
+
+<Operation />
+
+## 任务状态与计费
+
+接口对进行中与已完成的任务均返回 HTTP `200`，请通过 `status` 字段判断任务状态。进入以下四个终态之一后状态不再变更：
+
+| `status` | 含义 | 计费说明 |
+|---|---|---|
+| `succeeded` | 生成成功，视频结果位于 `output.videos` | 按实际输出视频秒数结算 |
+| `failed` | 任务失败 | 不计费，预留额度已释放 |
+| `expired` | 任务超时未完成且无法获取结果 | 不计费，预留额度已释放 |
+| `canceled` | 任务已取消 | 不计费，预留额度已释放 |
+
+## 轮询间隔与超时配置
+
+视频生成耗时主要受队列调度影响，与请求的视频秒数并非线性正比：
+
+| 实测规格 | 端到端耗时参考 |
+|---|---|
+| 480P / 2 秒 | 约 105 秒 |
+| 1080P / 30 秒 | 约 891 秒 |
+
+建议在任务提交 20 秒后开始轮询，轮询间隔设为 10–15 秒，并为客户端配置充足的总超时时间。
+
+## 读取生成结果（`output.videos`）
+
+- 视频下载链接位于 `output.videos[].url`。视频链接具有时效性，如需长期保存请及时下载。
+- `output.images` 为兼容统一任务结构始终保留且恒为空数组，请勿通过 `images` 字段是否存在判断任务模态。
+
+## 用量与费用对账（`usage.output_video_seconds`）
+
+视频任务不产生 Token，`input_tokens`、`output_tokens`、`total_tokens` 恒为 `0`。与结算费用 `cost` 对应的用量字段为 `output_video_seconds`：
+
+```json
+{
+  "status": "succeeded",
+  "usage": { "input_tokens": 0, "output_tokens": 0, "total_tokens": 0,
+             "output_video_seconds": 5 },
+  "cost": "1.271995"
+}
+```
+
+上述示例对应 1080P 分辨率、5 秒输出视频的结算响应。`cost` 单位为美元，失败、取消与过期任务为 `'0'`；实时单价以[模型目录](/models)为准。
+
+## 404 响应说明
+
+任务 ID 不存在或不属于当前工作区时统一返回 HTTP `404`。

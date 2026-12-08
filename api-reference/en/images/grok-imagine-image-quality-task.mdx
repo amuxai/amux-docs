@@ -1,0 +1,72 @@
+---
+title: Create task
+description: "Submit an asynchronous x-ai/grok-imagine-image-quality task via /v1/tasks for unified image generation and editing."
+updatedAt: '2026-09-09'
+section: Images
+group: xAI
+subgroup: grok-imagine-image-quality
+order: 95
+method: POST
+openapi: 'models-grok-imagine-image-quality.yaml#taskGrokImagineImageQuality'
+---
+
+Submit an asynchronous `x-ai/grok-imagine-image-quality` task to `/v1/tasks`. Returns a task `id` immediately while generation executes in the background.
+
+**This endpoint unifies image generation and image editing**: omit `image` for text-to-image generation, or include `image` files for image editing using the same parameter set. The parameter table below documents the `multipart/form-data` schema (the full superset); when no reference images are needed, the same fields may be sent as `application/json`.
+
+<Operation />
+
+## Obtaining task results
+
+| Delivery mode | Usage | When to use |
+|---|---|---|
+| **Polling** | `GET /v1/tasks/{id}` | Simple integration; poll every 2–5 seconds |
+| **Webhook** | Pass `webhook_url` at submission | Event-driven server workflows without holding connections |
+| **Synchronous wait** | Pass `Prefer: wait=60` header | Wait inline for terminal results in a single HTTP call |
+
+For task lifecycle states, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+
+## Comparison with OpenAI-compatible endpoints
+
+| Dimension | `/v1/images/*` | `/v1/tasks` |
+|---|---|---|
+| Generation & editing | Two separate endpoints | Single unified endpoint (determined by `image`) |
+| Delivery | Synchronous | Asynchronous + webhook + optional inline wait |
+| SDK compatibility | Direct OpenAI SDK compatibility | Unified platform task schema |
+
+On synchronous paths, any intermediate proxy, gateway, or client timeout disconnects the caller even though completed generation is still billed. Prefer `/v1/tasks` for latency-sensitive or batch workloads.
+
+## Reference images
+
+Reference images are **optional** (omit for text-to-image; include for image editing), accept `image` or `image[]` field names, and must be uploaded as binary files (URLs are not accepted):
+
+1. **Maximum count**: **3 images**;
+2. **Per-image size**: up to **25 MiB**;
+3. **Total encoded payload**: up to **48 MB**.
+
+Exceeding any limit returns HTTP `400`. Input reference images are billed per image, independent of `n`.
+
+## Dimensions, aspect ratio, and pricing tier
+
+- **Resolution tier (`image_size`)**: `1K` (default, outputs JPEG, 1024 × 1024 at `1:1`) or `2K` (outputs PNG, 2048 × 2048 at `1:1`). `4K` is not supported. The per-image output pricing tier **depends solely on `image_size`** (`quality` is unsupported).
+- **Aspect ratio (`aspect_ratio`)**: Defaults to `1:1`; supports 16 values (`1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, `9:16`, `2:1`, `1:2`, `21:9`, `5:2`, `19.5:9`, `9:19.5`, `20:9`, `9:20`, `auto`). Values outside this set are ignored and noted in `amux.notes`. Aspect ratio does not affect the pricing tier.
+
+## Unsupported parameters
+
+The following parameters are not applicable to this model. Except for `style`, passing them does not raise an error; they are ignored and documented in `amux.notes`:
+
+| Parameter | Details |
+|---|---|
+| `size` | Exact pixel strings are unsupported; use `aspect_ratio` and `image_size` |
+| `mask` | Mask-based inpainting is not supported |
+| `quality` | Has no effect on output resolution or pricing on this model |
+| `background` | Transparent backgrounds cannot be requested |
+| `output_format` / `output_compression` | Output format follows `image_size` and cannot be overridden |
+| `input_fidelity` | Input fidelity control is not supported |
+| `stream` / `partial_images` | Neither `/v1/tasks` nor this model supports streaming output |
+| `seed` | Not part of the OpenAI Images protocol |
+| `style` | Not currently exposed; discarded silently during request parsing without an `amux.notes` entry |
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

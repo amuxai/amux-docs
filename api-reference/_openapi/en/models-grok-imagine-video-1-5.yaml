@@ -1,0 +1,466 @@
+# Grok Imagine Video 1.5 model-specific API specification (English)
+#
+# Shares endpoint paths with gateway.yaml while narrowing request and response
+# schemas to x-ai/grok-imagine-video-1.5. Structure must match ../zh-Hans/ exactly (verified by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model-specific API specification for Grok Imagine Video 1.5, defining supported parameters and response schemas.
+
+servers:
+  # Gateway host placeholder replaced with the active gateway domain at render time.
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key (Bearer token).
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        Asynchronous generation task object returned by both submission and retrieval endpoints.
+      properties:
+        id:
+          type: string
+          example: task_01M2D8FH1TKGP6VJJX1X3SYY7Q
+          description: |
+            Amux AI task ID accepted by all task retrieval endpoints.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Task lifecycle state. `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not change. `expired` indicates the task timed out before completion; expired tasks are not billed and reserved quota is released.
+        model:
+          type: string
+          example: x-ai/grok-imagine-video-1.5
+          description: |
+            Model identifier used for the task, echoed as submitted in the request.
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            Task creation timestamp in ISO 8601 format.
+        output:
+          type: object
+          description: |
+            Generated artifacts, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: |
+                Image artifact list. Always an empty array for video models, retained for unified task schema compatibility.
+              items:
+                type: object
+                description: |
+                  Image artifact item (always empty for video models).
+            videos:
+              type: array
+              description: |
+                Generated video artifact list.
+              items:
+                type: object
+                description: |
+                  Generated video artifact item.
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      Zero-based index within the result list.
+                  url:
+                    type: string
+                    description: |
+                      Direct MP4 download URL. Video URLs expire periodically; download the file promptly for long-term storage.
+        usage:
+          type: object
+          description: |
+            Metered resource usage, present only in terminal states.
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                Input token count. Always `0` for video generation tasks.
+            output_tokens:
+              type: integer
+              description: |
+                Output token count. Always `0` for video generation tasks.
+            total_tokens:
+              type: integer
+              description: |
+                Total token count. Always `0` for video generation tasks.
+            output_video_seconds:
+              type: integer
+              description: |
+                Actual generated video duration in seconds (taken from actual model output rather than requested `duration`), used to calculate output video charges.
+        cost:
+          type: string
+          example: '0.08'
+          description: |
+            Actual settled charge in USD. `'0'` for failed or expired tasks.
+        notes:
+          type: array
+          description: |
+            Request normalization notes, present only when normalization was applied.
+          items:
+            type: string
+            description: |
+              Individual normalization note.
+        error:
+          type: object
+          description: |
+            Error object, present only when `status` is `failed` or `expired`.
+          properties:
+            message:
+              type: string
+              description: |
+                Human-readable error description.
+            code:
+              type: string
+              description: |
+                Machine-readable error code.
+
+    XaiVideoTask:
+      type: object
+      description: |
+        xAI native video task response schema. Task fields sit at the top level (`request_id` is returned at submission and not repeated here).
+      properties:
+        status:
+          type: string
+          enum: [pending, done, failed]
+          description: |
+            Task execution status. `done` and `failed` are terminal states.
+        model:
+          type: string
+          description: |
+            Model identifier used for the task.
+        video:
+          type: object
+          description: |
+            Generated video object, present only when `status` is `done`.
+          properties:
+            url:
+              type: string
+              description: |
+                Direct download URL for the generated video. Video URLs expire periodically; download the file promptly for long-term storage.
+            duration:
+              type: integer
+              description: |
+                Actual generated video duration in seconds used for billing settlement.
+        error:
+          type: object
+          description: |
+            Error details, present only when `status` is `failed`.
+          properties:
+            code:
+              type: string
+              enum: [invalid_argument, permission_denied, failed_precondition, service_unavailable, internal_error]
+              description: |
+                Error category code (moderation refusals return `invalid_argument`).
+            message:
+              type: string
+              description: |
+                Human-readable error message.
+
+    Error:
+      type: object
+      description: |
+        Standard error response formatted in the active protocol schema.
+      properties:
+        error:
+          type: object
+          description: |
+            Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: |
+                Error category identifier.
+            message:
+              type: string
+              example: '"duration" does not accept 16 on x-ai/grok-imagine-video-1.5. Accepted range: 1-15.'
+              description: |
+                Human-readable error message.
+
+paths:
+  /v1/videos/generations:
+    post:
+      operationId: videoGrokImagineVideo15
+      summary: Create video task (xAI native schema)
+      description: |
+        Submit an asynchronous `x-ai/grok-imagine-video-1.5` video generation task using xAI's native request schema. Existing xAI clients can integrate directly by setting `base_url` to the gateway host.
+
+        | Dimension | Supported specification |
+        |---|---|
+        | Resolution | `480p`, `720p`, `1080p` (per-tier rates on the pricing page) |
+        | Duration | `1`–`15` seconds across all generation modes |
+        | Reference images | Up to 14 images |
+        | Input image billing | Per image (first frame, last frame, and reference images all count) |
+
+        This endpoint is asynchronous, returning `request_id` immediately for polling.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              example:
+                model: x-ai/grok-imagine-video-1.5
+                prompt: A red paper boat drifting down a rain puddle, camera slowly pans out
+                duration: 8
+                resolution: 480p
+              properties:
+                model:
+                  type: string
+                  example: x-ai/grok-imagine-video-1.5
+                  description: |
+                    Model identifier, fixed to `x-ai/grok-imagine-video-1.5`.
+                prompt:
+                  type: string
+                  description: |
+                    Text description of the video to generate. Optional when input images are supplied; omitting both prompt and media returns HTTP 400.
+                duration:
+                  type: integer
+                  minimum: 1
+                  maximum: 15
+                  default: 8
+                  description: |
+                    Target output duration in seconds (`1`–`15`, default `8`).
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3']
+                  default: '16:9'
+                  description: |
+                    Output aspect ratio, defaulting to `'16:9'`. Ignored in image-to-video mode, where output proportions follow the supplied image.
+                resolution:
+                  type: string
+                  enum: [480p, 720p, 1080p]
+                  default: 480p
+                  description: |
+                    Output resolution and billing tier (`480p`, `720p`, `1080p`), defaulting to `480p`.
+                image:
+                  type: object
+                  description: First-frame image object; supplying this field selects image-to-video mode.
+                  properties:
+                    url: { type: string, description: "Publicly accessible HTTPS URL of the first-frame image." }
+                last_frame:
+                  type: object
+                  description: Last-frame image object; supplied alongside `image` for start-and-end keyframe generation.
+                  properties:
+                    url: { type: string, description: "Publicly accessible HTTPS URL of the last-frame image." }
+                reference_images:
+                  type: array
+                  description: |
+                    Style and subject reference images (up to 14).
+                  items:
+                    type: object
+                    properties:
+                      url: { type: string, description: "Publicly accessible HTTPS URL of the reference image." }
+                generate_audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    Whether to generate an audio track, defaulting to `true` (`false` produces silent video).
+                moderation:
+                  type: string
+                  enum: [low, auto, high]
+                  description: Content moderation level; uses the model default when omitted.
+                user:
+                  type: string
+                  description: End-user identifier for abuse monitoring (pass a hashed identifier rather than plaintext).
+      responses:
+        '200':
+          description: Task created; returns `request_id`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    description: |
+                      Amux AI task ID accepted by all task retrieval endpoints.
+        '400':
+          description: Invalid request (parameter out of range, unsupported media combination, or neither prompt nor media supplied).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: Insufficient workspace balance to cover the quota reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/videos/{id}:
+    get:
+      operationId: videoTaskGrokImagineVideo15
+      summary: Get video task (xAI native schema)
+      description: |
+        Retrieve the status and output of an `x-ai/grok-imagine-video-1.5` task formatted in xAI's native schema. Reads the same task record as `GET /v1/tasks/{id}`.
+
+        The xAI native schema does not include usage or billing cost fields; query `GET /v1/tasks/{id}` when settled `cost` is needed.
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: Amux AI task ID returned when the task was created.
+      responses:
+        '200':
+          description: Current task state (HTTP 200 for both pending and completed tasks; inspect `status`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/XaiVideoTask' }
+        '404':
+          description: Task not found or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskGrokImagineVideo15
+      summary: Create video task (Amux Tasks unified schema)
+      description: |
+        Submit an asynchronous `x-ai/grok-imagine-video-1.5` video generation task using the unified `/v1/tasks` schema. Shares identical parameter domains and billing rules with the xAI native endpoint while adding the unified `media[]` input format and `webhook_url` callbacks.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              example:
+                model: x-ai/grok-imagine-video-1.5
+                prompt: A red paper boat drifting down a rain puddle, camera slowly pans out
+                duration: 8
+                resolution: 480p
+              properties:
+                model:
+                  type: string
+                  example: x-ai/grok-imagine-video-1.5
+                  description: |
+                    Model identifier, fixed to `x-ai/grok-imagine-video-1.5`.
+                prompt:
+                  type: string
+                  description: |
+                    Text description of the video to generate. Optional when input images are supplied; omitting both prompt and media returns HTTP 400.
+                duration:
+                  type: integer
+                  minimum: 1
+                  maximum: 15
+                  default: 8
+                  description: |
+                    Target output duration in seconds (`1`–`15`, default `8`).
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3']
+                  default: '16:9'
+                  description: |
+                    Output aspect ratio, defaulting to `'16:9'`. Ignored in image-to-video mode, where output proportions follow the supplied image.
+                resolution:
+                  type: string
+                  enum: [480p, 720p, 1080p]
+                  default: 480p
+                  description: |
+                    Output resolution and billing tier (`480p`, `720p`, `1080p`), defaulting to `480p`.
+                image:
+                  type: object
+                  description: First-frame image object; supplying this field selects image-to-video mode.
+                  properties:
+                    url: { type: string, description: "Publicly accessible HTTPS URL of the first-frame image." }
+                last_frame:
+                  type: object
+                  description: Last-frame image object; supplied alongside `image` for start-and-end keyframe generation.
+                  properties:
+                    url: { type: string, description: "Publicly accessible HTTPS URL of the last-frame image." }
+                reference_images:
+                  type: array
+                  description: |
+                    Style and subject reference images (up to 14).
+                  items:
+                    type: object
+                    properties:
+                      url: { type: string, description: "Publicly accessible HTTPS URL of the reference image." }
+                audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    Whether to generate an audio track, defaulting to `true` (`false` produces silent video).
+                moderation:
+                  type: string
+                  enum: [low, auto, high]
+                  description: Content moderation level; uses the model default when omitted.
+                user:
+                  type: string
+                  description: End-user identifier for abuse monitoring (pass a hashed identifier rather than plaintext).
+                media:
+                  type: array
+                  description: |
+                    Unified input media array (alternative to `image`, `last_frame`, and `reference_images`). Each item takes `{"type": "first_frame", "url": "https://..."}`, where `type` is `first_frame`, `last_frame`, or `reference_image`.
+                  items:
+                    type: object
+                    properties:
+                      type: { type: string, description: "Media role." }
+                      url: { type: string, description: "Publicly accessible HTTPS URL." }
+                webhook_url:
+                  type: string
+                  description: |
+                    Callback URL notified upon terminal state (must be a publicly accessible HTTPS URL).
+      responses:
+        '200':
+          description: Task created; returns the unified task object.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: Invalid request (parameter out of range, unsupported media combination, or neither prompt nor media supplied).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: Insufficient workspace balance to cover the quota reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskGrokImagineVideo15
+      summary: Get task (Amux Tasks unified schema)
+      description: |
+        Retrieve task status, video output URLs, actual output duration (`usage.output_video_seconds`), and settled cost (`cost`) for `x-ai/grok-imagine-video-1.5`.
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: Amux AI task ID returned when the task was created.
+      responses:
+        '200':
+          description: Current task state (HTTP 200 for both running and completed tasks; inspect `status`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: Task not found or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

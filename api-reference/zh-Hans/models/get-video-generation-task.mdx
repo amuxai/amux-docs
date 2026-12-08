@@ -1,0 +1,47 @@
+---
+title: Retrieve video generation task
+description: 兼容 MiniMax 视频生成任务查询接口，返回任务状态与输出视频地址。
+updatedAt: '2026-09-06'
+section: 模型端点
+group: MiniMax
+order: 41
+method: GET
+openapi: 'gateway.yaml#getVideoGenerationTask'
+---
+
+兼容 MiniMax 视频生成 v2 任务查询接口，根据提交时返回的 `task_id` 查询任务状态与输出结果。
+
+<Operation />
+
+## 查询接口说明
+
+本端点用于兼容 MiniMax 客户端默认拼接的查询路径，与统一查询端点 [`GET /v1/tasks/{id}`](/api-reference/models/get-task) 查询同一任务实例，仅外层响应结构不同。
+
+由于 MiniMax 查询结构未定义费用明细字段（且本端点不返回上游的 `task_type`、`modality`、`usage` 字段），新接入项目推荐使用统一查询端点 `GET /v1/tasks/{id}`，可直接获取 `usage` 与 `cost` 字段。
+
+## 状态说明
+
+无论任务是否完成，查询成功时 HTTP 状态码固定返回 `200`，请通过响应体中的 `task.status` 字段判断进度：
+
+| `task.status` | 含义 | 计费规则 |
+|---|---|---|
+| `queued` | 排队等待中 | — |
+| `running` | 生成执行中 | — |
+| `succeeded` | 生成成功，输出视频地址位于 `task.content.url` | 按实际用量计费 |
+| `failed` | 执行失败或超时终止 | 不计费，预留额度已释放 |
+| `cancelled` | 任务已取消 | 不计费，预留额度已释放 |
+
+- 注意取消状态的拼写为双 `l` 的 `cancelled`（遵循 MiniMax 协议定义）。
+- 任务因执行超时进入平台 `expired` 终态时，在本端点上映射为 `failed` 返回。Amux AI 持久保留任务元数据记录，不会因超过 7 天而丢失任务状态。
+
+## 轮询与超时建议
+
+视频生成耗时受队列负载影响，与请求的视频秒数并非线性正比关系。建议提交任务 20 秒后开始轮询，每 10–15 秒查询一次，并为客户端设置充足的总超时时间。
+
+## 产物地址
+
+`task.content.url` 返回可直接访问的输出视频下载链接。产物链接具有时效性，系统会定期清理过期文件，如需长期保存请及时下载至自有存储。
+
+## 工作区隔离与 404 响应
+
+当请求的任务 ID 不存在，或该任务不属于当前 API 密钥所在工作区时，接口统一返回 `404` 状态码，以保障跨工作区隔离。

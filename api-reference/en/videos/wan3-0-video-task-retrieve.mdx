@@ -1,0 +1,64 @@
+---
+title: Retrieve task
+description: 'Retrieve alibaba/wan3.0-video task status, video URLs, metered usage, and settled cost via the unified endpoint.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: Wan3.0 Video
+order: 83
+method: GET
+openapi: 'models-wan3-0-video.yaml#getTaskWan30Video'
+source:
+  locale: zh-Hans
+  hash: 'sha256:7720de8ba7a6ded0'
+---
+
+Retrieve the status, video output URLs, metered usage, and settled cost of an `alibaba/wan3.0-video` task in the unified task schema.
+
+<Operation />
+
+## Task Status and Billing
+
+Both in-progress and completed tasks return HTTP `200`; inspect `status` to track execution. Once `status` reaches one of the four terminal states below, it does not change:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `succeeded` | Completed; video artifacts available in `output.videos` | Settled by actual output seconds |
+| `failed` | Task failed | Not billed; reservation released |
+| `expired` | Timed out before completion; no output available | Not billed; reservation released |
+| `canceled` | Task canceled | Not billed; reservation released |
+
+## Polling Interval and Timeouts
+
+End-to-end latency is primarily determined by queue scheduling rather than scaling linearly with requested video duration:
+
+| Measured sample | Typical end-to-end latency |
+|---|---|
+| 480P / 2s | ~105 seconds |
+| 1080P / 30s | ~891 seconds |
+
+Wait 20 seconds after submission before polling, poll every 10–15 seconds, and configure client timeouts to accommodate queue overhead.
+
+## Reading Artifacts (`output.videos`)
+
+- Generated video URLs are returned in `output.videos[].url`. Video URLs expire periodically; download the file promptly for long-term storage.
+- `output.images` is always present as an empty array for unified schema compatibility; do not use its presence to infer task modality.
+
+## Usage and Cost Reconciliation (`usage.output_video_seconds`)
+
+Video tasks produce no tokens, so `input_tokens`, `output_tokens`, and `total_tokens` are always `0`. `output_video_seconds` is the metered quantity corresponding to `cost`:
+
+```json
+{
+  "status": "succeeded",
+  "usage": { "input_tokens": 0, "output_tokens": 0, "total_tokens": 0,
+             "output_video_seconds": 5 },
+  "cost": "0.825125"
+}
+```
+
+The example above illustrates a 5-second 1080P settlement response. `cost` is denominated in USD (`'0'` for failed, canceled, or expired tasks); current per-tier rates are listed in the [model catalog](/models).
+
+## 404 Responses
+
+HTTP `404` is returned when the task ID does not exist or belongs to another workspace.

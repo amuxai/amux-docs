@@ -1,0 +1,165 @@
+# deepseek/deepseek-search 模型专属接口规范（简体中文）
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: '`deepseek/deepseek-search` 模型专属接口规范。'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 在控制台创建的 Amux AI API 密钥。
+  schemas:
+    Error:
+      type: object
+      description: 标准错误响应对象。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: 错误类型标识。
+            message:
+              type: string
+              example: Invalid request payload.
+              description: 错误描述信息。
+paths:
+  /v1/tools/search:
+    post:
+      operationId: toolSearchDeepSeek
+      summary: 使用 DeepSeek Search 联网搜索
+      description: 通过 `POST /v1/tools/search` 调用 DeepSeek Web Search（官方端点 `/v1/tools/search`），返回带语义重排相关性评分、站点权威度与可选正文的结构化搜索结果。
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: 固定为 `application/json`。
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - query
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-search
+                  description: '模型标识，支持规范 ID `deepseek/deepseek-search` 或裸名别名 `deepseek-search`。'
+                query:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  example: DeepSeek API release notes
+                  description: 搜索关键词（1–128 个字符，同时兼容别名 `q`）。
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 10
+                  example: 5
+                  description: 期望返回的搜索结果数量（1–50，默认 10）。
+                ori_question:
+                  type: string
+                  maxLength: 128
+                  description: 可选的原始用户问题（最多 128 个字符），用于辅助语义重排与摘要相关性。
+                localization:
+                  type: string
+                  description: 可选的地域定位 IP 地址字符串，用于优化本地化搜索排序。
+                need_content:
+                  type: boolean
+                  default: false
+                  description: '是否同步抓取各条结果的网页全文；设为 `true` 时在每条结果的 `content` 中返回提取正文。'
+              example:
+                model: deepseek/deepseek-search
+                query: DeepSeek API release notes
+                count: 5
+                need_content: false
+      responses:
+        '200':
+          description: 搜索成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: list
+                    description: 对象类型，固定为 `list`。
+                  model:
+                    type: string
+                    example: deepseek/deepseek-search
+                    description: 实际执行的模型规范 ID。
+                  results:
+                    type: array
+                    description: 按语义相关性重排后的搜索结果列表；若返回空数组则本次请求免收费用。
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                          example: DeepSeek API Docs
+                          description: 页面标题。
+                        url:
+                          type: string
+                          example: https://api-docs.deepseek.com/
+                          description: 页面 URL。
+                        site_name:
+                          type: string
+                          example: DeepSeek
+                          description: 来源站点名称。
+                        site_icon:
+                          type: string
+                          example: https://api-docs.deepseek.com/favicon.ico
+                          description: 来源站点图标地址。
+                        authority:
+                          type: number
+                          example: 0.92
+                          description: 站点权威度评分。
+                        rerank_score:
+                          type: number
+                          example: 2.35
+                          description: 语义重排相关性得分。
+                        date:
+                          type: string
+                          example: '2026-11-20'
+                          description: 页面日期字符串。
+                        summary:
+                          type: string
+                          example: Official documentation for DeepSeek API models and tools.
+                          description: 语义摘要。
+                        snippet:
+                          type: string
+                          example: Official documentation for DeepSeek API models and tools.
+                          description: 文本片段摘要。
+                        content:
+                          type: string
+                          example: '# DeepSeek API Docs'
+                          description: 提取的页面正文（仅当 `need_content` 为 `true` 时返回）。
+        '400':
+          description: 请求参数不合法。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: 工作区可用余额不足。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

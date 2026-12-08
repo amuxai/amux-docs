@@ -1,0 +1,50 @@
+---
+title: Create image edit
+description: '通过 multipart/form-data 请求调用 openai/gpt-image-2.6-flare 基于参考图、蒙版或涂鸦标注编辑图像。'
+updatedAt: '2026-11-23'
+section: 图像
+group: OpenAI
+subgroup: gpt-image-2.6-flare
+order: 32
+method: POST
+openapi: 'models-gpt-image-2-6-flare.yaml#createGptImage26FlareEdit'
+---
+
+调用 `openai/gpt-image-2.6-flare` 基于一张或多张参考图像执行编辑或合成。请求体采用 **`multipart/form-data`** 格式：参考图像（`image` / `image[]`）、可选局部蒙版（`mask`）或 2.6 新增的视觉标注图（`markup`）作为二进制文件上传，其余参数作为表单字段传递。
+
+<Operation />
+
+## 供应商差异与可用状态
+
+| 供应商 | 状态 | 计费方式 | 编辑能力差异 | 不支持的参数 |
+|---|---|---|---|---|
+| `amux-special` | **已上线** | 低价按次计费 | 支持多图参考、`mask` 与 `markup` 涂鸦标注编辑 | `stream`、`partial_images` |
+| `adobe` | **已上线** | 偏低价按次计费（略高于 `amux-special`） | 仅支持常规参考图编辑，原生 4K 输出 | `mask`、`markup`、`stream`、`partial_images` |
+| `openai` | **已上线** | 官方按 token 计费 | 官方全量编辑能力（含多图、`mask`、`markup`、流式与原生 4K） | — |
+| `azure` | **暂未上线** | 官方 Azure 按 token 计费 | 官方全量编辑能力 | —（上线后启用） |
+
+未显式锁定供应商时，传入 `mask` 或 `markup` 会自动跳过 `adobe`；开启 `stream=true` 时会自动路由至 `openai`；显式锁定不支持对应能力的供应商时，网关将直接返回 `400`。
+
+## 参考图像、`mask` 与 `markup` 约束
+
+- 参考图像字段名同时兼容 `image` 与 `image[]`，单次请求最多上传 **16 张**，单张文件上限 **25 MB**。
+- **`mask` 与 `markup` 互斥**：两者不可在同一请求中同时上传，否则网关直接返回 `400`。
+- **`mask`** 须为包含 alpha 通道的 PNG 文件（透明区域表示重绘范围），像素尺寸与第一张原图一致且文件大小 ≤ 4 MB；**`adobe` 渠道不支持**。
+- **`markup`** 为 GPT-Image 2.6 新增的涂鸦/圈选标注图，可在原图上直接以画笔、箭头或文字圈出改动意图；**`adobe` 渠道不支持**，`amux-special` 与 `openai` 渠道均已支持。
+- 编辑端点仅支持 `png`、`jpeg`、`webp` 输出格式，不支持 `svg` 与 `gif`。
+
+## 关于 `input_fidelity`
+
+GPT-Image 2.6 系列不接受 `input_fidelity` 参数。为兼容从 `gpt-image-1.5` 迁移的调用方，网关在转发前会自动移除该字段并在 `amux.notes` 中记录说明。
+
+## 异步编辑
+
+将相同表单参数提交至 `/v1/tasks`（`multipart/form-data`）即可切换为异步任务执行，请参阅 [Create task](/api-reference/images/gpt-image-2-6-flare-task)。
+
+## 流式传输
+
+`openai` 官方渠道支持编辑流式传输（`stream=true`）与 `partial_images`；未指定供应商后缀且传入 `stream=true` 时会自动路由至 `openai`。`amux-special` 与 `adobe` 供应商**不支持**编辑流式传输（锁定后传入 `stream=true` 将返回 `400`）。
+
+## 错误处理
+
+错误响应结构与 OpenAI 官方规范一致，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

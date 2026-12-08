@@ -1,0 +1,48 @@
+---
+title: Create Sand.ai video
+description: 兼容 Sand.ai 官方原生 v2 视频生成接口（MAGI-2），支持文生视频与多模态参考，按出片秒数计费。
+updatedAt: '2026-12-02'
+section: 模型端点
+group: Sand.ai
+order: 65
+method: POST
+openapi: 'gateway.yaml#createSandaiVideo'
+---
+
+兼容 Sand.ai 原生 v2 视频生成接口（`POST /v2/generations`）。现有 Sand.ai 客户端只需将 `base_url` 指向 Amux AI 即可直接接入；您也可以通过[方舟兼容端点](/api-reference/models/create-seedance-task)或[统一任务端点](/api-reference/models/create-task)调用同一模型，详细参数约束请参阅 [MAGI-2 专属文档](/api-reference/videos/magi-2-create)。
+
+<Operation />
+
+## 支持的模型
+
+| 模型 ID | 支持分辨率 | 支持时长 | 画幅比例 | 参考素材上限 |
+|---|---|---|---|---|
+| `sandai/magi-2` | `1080p` | 4–30 秒（整数秒） | `21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16` | 10 图 + 5 视频（单段 2–30 秒）+ 5 音频（总素材 ≤ 20） |
+
+- 省略 `duration` / `aspectRatio` 时分别默认补 `5` 秒与 `16:9`（记录在任务 `notes` 中）。
+- 在提示词中可使用 `@Image1`、`@Video1`、`@Audio1` 按 `parts[]` 中同类素材出现次序指代参考素材。
+
+## 输入分片格式（`parts[]`）
+
+- 必须包含**恰一条**非空 `type: "text"` 项（最多 15,000 Unicode 字符）；
+- 参考素材仅支持 `reference_image`、`reference_video`（单段 2–30 秒）、`reference_audio`，且须传入公网可直接读取的 `https://` URL（≤ 8,192 字符，无需登录或额外请求头）。
+
+## 当前不支持的参数与能力
+
+以下参数或输入形式在当前平台上**明确不支持**，传入将直接返回 HTTP `400`：
+
+- **首帧 / 尾帧（`first_frame` / `last_frame`）**：不支持首尾帧模式（无论通过原生 v2、方舟兼容或 `/v1/tasks` 端点调用均返回 `400`）；
+- **提示词增强（`enhancePrompt` / `enhance_prompt` / `prompt_extend`）**：当前不支持；
+- **固定随机种子（`seed >= 0`）**：当前仅支持省略 `seed` 或传入 `-1`（随机种子）；
+- **私有资产库与非 HTTPS 链接**：不支持 `assetId`、`asset://`、`http://` 或 Base64 Data URL；
+- **特殊取值**：不支持智能时长 `duration: -1` 与自适应画幅 `aspectRatio: "adaptive"`。
+
+## 计费与幂等
+
+- **按出片秒数统一计费**：固定 `1080p`，包含原生同步音轨；参考图、参考视频、参考音频、画幅比例与音频开关均不单独加价。
+- **额度预留**：提交时按请求时长（未传按 5 秒）预留额度，完成后按实际交付时长结算并退还差额；任务失败自动全额退还。
+- **幂等重试**：支持在请求头传入 `Idempotency-Key`（按工作区隔离），超时重放不会重复创建任务。
+
+## 任务 ID
+
+提交成功返回 HTTP `202 Accepted` 及 `{ "id": "..." }`，该 `id` 为 Amux AI 任务 ID，可同时用于 [`GET /v2/generations/{id}`](/api-reference/models/get-sandai-video-task)、[`GET /api/v3/contents/generations/tasks/{id}`](/api-reference/models/get-seedance-task) 与 [`GET /v1/tasks/{id}`](/api-reference/models/get-task)。

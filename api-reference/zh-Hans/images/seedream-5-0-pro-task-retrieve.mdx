@@ -1,0 +1,58 @@
+---
+title: Retrieve task
+description: "通过统一任务接口查询 bytedance/seedream-5.0-pro 任务状态、输出图像、图层元数据与实际扣费。"
+updatedAt: '2026-10-21'
+section: 图像
+group: Bytedance
+subgroup: seedream-5.0-pro
+order: 101
+method: GET
+openapi: 'models-seedream-5-0-pro.yaml#getTaskSeedreamFivePro'
+---
+
+根据任务 ID 查询 `bytedance/seedream-5.0-pro` 任务状态与输出结果。无论任务是否完成均返回 HTTP `200`，请通过 `status` 字段判断当前状态。
+
+<Operation />
+
+## 轮询建议
+
+文生图与图生图通常在 15–60 秒内完成，图层拆分通常耗时 60–90 秒。建议在提交任务 10 秒后开始轮询，间隔 5–10 秒；亦可在提交时携带请求头 `Prefer: wait=60` 直接等待结果。
+
+## 输出结果与图层结构
+
+生成的图像位于 `output.images`；`output.videos` 字段恒为空数组，不可用于判断任务模态。
+
+启用图层拆分时，`output.images` 第一项为底图，其后每项对应一个拆分图层，并各自附带驼峰命名的 `layer` 元数据对象（数据语义对应火山方舟原生格式的 `z_index` 与 `bounding_box`，其中 `bboxNormalized` 为 0–1000 的整数）：
+
+```json
+{
+  "output": {
+    "images": [
+      { "index": 0, "url": "https://…/task_x-0.jpg", "layer": { "zIndex": 0, "role": "background" } },
+      {
+        "index": 1,
+        "url": "https://…/task_x-1.png",
+        "layer": {
+          "zIndex": 1,
+          "role": "layer",
+          "bboxAbsolute": [223, 638, 685, 993],
+          "bboxNormalized": [279, 448, 855, 697],
+          "name": "咖啡杯",
+          "description": "盛有浓缩咖啡的白色陶瓷咖啡杯"
+        }
+      }
+    ],
+    "videos": []
+  }
+}
+```
+
+图像文件访问地址 `url` 具有时效性，如需长期保存请及时下载。
+
+## 用量与费用
+
+本模型按图像张数计费，`usage` 中的三个 Token 字段恒为 `0`。本次任务的实际结算金额记录在 `cost` 字段中（图层拆分模式下包含底图与全部拆分图层费用）。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

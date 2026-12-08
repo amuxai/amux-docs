@@ -1,0 +1,41 @@
+name: Notify Upstream on Merged PR
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    name: Dispatch merged PR metadata to upstream
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.user.type != 'Bot' &&
+      vars.UPSTREAM_SYNC_REPO != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mint minimal dispatch GitHub App token
+        id: app_token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.DOCS_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.DOCS_DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.UPSTREAM_SYNC_REPO }}
+
+      - name: Send repository_dispatch (metadata only)
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          TARGET_OWNER: ${{ github.repository_owner }}
+          TARGET_REPO: ${{ vars.UPSTREAM_SYNC_REPO }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          gh api "repos/${TARGET_OWNER}/${TARGET_REPO}/dispatches" \
+            -f event_type=amux-docs-pr-merged \
+            -F "client_payload[pr_number]=${PR_NUMBER}" \
+            -f "client_payload[merge_sha]=${MERGE_SHA}"

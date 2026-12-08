@@ -1,0 +1,514 @@
+# x-ai/grok-imagine-image-2.0 模型专属接口规范（简体中文）
+#
+# 与 ../en/ 同名文件的结构必须完全一致（仅文案不同），由 CI 校验。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: "x-ai/grok-imagine-image-2.0 模型专属接口规范。端点路径与协议级规范一致，参数范围收窄至本模型支持的子集。"
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: "Amux AI API 密钥。"
+
+  schemas:
+    Task:
+      type: object
+      description: "异步生成任务对象。提交任务与查询任务返回相同的结构。"
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: "任务唯一标识符，用于查询任务结果及检索日志。"
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`queued` 与 `running` 为进行中状态；`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且结果不可获取；该状态不产生费用，预授权冻结额度已自动释放。
+        model:
+          type: string
+          example: x-ai/grok-imagine-image-2.0
+          description: "本次任务使用的模型 ID。"
+        created_at:
+          type: string
+          format: date-time
+          description: "任务提交时间（RFC 3339 格式）。"
+        output:
+          type: object
+          description: "任务输出结果，仅当 `status` 为 `succeeded` 时返回。"
+          properties:
+            images:
+              type: array
+              description: "生成的图像列表。"
+              items:
+                type: object
+                description: "单张生成图像。"
+                properties:
+                  index:
+                    type: integer
+                    description: "图像在本次生成结果中的序号，从 0 开始。"
+                  url:
+                    type: string
+                    description: "图像文件访问地址。链接具有时效性，如需长期保存请及时下载。"
+        usage:
+          type: object
+          description: "实际资源用量，仅在终态下返回。"
+          properties:
+            output_images:
+              type: integer
+              description: "本次生成的输出图像张数。"
+            input_images:
+              type: integer
+              description: "本次计入计费的参考图张数；文生图任务不返回此字段。"
+        cost:
+          type: string
+          description: "本次任务实际扣费金额（美元）。任务失败或过期时为 `0`。"
+          example: '0.0500'
+        error:
+          type: object
+          description: "错误信息，仅当 `status` 为 `failed` 时返回。"
+          properties:
+            message:
+              type: string
+              description: "错误原因说明。"
+            code:
+              type: string
+              description: "错误类型码。"
+    Error:
+      type: object
+      description: "错误响应体，按当前调用协议的原生格式返回，现有 SDK 无需调整错误处理逻辑。"
+      properties:
+        error:
+          type: object
+          description: "错误详情。"
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: "错误类型标识。"
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: "错误描述信息。"
+    ImageResult:
+      type: object
+      description: "图像生成与编辑响应。`data` 与 `usage` 兼容 OpenAI Images 格式，`amux` 为平台扩展元数据。"
+      properties:
+        created:
+          type: integer
+          example: 1786000000
+          description: "生成完成的 Unix 时间戳（秒）。"
+        data:
+          type: array
+          description: "生成的图像列表，兼容 OpenAI Images 字段结构。"
+          items:
+            type: object
+            description: "单张生成图像。"
+            properties:
+              url:
+                type: string
+                description: "图像文件访问地址。链接具有时效性，如需长期保存请及时下载。"
+        usage:
+          type: object
+          description: "本次调用的资源用量，作为账单结算依据。"
+          properties:
+            output_images:
+              type: integer
+              description: "本次生成的输出图像张数。"
+            input_images:
+              type: integer
+              description: "本次计入计费的参考图张数；文生图调用不返回此字段。"
+        amux:
+          type: object
+          description: "Amux AI 扩展元数据。"
+          properties:
+            task_id:
+              type: string
+              description: "关联的任务 ID，可用于在控制台日志中检索。"
+            generation_id:
+              type: string
+              description: "调用记录 ID，用于账单核对与技术支持。"
+            provider:
+              type: string
+              description: "实际处理本次请求的服务供应商。"
+            cost_nano:
+              type: string
+              description: "本次调用实际扣费金额（单位：nano-USD）。"
+            images:
+              type: array
+              description: "生成的图像列表（含序号与访问链接）。链接具有时效性，如需长期保存请及时下载。"
+              items:
+                type: object
+                description: "单张生成图像。"
+                properties:
+                  index:
+                    type: integer
+                    description: "图像在本次生成结果中的序号，从 0 开始。"
+                  url:
+                    type: string
+                    description: "图像文件访问地址。"
+            notes:
+              type: array
+              description: "参数被忽略或自动转换时的提示说明。"
+              items:
+                type: string
+
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createGrokImagineImage20
+      summary: 生成图像
+      description: |
+        通过 OpenAI Images 兼容端点调用 `x-ai/grok-imagine-image-2.0` 生成图像，支持直接使用 OpenAI 官方 SDK。
+
+        ## 接口行为说明
+
+        - **文件访问与时效**：`data[].url` 与 `amux.images[].url` 均返回可直接访问的图像文件地址。链接具有时效性，到期后返回 `404`，如需长期保存请及时下载。
+        - **预授权与结算**：请求受理时按预计上限冻结额度（可用余额不足时直接返回 `402`），完成后按实际用量结算并释放差额。
+        - **不支持流式输出**：本模型不支持流式图像生成。
+
+        ## 不支持的参数
+
+        以下参数在本模型上不适用；除 `style` 外，传入后将被忽略并在 `amux.notes` 中说明，不会触发报错：
+
+        | 参数 | 说明 |
+        |---|---|
+        | `size` | 本模型不接受精确像素字符串，请使用 `aspect_ratio` 与 `image_size` 指定尺寸。 |
+        | `mask` | 不支持蒙版局部重绘。 |
+        | `background` | 不支持指定透明背景。 |
+        | `output_format` / `output_compression` | 输出格式随 `image_size` 固定（`1K` 输出 JPEG，`2K` 输出 PNG），不支持手动指定。 |
+        | `input_fidelity` | 本模型不支持输入保真度调节。 |
+        | `stream` / `partial_images` | 本模型不支持流式生成。 |
+        | `seed` | OpenAI Images 协议不包含该参数。 |
+        | `style` | 暂未开放，传入时将被直接忽略且不会记录在 `amux.notes` 中。 |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model: { type: string, description: "平台模型 ID，可追加 `:provider` 后缀指定服务供应商。", example: x-ai/grok-imagine-image-2.0 }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "文本提示词，最长 32,000 字符。"
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "生成图像张数（1–10，默认 `1`）。按张计费，预授权金额亦按张数线性计算。"
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '5:2', '19.5:9', '9:19.5', '20:9', '9:20', auto]
+                  default: '1:1'
+                  description: |
+                    输出宽高比，默认 `1:1`。支持以下 16 个取值：
+
+                    `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`2:1`、`1:2`、`21:9`、`5:2`、`19.5:9`、`9:19.5`、`20:9`、`9:20`、`auto`。
+
+                    宽高比仅改变画面比例，不影响计费档位。超出取值域时将被忽略并在 `amux.notes` 中说明。
+                image_size:
+                  type: string
+                  enum: [1K, 2K]
+                  default: 1K
+                  description: |
+                    分辨率档位，可选 `1K`（默认）或 `2K`，不支持 `4K`。
+
+                    分辨率档位同时决定输出文件格式：`1K` 输出 JPEG，`2K` 输出 PNG（以返回 URL 的文件后缀为准）。未指定时默认按 `1K` 请求。
+                quality:
+                  type: string
+                  enum: [low, medium, auto]
+                  default: low
+                  description: |
+                    渲染质量档位，可选 `low`（默认）、`medium` 或 `auto`，不支持 `high`。
+
+                    `auto` 等效于 `low`；未指定时默认按 `low` 请求与计费。`quality` 与 `image_size` 共同决定输出单价。
+                moderation:
+                  type: string
+                  enum: [auto, low, high]
+                  default: auto
+                  description: "内容审核级别，可选 `auto`（默认）、`low` 或 `high`。"
+                user: { type: string, description: "终端用户标识符，用于滥用监测；无需使用时请省略。" }
+              example:
+                model: x-ai/grok-imagine-image-2.0
+                prompt: A red fox sitting in snow, photorealistic
+                aspect_ratio: '16:9'
+                image_size: 1K
+
+      responses:
+        '200':
+          description: "图像生成成功。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "请求参数不合法，或使用了本模型不支持的能力（如流式输出）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "工作区可用余额不足以覆盖本次请求的预授权金额。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "服务暂时不可用或并发队列已满，请稍后重试。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/images/edits:
+    post:
+      operationId: createGrokImagineImage20Edit
+      summary: 编辑图像
+      description: |
+        通过 OpenAI Images Edits 兼容端点调用 `x-ai/grok-imagine-image-2.0` 基于参考图编辑图像，支持直接使用 OpenAI 官方 SDK。
+
+        - **请求格式**：`multipart/form-data`，参考图作为二进制文件字段上传，其余参数作为表单字段传入。
+        - **计费说明**：除按输出张数计费外，输入参考图亦按实际传入张数计费。
+        - **异步替代方案**：相同参数可通过 `multipart/form-data` 提交至 `/v1/tasks` 以异步方式执行。
+        - **能力边界**：不支持流式输出，亦不支持蒙版（`mask`）局部重绘。
+
+        ## 不支持的参数
+
+        以下参数在本模型上不适用；除 `style` 外，传入后将被忽略并在 `amux.notes` 中说明，不会触发报错：
+
+        | 参数 | 说明 |
+        |---|---|
+        | `size` | 本模型不接受精确像素字符串，请使用 `aspect_ratio` 与 `image_size` 指定尺寸。 |
+        | `mask` | 不支持蒙版局部重绘。 |
+        | `background` | 不支持指定透明背景。 |
+        | `output_format` / `output_compression` | 输出格式随 `image_size` 固定（`1K` 输出 JPEG，`2K` 输出 PNG），不支持手动指定。 |
+        | `input_fidelity` | 本模型不支持输入保真度调节。 |
+        | `stream` / `partial_images` | 本模型不支持流式生成。 |
+        | `seed` | OpenAI Images 协议不包含该参数。 |
+        | `style` | 暂未开放，传入时将被直接忽略且不会记录在 `amux.notes` 中。 |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt, image]
+              properties:
+                model: { type: string, description: "平台模型 ID，可追加 `:provider` 后缀指定服务供应商。", example: x-ai/grok-imagine-image-2.0 }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "图像编辑指令，最长 32,000 字符。"
+                image:
+                  type: array
+                  maxItems: 5
+                  description: |
+                    参考图文件（必填），支持 `image` 与 `image[]` 字段名（兼容 OpenAI SDK 单图与多图表单编码）。
+
+                    限制：**最多 5 张**，单张大小 ≤ 25 MiB，编码后请求总大小 ≤ 48 MB；超出任一限制将返回 `400` 错误。不支持传入图像 URL。
+                  items: { type: string, format: binary }
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "生成图像张数（1–10，默认 `1`）。按张计费，预授权金额亦按张数线性计算。"
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '5:2', '19.5:9', '9:19.5', '20:9', '9:20', auto]
+                  default: '1:1'
+                  description: |
+                    输出宽高比，默认 `1:1`。支持以下 16 个取值：
+
+                    `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`2:1`、`1:2`、`21:9`、`5:2`、`19.5:9`、`9:19.5`、`20:9`、`9:20`、`auto`。
+
+                    宽高比仅改变画面比例，不影响计费档位。超出取值域时将被忽略并在 `amux.notes` 中说明。
+                image_size:
+                  type: string
+                  enum: [1K, 2K]
+                  default: 1K
+                  description: |
+                    分辨率档位，可选 `1K`（默认）或 `2K`，不支持 `4K`。
+
+                    分辨率档位同时决定输出文件格式：`1K` 输出 JPEG，`2K` 输出 PNG（以返回 URL 的文件后缀为准）。未指定时默认按 `1K` 请求。
+                quality:
+                  type: string
+                  enum: [low, medium, auto]
+                  default: low
+                  description: |
+                    渲染质量档位，可选 `low`（默认）、`medium` 或 `auto`，不支持 `high`。
+
+                    `auto` 等效于 `low`；未指定时默认按 `low` 请求与计费。`quality` 与 `image_size` 共同决定输出单价。
+                moderation:
+                  type: string
+                  enum: [auto, low, high]
+                  default: auto
+                  description: "内容审核级别，可选 `auto`（默认）、`low` 或 `high`。"
+                user: { type: string, description: "终端用户标识符，用于滥用监测；无需使用时请省略。" }
+
+      responses:
+        '200':
+          description: "图像编辑成功，响应结构与生成端点一致。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "请求参数不合法（如参考图数量或体积超限、传入了 URL 形式的参考图，或使用了不支持的参数）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "工作区可用余额不足以覆盖本次请求的预授权金额。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "服务暂时不可用或并发队列已满，请稍后重试。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskGrokImagineImage20
+      summary: 创建异步图像任务
+      description: |
+        提交 `x-ai/grok-imagine-image-2.0` 异步图像任务，立即返回任务 `id`，生成在后台执行。
+
+        - **不区分图像生成与图像编辑**：不传 `image` 为文生图，传入 `image` 为图像编辑，共用同一组参数。
+        - **请求格式**：下方参数表展示 `multipart/form-data` 格式（完整超集）；不传参考图时，亦可使用 `application/json` 提交相同字段。
+        - **计费与治理**：预授权与结算规则同同步接口一致。任务生命周期、Webhook 签名验签及幂等键说明请参见[创建任务](/api-reference/models/create-task)。
+
+        ## 不支持的参数
+
+        以下参数在本模型上不适用；除 `style` 外，传入后将被忽略并在 `amux.notes` 中说明，不会触发报错：
+
+        | 参数 | 说明 |
+        |---|---|
+        | `size` | 本模型不接受精确像素字符串，请使用 `aspect_ratio` 与 `image_size` 指定尺寸。 |
+        | `mask` | 不支持蒙版局部重绘。 |
+        | `background` | 不支持指定透明背景。 |
+        | `output_format` / `output_compression` | 输出格式随 `image_size` 固定（`1K` 输出 JPEG，`2K` 输出 PNG），不支持手动指定。 |
+        | `input_fidelity` | 本模型不支持输入保真度调节。 |
+        | `stream` / `partial_images` | 异步任务及本模型均不支持流式输出。 |
+        | `seed` | OpenAI Images 协议不包含该参数。 |
+        | `style` | 暂未开放，传入时将被直接忽略且不会记录在 `amux.notes` 中。 |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model: { type: string, description: "平台模型 ID，可追加 `:provider` 后缀指定服务供应商。", example: x-ai/grok-imagine-image-2.0 }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "文本提示词；传入参考图时用于描述编辑指令，最长 32,000 字符。"
+                image:
+                  type: array
+                  maxItems: 5
+                  description: |
+                    参考图文件（可选）。不传为文生图，传入则为图像编辑；支持 `image` 与 `image[]` 字段名。
+
+                    限制：**最多 5 张**，单张大小 ≤ 25 MiB，编码后请求总大小 ≤ 48 MB。
+                  items: { type: string, format: binary }
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "生成图像张数（1–10，默认 `1`）。按张计费，预授权金额亦按张数线性计算。"
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '5:2', '19.5:9', '9:19.5', '20:9', '9:20', auto]
+                  default: '1:1'
+                  description: |
+                    输出宽高比，默认 `1:1`。支持以下 16 个取值：
+
+                    `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`2:1`、`1:2`、`21:9`、`5:2`、`19.5:9`、`9:19.5`、`20:9`、`9:20`、`auto`。
+
+                    宽高比仅改变画面比例，不影响计费档位。超出取值域时将被忽略并在 `amux.notes` 中说明。
+                image_size:
+                  type: string
+                  enum: [1K, 2K]
+                  default: 1K
+                  description: |
+                    分辨率档位，可选 `1K`（默认）或 `2K`，不支持 `4K`。
+
+                    分辨率档位同时决定输出文件格式：`1K` 输出 JPEG，`2K` 输出 PNG（以返回 URL 的文件后缀为准）。未指定时默认按 `1K` 请求。
+                quality:
+                  type: string
+                  enum: [low, medium, auto]
+                  default: low
+                  description: |
+                    渲染质量档位，可选 `low`（默认）、`medium` 或 `auto`，不支持 `high`。
+
+                    `auto` 等效于 `low`；未指定时默认按 `low` 请求与计费。`quality` 与 `image_size` 共同决定输出单价。
+                moderation:
+                  type: string
+                  enum: [auto, low, high]
+                  default: auto
+                  description: "内容审核级别，可选 `auto`（默认）、`low` 或 `high`。"
+                user: { type: string, description: "终端用户标识符，用于滥用监测；无需使用时请省略。" }
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: "任务进入终态后的 Webhook 回调地址。仅支持公网 HTTPS 地址，提交时校验。"
+
+              example:
+                model: x-ai/grok-imagine-image-2.0
+                prompt: Make the fox wear a red scarf
+                image: [reference.png]
+                image_size: 1K
+                webhook_url: https://hooks.example.com/amux
+
+      responses:
+        '200':
+          description: "任务已达终态（携带 `Prefer: wait` 等待完成），或命中相同幂等键重放。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '202':
+          description: "任务已受理并完成额度预授权，请使用返回的 `id` 获取结果。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: "请求参数不合法（含传入 `stream` 或 `partial_images` 等不支持的参数）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "工作区可用余额不足以覆盖本次请求的预授权金额。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "并发任务队列已满，请按响应头 `Retry-After` 指示稍后重试。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

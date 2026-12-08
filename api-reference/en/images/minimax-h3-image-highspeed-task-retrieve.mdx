@@ -1,0 +1,66 @@
+---
+title: Retrieve task
+description: 'Retrieve minimax/minimax-h3-image-highspeed task status, hosted output URLs, token usage, and actual charge via /v1/tasks/{id}.'
+updatedAt: '2026-11-23'
+section: Images
+group: MiniMax
+subgroup: minimax-h3-image-highspeed
+order: 112
+method: GET
+openapi: 'models-minimax-h3-image-highspeed.yaml#getTaskMiniMaxH3ImageHighspeed'
+source:
+  locale: zh-Hans
+  hash: 'sha256:7586e3db531cc46a'
+---
+
+Retrieve the status, output image URLs, and billing settlement for a `minimax/minimax-h3-image-highspeed` task by ID. Always returns HTTP `200` regardless of completion state; inspect `status` to determine the task's current phase.
+
+<Operation />
+
+## Polling recommendations
+
+The Highspeed variant completes significantly faster than the standard edition. Poll every 2–5 seconds after submission, or use `Prefer: wait=60` on submission (or `webhook_url`) to receive terminal results directly.
+
+## Succeeded response example
+
+```json
+{
+  "id": "task_01M8H3IMGHS000000000000001",
+  "status": "succeeded",
+  "model": "minimax/minimax-h3-image-highspeed",
+  "created_at": "2026-11-23T08:00:00Z",
+  "output": {
+    "images": [
+      {
+        "index": 0,
+        "url": "https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg"
+      }
+    ],
+    "videos": []
+  },
+  "usage": {
+    "input_tokens": 3500,
+    "output_tokens": 4080,
+    "total_tokens": 7580
+  },
+  "cost": "0.039058"
+}
+```
+
+## Outputs and partial batch success
+
+- Generated images are returned in `output.images`; `output.videos` is always an empty array and should not be used to infer task modality.
+- Hosted image URLs expire periodically (returning `404` after expiration); download files promptly for long-term storage.
+- If a batch task (`n > 1`) experiences individual moderation failures while other items succeed, `status` is still `succeeded`, `output.images` retains succeeded items with their original `index`, and per-item failure notes appear in top-level `notes`.
+
+## Usage and cost
+
+In terminal states, the response includes `usage` and `cost`:
+
+- `usage.input_tokens` sums input text tokens (including prompt enhancement expansion) and input reference image tokens.
+- `usage.output_tokens` reports output image tokens.
+- `cost` reports the actual USD settlement at Highspeed rates across input text, input image, and output image tokens; failed and `expired` tasks report `"0"` and automatically release any reserved hold.
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

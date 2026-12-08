@@ -1,0 +1,85 @@
+---
+title: Create image
+description: 'Generate images synchronously with minimax/minimax-h3-image via /v1/images/generations, supporting up to 4K (20MP) resolution and built-in prompt enhancement.'
+updatedAt: '2026-11-23'
+section: Images
+group: MiniMax
+subgroup: minimax-h3-image
+order: 105
+method: POST
+openapi: 'models-minimax-h3-image.yaml#createMiniMaxH3Image'
+source:
+  locale: zh-Hans
+  hash: 'sha256:734f964aa3c493a3'
+---
+
+Generate text-to-image outputs synchronously with `minimax/minimax-h3-image`. This endpoint accepts both native MiniMax parameters (`area`, `disable_prompt_enhanced`, `aigc_watermark`) and cross-model aliases (`image_size`, `prompt_extend`, `watermark`), allowing direct migration from MiniMax client code or OpenAI SDKs.
+
+For lower latency and high-throughput interactive previews, see [minimax-h3-image-highspeed](/api-reference/images/minimax-h3-image-highspeed-create). Streaming output is not supported on this model.
+
+<Operation />
+
+## Dimensions and resolution tiers
+
+Output dimensions can be specified in either of two ways, which are **mutually exclusive** (combining an explicit pixel string `size` with `aspect_ratio`, `area`, or `image_size` returns `400`):
+
+1. **Aspect ratio + area tier (recommended)**: Set `aspect_ratio` (`"auto"` or `"X:Y"` with integers 1–300 and ratio between `1:3` and `3:1`) together with `area` / `image_size` (`1K`, `2K`, or `4K`).
+2. **Exact pixels**: Set `size` to `"WIDTHxHEIGHT"` (e.g., `"2720x1536"`, `"4096x4096"`), subject to total pixel area between **655,360 and 20,000,000** and aspect ratio between **1:3 and 3:1**.
+
+> **Default resolution is `4K`**: When neither `size` nor `area` / `image_size` is provided, upstream defaults to **`4K`** (~16.6 MP). For everyday previews or tighter cost control, explicitly pass `area: "1K"` or `"2K"`.
+
+Common aspect ratios and reference dimensions:
+
+| Aspect ratio | `1K` (~1 MP) | `2K` (~4 MP) | `4K` (default, ~16.6 MP) |
+|---|---|---|---|
+| `1:1` | `1024x1024` | `2048x2048` | `4096x4096` |
+| `16:9` / `9:16` | `1344x768` / `768x1344` | `2720x1536` / `1536x2720` | `5440x3072` / `3072x5440` |
+| `4:3` / `3:4` | `1152x864` / `864x1152` | `2304x1728` / `1728x2304` | `4608x3456` / `3456x4608` |
+| `3:2` / `2:3` | `1248x832` / `832x1248` | `2496x1664` / `1664x2496` | `4992x3328` / `3328x4992` |
+| `21:9` / `9:21` | `1568x672` / `672x1568` | `3136x1344` / `1344x3136` | `6272x2688` / `2688x6272` |
+
+## Prompt enhancement and native parameter aliases
+
+MiniMax H3 Image enables built-in prompt enhancement by default and returns the expanded prompt in `data[].revised_prompt`. The gateway accepts both native MiniMax field names and cross-model aliases:
+
+| Capability | Native MiniMax field | Cross-model alias | Precedence and notes |
+|---|---|---|---|
+| Area tier | `area` (`1K` / `2K` / `4K`) | `image_size` | `image_size` takes precedence if both are sent |
+| Prompt enhancement | `disable_prompt_enhanced` (default `false`) | `prompt_extend` (default `true`) | Inverse semantics; `prompt_extend` takes precedence if both are sent |
+| AIGC watermark | `aigc_watermark` (default `false`) | `watermark` (default `false`) | `watermark` takes precedence if both are sent |
+
+Two official constraints apply when disabling prompt enhancement (`disable_prompt_enhanced: true` or `prompt_extend: false`):
+
+1. **Explicit dimensions required**: You must specify an explicit pixel `size` or a fixed non-`"auto"` `aspect_ratio`; otherwise the gateway returns `400`.
+2. **Prompt token limit**: When enhancement is disabled, upstream caps prompts at **4,096 tokens**.
+
+## Output formats, delivery modes, and partial batch success
+
+- **`output_format`**: Supports `jpeg` (default), `png`, and `webp` (`jpg` is automatically normalized to `jpeg`).
+- **`response_format`**: Supports `url` (default, hosted URL that expires periodically—download promptly for permanent storage) and `b64_json` (base64 payload). `b64_json` enforces total pixel limits (`n × per-image pixels`): ≤ **20,000,000** pixels for PNG and ≤ **80,000,000** pixels for JPEG/WebP; exceeding the cap returns `400`.
+- **Partial batch success**: When `n > 1` and individual images fail content moderation while others succeed, upstream returns `200` with the succeeded items. The gateway preserves their original batch indices in `data` and `amux.images` and records failed items in `amux.notes`. If all items fail, an error response is returned with no charge.
+
+## Timeout, non-idempotency, and asynchronous usage
+
+Complex 4K generations can take up to **600 seconds** and are **non-idempotent** upstream. If a synchronous request times out or disconnects mid-flight, the gateway does **not** automatically retry in order to prevent duplicate billing. For 4K, batch, or production workloads, prefer [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-task).
+
+## Token metering
+
+This model is billed **per token** rather than a flat per-image fee:
+
+- **Input text tokens**: Covers the original prompt plus any expanded tokens produced by prompt enhancement.
+- **Output image tokens**: Approximately `width × height ÷ 1024` per generated image at 2K / 4K (e.g., ~4,080 tokens for 2K 16:9 `2720x1536`, ~16,320 tokens for 4K 16:9 `5440x3072`); **1K outputs (e.g. `1024x1024`) bill at a ~4,096-token floor** (comparable to 2K). Final settlement always follows the upstream `usage` payload.
+
+## Official price reference
+
+The table below lists MiniMax's published overseas pay-as-you-go base rates (`platform.minimax.io`) for rough parameter cost estimation only. **These are not Amux live prices**; check the model detail page and pricing page for current platform rates.
+
+| Component | MiniMax official overseas published rate (per 1M tokens) |
+|---|---|
+| Input text tokens | $2.30 / 1M |
+| Input image tokens (edits) | $1.50 / 1M |
+| Output image tokens | $3.80 / 1M |
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

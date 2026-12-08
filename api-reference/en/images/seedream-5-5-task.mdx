@@ -1,0 +1,42 @@
+---
+title: Create task
+description: "Submit an asynchronous bytedance/seedream-5.5 image task via /v1/tasks, supporting text-to-image, multi-image editing, native RGBA transparency, 99-layer decomposition, and rich-text OCR."
+updatedAt: '2026-11-25'
+section: Images
+group: Bytedance
+subgroup: seedream-5.5
+order: 97
+method: POST
+openapi: 'models-seedream-5-5.yaml#taskSeedreamFiveFive'
+source:
+  locale: zh-Hans
+  hash: 'sha256:cb02fcc3a390d351'
+---
+
+Submit an asynchronous `bytedance/seedream-5.5` task via the unified `/v1/tasks` endpoint. Returns a task `id` immediately; fetch the completed output using [Retrieve task](/api-reference/images/seedream-5-5-task-retrieve). This asynchronous endpoint is recommended for multi-layer decomposition and rich-text OCR workloads.
+
+<Operation />
+
+## Parameters
+
+All generation parameters match the [synchronous Volcengine Ark endpoint](/api-reference/images/seedream-5-5-create): `size`, `image`, `background`, `output_format` (default `png`), `watermark` (disabled by default), `layer_decomposition`, `layer_decomposition_options`, and `optimize_prompt_options` behave identically.
+
+**This endpoint unifies image generation and image editing**: omit `image` for text-to-image, pass 1–10 items in `image` for image-to-image or multi-image editing (both supporting native RGBA transparency via `background: "transparent"`), or pass exactly 1 `image` with `layer_decomposition: true` for layer decomposition (`prompt` is optional in decomposition mode; `background` cannot be combined).
+
+When uploading local files via `multipart/form-data`, send reference files in `image`, encode booleans as `"true"`, pass layer decomposition sub-options either as a JSON string in `layer_decomposition_options` or via flat fields `layer_max_images` / `layer_text_recognition`, and pass the prompt optimization mode via `optimize_prompt_mode`.
+
+## Obtaining task results
+
+| Delivery mode | Usage |
+|---|---|
+| **Polling** | `GET /v1/tasks/{id}` every 5–10 seconds |
+| **Webhook** | Pass `webhook_url` at submission |
+| **Synchronous wait** | Include request header `Prefer: wait=60` |
+
+For task lifecycle states, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+
+## Billing
+
+Matches the [synchronous endpoint](/api-reference/images/seedream-5-5-create): billed per input reference image and per output image tiered by actual pixel count; in layer decomposition mode, the base image and each extracted layer are billed separately. Check `cost` upon retrieval for the settled USD charge.
+
+An upper-bound hold is reserved upon acceptance (`layer_decomposition_options.max_images` or 30 images by default for layer decomposition; `402` if balance is insufficient) and settled against actual usage upon completion, releasing any unused difference. Failed and expired tasks are not charged.

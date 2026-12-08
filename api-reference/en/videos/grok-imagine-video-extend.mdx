@@ -1,0 +1,60 @@
+---
+title: Extend video
+description: 'Extend an existing video with a newly generated continuation segment using x-ai/grok-imagine-video.'
+updatedAt: '2026-09-13'
+section: Video
+group: xAI
+subgroup: Grok Imagine Video
+order: 140
+method: POST
+openapi: 'models-grok-imagine-video.yaml#videoExtendGrokImagineVideo'
+source:
+  locale: zh-Hans
+  hash: 'sha256:b86d99d95a2f4c45'
+---
+
+Extend an existing video with a newly generated continuation segment using `x-ai/grok-imagine-video` in **xAI's native request schema**.
+
+<Operation />
+
+## Model Availability
+
+Video extension is exclusive to `x-ai/grok-imagine-video`; `x-ai/grok-imagine-video-1.5` does not support video extension or editing.
+
+## `duration` Specifies the Added Segment Length
+
+Both the request `duration` and `video.duration` in retrieval responses represent the **length of the newly generated segment**, not the combined video duration:
+
+- For example, a 3-second source video with `duration: 2` yields a **5-second** output video while reporting `video.duration: 2`.
+- Output billing likewise applies only to the added segment length.
+
+## Parameter Domains
+
+| Parameter | Constraint |
+|---|---|
+| Source video duration | **2–15 seconds** (outside this range is rejected) |
+| `duration` (added segment) | **2–10 seconds**, defaulting to `6` seconds |
+
+## Billing
+
+```
+total cost = added segment seconds × resolution tier rate
+           + source video seconds × input-video per-second rate
+```
+
+The source video segment is billed once at the input-video rate and is not charged again as generated output.
+
+## Official price reference
+
+The table below lists **xAI's public list prices** for order-of-magnitude estimation (actual gateway billing rates are listed on the model detail and pricing pages):
+
+| Tier | Output (per second) | Input video (per second) |
+|---|---|---|
+| 480p | $0.05 | $0.01 |
+| 720p | $0.07 | $0.01 |
+
+At public list rates, extending a 3-second 480p video by 2 seconds is approximately `2 × 0.05 + 3 × 0.01 = 0.13` USD.
+
+## Task Retrieval
+
+The returned `request_id` is an Amux AI task ID accepted by both the [xAI native retrieval endpoint](/api-reference/videos/grok-imagine-video-retrieve) and the [unified retrieval endpoint](/api-reference/videos/grok-imagine-video-task-retrieve) (includes `cost`).

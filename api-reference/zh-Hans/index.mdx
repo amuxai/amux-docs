@@ -1,0 +1,91 @@
+---
+title: 概览
+seoTitle: 'Amux AI API 参考：兼容 OpenAI、Anthropic、Gemini'
+description: Amux AI API 的端点、鉴权、模型标识与路由语法。
+updatedAt: '2026-11-22'
+order: 1
+---
+
+Amux AI（amux.ai）提供兼容 OpenAI、Anthropic、Google Gemini 的推理与生成端点，以及统一的异步媒体任务端点。现有客户端与官方 SDK 只需替换 API 地址与密钥即可直接接入。
+
+## 地址与端点
+
+- API 主机：`https://{{GATEWAY_HOST}}`
+- OpenAI SDK `base_url`：`{{BASE_URL}}`
+
+端点按协议与调用方式分组如下：
+
+<EndpointTable />
+
+- **文本协议**：OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini 四种文本协议支持跨协议路由转换，具体模型开放的调用入口以模型详情页为准。
+- **图像协议**：OpenAI Images 端点专用于图像生成与编辑，不参与文本协议转换。Google Gemini 的 `generateContent` 同时支持文本与图像生成，通过请求体中的 `generationConfig.responseModalities` 控制输出模态。
+- **异步媒体任务**：Amux Tasks 是统一的异步生成接口，任务模态由 `model` 参数决定，图像、视频、音频等任务共用同一组提交与查询端点。
+- **决策模型**：TypeSafeAI System One 用于调用结构化决策模型，对每项带类型的问题返回结构化评估结果，不生成自由文本，也不参与文本协议转换。详见[决策模型 Jev](/api-reference/decisions/jev)。
+- **向量嵌入与重排**：`POST /v1/embeddings`（兼容 OpenAI SDK 与 Jina 扩展参数）用于生成文本与多模态向量；`POST /v1/rerank` 用于按查询语义对候选文档打分重排。两者均为同步直连端点，不参与文本协议转换。详见[Create Embeddings](/api-reference/models/embeddings)与[Rerank Documents](/api-reference/models/rerank)。
+- **联网搜索与网页抓取**：`POST /v1/tools/search` 与 `POST /v1/tools/fetch` 提供统一的搜索与网页正文提取协议，按 `model` 路由至对应上游（如 [Jina Search](/api-reference/tools/jina-search)、[Jina Fetch](/api-reference/tools/jina-fetch)、[DeepSeek Search](/api-reference/tools/deepseek-search) 与 [DeepSeek Fetch](/api-reference/tools/deepseek-fetch)）。详见 [Web Search](/api-reference/models/tools-search) 与 [Web Fetch](/api-reference/models/tools-fetch)。
+
+## 鉴权
+
+请在请求中携带 Amux AI API 密钥，鉴权格式与客户端所用协议一致：
+
+| 协议 | 鉴权方式 |
+|---|---|
+| OpenAI 兼容端点、Amux Tasks、TypeSafeAI System One、Jina Rerank | `Authorization: Bearer <key>` |
+| Anthropic Messages | `x-api-key: <key>` |
+| Google Gemini | `x-goog-api-key: <key>` 或 URL 查询参数 `?key=<key>` |
+
+API 密钥可在控制台「API 密钥」页面创建与管理。
+
+同一密钥还可用于查询账户余额与消费限额、校验密钥配置及获取可用服务地址；new-api、one-api、sub2api 等服务可直接同步额度。详见[查询余额与额度](/api-reference/platform/credits)。
+
+## 模型标识
+
+推荐使用模型详情页展示的规范 ID，格式为 `厂商/模型`：
+
+```
+anthropic/claude-opus-5
+openai/gpt-5.6
+deepseek/deepseek-v3.2
+```
+
+多数模型同时支持省略厂商前缀的模型简称（例如 `claude-opus-5`），`GET /v1/models` 列表中的 `id` 字段即返回该简称。平台内模型别名全局唯一，两种写法指向同一模型。
+
+### 指定供应商
+
+默认情况下，Amux AI 会在可用供应商之间自动路由请求。如需固定由特定供应商处理，可在模型 ID 后追加 `:<供应商>`：
+
+```
+anthropic/claude-opus-5:anthropic
+```
+
+指定供应商后将禁用跨供应商故障转移。如需自动故障切换，请勿添加供应商后缀。
+
+### 指定路由策略
+
+在模型 ID 后追加 `:@<策略>`，可为单次请求指定供应商优先级策略：
+
+```
+anthropic/claude-opus-5:@price
+```
+
+| 后缀 | 说明 |
+|---|---|
+| `@balanced` | 综合可用性与服务权重，默认策略 |
+| `@price` | 优先选择单价较低的供应商 |
+| `@latency` | 优先选择首字延迟较低的供应商 |
+| `@throughput` | 优先选择输出吞吐较高的供应商 |
+| `@reliability` | 优先选择成功率较高的供应商 |
+
+路由策略仅调整当前密钥可用供应商的排序，不会扩大可用范围。供应商后缀与路由策略后缀不可同时使用；若 API 密钥已在控制台绑定固定路由策略，请求中不可再次指定。
+
+## 协议与模型兼容性
+
+调用协议与目标模型相互独立。每个模型支持的调用协议以模型详情页为准；向不支持对应协议的模型发起请求将直接返回错误，不会自动降级。
+
+跨协议调用时，部分协议特有参数会被转换或过滤。详细规则见[文本协议转换](/api-reference/protocol-conversion)。
+
+## 后续阅读
+
+- 各端点的请求参数、响应结构与调用示例：从左侧导航栏选择对应端点
+- 跨协议参数映射与差异说明：[文本协议转换](/api-reference/protocol-conversion)
+- 错误码定义、故障转移与重试策略：[错误与重试](/api-reference/errors)

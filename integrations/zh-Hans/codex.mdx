@@ -1,0 +1,132 @@
+---
+title: Codex CLI & Codex APP
+seoTitle: 'Codex CLI / Codex App 配置自定义 API 与任意模型教程'
+description: 通过 OpenAI 协议将 Codex CLI 与桌面端接入 Amux AI，两者共用同一份 config.toml 配置。
+updatedAt: '2026-11-12'
+group: 最佳实践
+order: 20
+icon: codex
+---
+
+在 Codex 中接入 Amux AI：在 `~/.codex/config.toml` 中添加一个 `base_url` 为 `{{BASE_URL}}` 的供应商，通过环境变量提供 API 密钥，并将 `model` 设为任意支持 Responses 或 Chat Completions 协议的模型（例如 `anthropic/claude-opus-5`）。
+
+Codex 使用 OpenAI 协议，Amux AI 对 Chat Completions 与 Responses 两种端点均提供原生兼容。**CLI 与桌面端共用同一份配置**（`~/.codex/config.toml` 及同一组环境变量），配置一次即可同时生效。
+
+## 推荐：使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 Codex。添加供应商并填入 Base URL `{{BASE_URL}}` 后，CLI 与桌面端将同时生效。切换配置后请**重启终端或桌面端**，两者仅在启动时读取配置。
+
+下文为手动配置步骤。
+
+## 一、安装
+
+```bash
+npm install -g @openai/codex
+# 或
+pnpm install -g @openai/codex
+```
+
+桌面端可从官方页面直接下载安装。安装完成后无需单独配置入口，它会直接读取 `~/.codex/config.toml`。
+
+## 二、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+## 三、配置
+
+### 通过环境变量设置密钥
+
+```bash
+export AMUX_API_KEY=你的 Amux 密钥
+```
+
+建议写入 `~/.zshrc` 或 `~/.bashrc`。**请勿将密钥明文写入 `config.toml`**，以避免在备份或同步配置时意外泄露。
+
+### 编辑 `~/.codex/config.toml`
+
+<ToolSnippet id="codex" models={['openai/gpt-5.6']} />
+
+| 字段 | 说明 |
+|---|---|
+| `model_provider` | 对应下方配置块的名称，两处必须保持一致 |
+| `base_url` | **必须包含 `/v1`**。OpenAI 客户端会直接追加 `/chat/completions` 或 `/responses`，缺少 `/v1` 将返回 404 |
+| `env_key` | 填写**环境变量名称**，而非密钥值本身。若误填密钥值，客户端会将其作为变量名查找，最终导致鉴权失败 |
+| `wire_api` | 可选 `responses` 或 `chat`。两种端点均为原生实现；默认推荐使用 Codex 默认路径 `responses` |
+
+## 四、启动
+
+```bash
+source ~/.zshrc   # 或 ~/.bashrc
+cd my-project
+codex
+```
+
+桌面端直接启动即可自动加载同一份配置。
+
+## 选择模型
+
+修改 `config.toml` 中的 `model` 字段，或在应用启动后通过界面切换。
+
+模型名称需使用规范模型 ID，**不限于 OpenAI 模型**：
+
+```toml
+model = "anthropic/claude-opus-5"
+```
+
+目标模型须支持所选的 `wire_api` 协议（以模型详情页标注的可用协议为准）。
+
+### 锁定供应商或指定路由策略
+
+同一模型通常由多家供应商提供。如需锁定特定供应商，可在模型 ID 后添加冒号及供应商标识（例如 `openai/gpt-5.6:openai`）；未锁定时可使用 `@` 后缀指定路由策略（例如 `:@price` 价格优先、`:@latency` 延迟优先）。完整语法见 [API 参考](/api-reference#模型标识)。
+
+## 常见问题
+
+### Codex 能否使用 Claude、Gemini 等非 OpenAI 模型？
+
+可以。Codex 仅要求服务端兼容 OpenAI 协议，与模型厂商无关。将 `model` 设为对应的规范模型 ID 即可，前提是目标模型支持 `wire_api` 所选协议（Responses 或 Chat Completions，以模型详情页为准）。
+
+### 是否需要 OpenAI 账号或 ChatGPT 订阅？
+
+不需要。接入仅需 Amux AI 密钥，费用按实际用量从 Amux AI 账户余额中扣除，定价以模型页公示为准。
+
+### `wire_api` 应选择 `responses` 还是 `chat`？
+
+默认使用 `responses`，与 Codex 默认路径一致。当所选模型仅支持 Chat Completions 时改为 `chat`。两种端点均为原生实现。
+
+### Codex CLI 与桌面端是否需要分别配置？
+
+不需要。两者共用 `~/.codex/config.toml` 与相同的环境变量，配置一次即可同时生效。修改后需重启终端或桌面端。
+
+## 故障排查
+
+### 鉴权失败 / 密钥无效
+
+请先确认 `env_key` 填写的是环境变量名称而非密钥本身，然后验证变量是否已加载：
+
+```bash
+echo $AMUX_API_KEY
+```
+
+若输出正常，请检查该密钥在控制台中是否处于启用状态，以及工作区余额是否充足。
+
+### 无法连接
+
+```bash
+curl {{BASE_URL}}/models -H "Authorization: Bearer $AMUX_API_KEY"
+```
+
+若命令成功返回模型列表，说明网络与密钥均正常，请重点检查 `config.toml` 的路径与语法。
+
+### 配置未生效
+
+- CLI：执行 `source ~/.zshrc` 后重新打开终端
+- 桌面端：完全退出应用后重新启动（仅在启动时读取配置）
+- 确认配置文件位于 `~/.codex/config.toml`，而非项目目录中
+
+### 模型不可用
+
+请确认模型 ID 包含厂商前缀。此外，**并非所有模型均支持全部协议**：当 `wire_api` 设为 `responses` 时，目标模型须支持 Responses 协议；`chat` 同理（以模型详情页为准）。不支持的组合会返回明确错误。
+
+### 切换为 `chat` 后恢复正常
+
+说明所选模型仅支持 Chat Completions 协议。保持 `wire_api = "chat"` 即可；两种端点均为原生实现，不存在性能或功能降级。

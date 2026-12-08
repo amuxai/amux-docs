@@ -1,0 +1,45 @@
+---
+title: DeepSeek TTS
+description: Voices, audio formats, billed character counting rules, limits, and request examples for DeepSeek TTS (deepseek/deepseek-tts).
+updatedAt: '2026-11-24'
+section: Audio
+group: DeepSeek
+order: 75
+method: POST
+openapi: 'models-deepseek-tts.yaml#toolTtsDeepSeek'
+source:
+  locale: zh-Hans
+  hash: 'sha256:97371593ae602e29'
+---
+
+DeepSeek TTS (official `/v1/tools/tts` endpoint) synthesizes multilingual text into natural 24 kHz audio with two built-in voices (`stella` and `tide`) and automatic Markdown stripping, well suited for voice assistants, narration, and conversational playback.
+
+Invoke it through the [Text to Speech](/api-reference/models/audio-speech) (`POST /v1/tools/tts`) endpoint with `Authorization: Bearer <key>`.
+
+> **Streaming not supported yet**: Only HTTP REST full-text synthesis (`POST /v1/tools/tts`) is currently supported; WebSocket streaming is not yet supported.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `deepseek/deepseek-tts` |
+| Aliases | `deepseek-tts` |
+| Languages (10, auto-detected) | Mandarin Chinese (`zh`), Cantonese (`yue`), English (`en`), Japanese (`ja`), Korean (`ko`), Malay (`ms`), Arabic (`ar`), Indonesian (`id`), Thai (`th`), Vietnamese (`vi`) |
+| Voices (`voice_id`) | `stella` (warm natural female, default), `tide` (crisp composed male) |
+| Output formats (`format`) | `wav` (default, 1-channel 24 kHz 16-bit PCM WAV), `pcm` (raw 24 kHz 16-bit signed little-endian mono PCM) |
+| Markdown filter (`filter_markdown`) | Boolean, default `true` (strips `#`, `**`, and other Markdown tokens before synthesis) |
+| Input limits | Up to 10,000 billed characters (ASCII = 1, non-ASCII = 2) and max 64 KiB JSON request body |
+| Billing | Billed per billed character after non-empty audio is received; see the model detail page for live pricing |
+| Streaming | Not supported yet (HTTP REST full-text synthesis only) |
+
+<Operation />
+
+## Usage notes
+
+- **Saving audio output**: A `200` response from `POST /v1/tools/tts` contains raw binary audio bytes. When using `curl`, add `-o output.wav` (or `output.pcm`) so binary audio is written to disk rather than printed to your terminal.
+- **Billed character counting**: Iterates over Unicode code points — ASCII characters (code point `≤ 0x7F`) count as `1`, and non-ASCII characters (CJK, emoji, accented letters, etc.) count as `2`. For example, `"Hello世界"` counts as `5 + 2 × 2 = 9` billed characters.
+- **Long text chunking**: Split inputs longer than 10,000 billed characters or 64 KiB on sentence boundaries client-side and concatenate the resulting PCM/WAV buffers.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Empty text, invalid `voice_id` or `format`, or payloads exceeding 10,000 billed characters or 64 KiB return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

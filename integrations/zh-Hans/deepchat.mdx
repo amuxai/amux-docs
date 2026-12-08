@@ -1,0 +1,92 @@
+---
+title: DeepChat
+seoTitle: 'DeepChat 接入 Amux AI：内置服务商与 OpenAI 兼容配置指南'
+description: 在 DeepChat 桌面客户端中启用内置的 Amux AI 服务商（推荐），或通过 OpenAI 兼容模式手动接入 Amux AI，一站式使用多厂商对话模型与 Jina 知识库向量模型。
+updatedAt: '2026-12-08'
+group: 最佳实践
+order: 82
+icon: deepchat
+---
+
+DeepChat 是一款开源跨平台桌面 AI 客户端，支持多模型对话、MCP 工具调用、Agent 协作与本地知识库（RAG）。在 DeepChat 中接入 Amux AI，只需打开「设置 → 服务商」启用内置的 **Amux AI** 并填入密钥，即可一键同步全部对话与向量模型；如果使用较旧版本，也可通过自定义 OpenAI 兼容服务商接入。
+
+## 一、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥（以 `amux-` 开头）。创建后仍可在该页面随时查看，无需重新生成。
+
+## 二、方式一：启用内置 Amux AI 服务商（推荐）
+
+启用内置的 **Amux AI** 服务商无需手动填写接口地址与模型参数，开箱提供以下能力：
+
+- **免填接口地址**：默认对接官方网关 `{{BASE_URL}}`，粘贴 API 密钥即可使用。
+- **零消耗验权与余额查看**：点击「检查连接」即可校验密钥有效性并查看当前可用额度，不消耗 Token。
+- **一键同步对话与向量模型**：自动拉取全部活跃对话模型与 Jina 向量模型，并同步上下文长度、视觉理解、推理与工具调用能力。
+
+### 1. 打开服务商设置
+
+1. 启动 DeepChat 桌面端，点击左下角 **设置**，进入 **服务商**（Settings → Providers）。
+2. 在左侧服务商列表中找到 **Amux AI** 并开启右上角开关。
+
+### 2. 填入密钥并验证
+
+1. 在 **API 密钥** 输入框中粘贴你的 Amux AI 密钥，**API 地址** 保持默认 `{{BASE_URL}}` 即可。
+2. 点击 **检查连接**，看到连接成功即表示鉴权通过。
+
+### 3. 拉取并启用模型
+
+1. 点击模型列表旁的 **同步 / 刷新模型**，DeepChat 会自动拉取 Amux AI 当前可用模型。
+2. 勾选需要的对话模型（如 `anthropic/claude-sonnet-5-5`、`openai/gpt-6.2-astra`、`google/gemini-3.6-flash`、`deepseek/deepseek-v4-pro`）及向量模型（如 `jina/jina-embeddings-v5-text-small`）。
+3. 返回主对话窗口，在顶部模型选择器中切换到 **Amux AI** 下的任意模型即可开始对话。
+
+## 三、方式二：手动添加 OpenAI 兼容服务商
+
+如果当前版本的服务商列表中尚未提供内置的 **Amux AI**，或需要为不同项目分别配置独立密钥，可以手动添加自定义服务商：
+
+1. 打开 **设置 → 服务商**，点击左下角 **添加自定义服务商**。
+2. 按下表填写配置：
+
+| 字段 | 配置值 |
+|---|---|
+| 名称 | `Amux AI` |
+| API 类型 | **OpenAI Compatible**（`openai-completions`） |
+| API 地址（Base URL） | `{{BASE_URL}}`（**必须包含 `/v1`**） |
+| API 密钥 | 你的 Amux AI 密钥 |
+
+3. 保存后开启开关，点击 **刷新模型** 或手动添加[模型目录](/models)中的规范模型 ID（例如 `anthropic/claude-sonnet-5-5`、`openai/gpt-6.2-astra`）。
+
+所有支持 OpenAI 兼容协议的厂商模型（Claude、GPT、Gemini、DeepSeek、Qwen、Grok、GLM 等）均可通过同一端点调用；跨协议参数差异见[协议转换参数兼容性](/api-reference/protocol-conversion)。
+
+## 四、知识库（RAG）与路由后缀
+
+### 知识库向量模型推荐
+
+在 DeepChat 知识库中配置 Embedding 模型时，可直接选用 Amux AI 同步出的 Jina 系列向量模型：
+
+- `jina/jina-embeddings-v5-text-small`（32K 上下文，通用中文/多语言检索推荐）
+- `jina/jina-embeddings-v5-text-nano`（轻量低成本）
+- `jina/jina-embeddings-v4`（支持文本与图像多模态检索）
+
+### 按次路由策略与供应商锁定
+
+在控制台对应密钥设置中开启「允许请求覆盖策略」后，在 DeepChat 中手动添加带后缀的模型 ID 即可按次指定路由策略或锁定上游供应商：
+
+- `anthropic/claude-sonnet-5-5:@price`（价格优先）
+- `anthropic/claude-sonnet-5-5:@latency`（首字延迟优先）
+- `anthropic/claude-sonnet-5-5:@reliability`（高成功率优先）
+- `anthropic/claude-sonnet-5-5:anthropic`（锁定指定上游供应商）
+
+策略规则与故障转移说明详见[路由与故障转移](/docs/routing)与 [API 参考](/api-reference#模型标识)。
+
+## 五、故障排查
+
+### 在服务商列表中找不到 Amux AI
+
+请先将 DeepChat 更新至最新版本；若暂不便更新，可直接使用上文「方式二」手动添加 OpenAI 兼容服务商。
+
+### 检查连接提示鉴权失败
+
+请确认密钥复制完整（无首尾空格或换行符）、在控制台中处于启用状态且工作区未被停用。使用手动配置方式时，请额外检查 API 地址末尾是否包含 `/v1`。
+
+### 余额未显示但对话正常
+
+若当前使用的是组织成员密钥（无组织总余额查看权限）或未设置消费限额的账户，界面不会显示余额数字，不影响密钥校验与正常对话。

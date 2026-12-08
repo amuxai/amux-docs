@@ -1,0 +1,37 @@
+---
+title: Jina OCR v1
+description: Jina AI 视觉文档 OCR 模型（jina/jina-ocr-v1）的调用方式、计费口径与使用示例。
+updatedAt: '2026-11-24'
+section: 工具
+group: Jina AI
+order: 242
+method: POST
+openapi: 'models-jina-ocr-v1.yaml#chatJinaOcrV1'
+---
+
+> **端点说明**：`jina/jina-ocr-v1` 是视觉对话型 OCR 模型，通过 OpenAI 兼容的 [Chat Completions](/api-reference/models/chat-completions)（`POST /v1/chat/completions`）以多模态消息（`image_url`）调用并按 **token** 计费，**不走** `POST /v1/tools/ocr`。如需上传多页 PDF 或 Office 文档并按页计费，请使用 [DeepSeek OCR](/api-reference/tools/deepseek-ocr)。
+
+Jina OCR v1 专注于将文档扫描图、截图、论文页面与表单图片精准提取为干净的 Markdown 文本，原生兼容 OpenAI SDK，支持传入公网图片 URL 或 Base64 Data URI，也支持流式输出（`stream: true`）。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-ocr-v1` |
+| 可用别名 | `jina-ocr-v1` |
+| 调用端点 | `POST /v1/chat/completions`（OpenAI 兼容多模态消息格式） |
+| 输入方式 | `messages[].content` 中的 `image_url`（支持公网 URL 或 `data:image/...;base64,...`）搭配可选文本指令 |
+| 计费方式 | 按输入与输出 token 计费；实时单价见模型详情页 |
+| 流式输出 | 支持（`stream: true`） |
+
+<Operation />
+
+## 使用说明
+
+- **稳定识别建议**：OCR 任务推荐将 `temperature` 设为 `0`，并在文本提示中明确期望格式（例如「将文档中的正文、标题与表格提取为 Markdown」）。
+- **与 Jina Fetch 联动**：若目标对象是公开网页而非本地图片，也可在 [Jina Fetch](/api-reference/tools/jina-fetch)（`POST /v1/tools/fetch`）中直接指定 `respond_with: "jina-ocr-v1"`，由 Jina 自动截图并调用 OCR 管线提取正文。
+- **多页文档场景**：`jina/jina-ocr-v1` 面向图像输入；若直接持有 PDF、DOCX、PPTX 文件，推荐使用原生支持文件上传的 [DeepSeek OCR](/api-reference/tools/deepseek-ocr)。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。图片 URL 无法访问、Base64 格式无效或消息结构错误将返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

@@ -1,0 +1,86 @@
+---
+title: Create xAI video
+description: Submit Grok Imagine video generation tasks in the native xAI schema, billed per output video second and resolution tier.
+updatedAt: '2026-09-13'
+section: Model endpoints
+group: xAI
+order: 60
+method: POST
+openapi: 'gateway.yaml#createXaiVideo'
+source:
+  locale: zh-Hans
+  hash: 'sha256:bb7199a378a1c643'
+---
+
+Compatible with the xAI video generation API. Existing xAI clients can integrate directly by pointing `base_url` to Amux AI without modifying request or response schemas.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Resolutions | Duration | Max reference images |
+|---|---|---|---|
+| `x-ai/grok-imagine-video-1.5` | `480p`, `720p`, `1080p` | 1–15s | 14 |
+| `x-ai/grok-imagine-video` | `480p`, `720p` | 1–15s (capped at 10s with references or last frame) | 14 |
+
+- `1080p` is supported only on `x-ai/grok-imagine-video-1.5`; requesting `1080p` on `x-ai/grok-imagine-video` returns `400` rather than silently downgrading.
+- Exact per-model parameter domains are also available under `supported_parameters` in `GET /v1/models`.
+
+## Generation modes
+
+The generation mode is inferred automatically from the supplied fields:
+
+| Mode | Required fields |
+|---|---|
+| Text-to-video | `prompt` only |
+| Image-to-video | `image` (first frame) |
+| Reference-to-video | `reference_images` |
+| First-and-last-frame | `image` + `last_frame` |
+
+`prompt` is optional whenever at least one image input is supplied (unlike the [MiniMax video endpoint](/api-reference/models/create-video-generation), which always requires a text prompt). Omitting both `prompt` and all image inputs returns `400`.
+
+## Parameter behavior
+
+### Default duration
+
+When `duration` is omitted, output defaults to **8 seconds** and is billed accordingly.
+
+### Mode-dependent duration cap on `x-ai/grok-imagine-video`
+
+`x-ai/grok-imagine-video` supports up to 15 seconds for text-to-video and single-image-to-video, narrowing to **10 seconds** when `reference_images` or `last_frame` is included (exceeding the cap fails synchronously with `400` at submission). `x-ai/grok-imagine-video-1.5` supports up to 15 seconds across all four modes.
+
+### Image-to-video aspect ratio
+
+In image-to-video mode, the output aspect ratio always matches the source image (for example, a 3:2 input image yields a 3:2 output video regardless of `aspect_ratio`). Billing still follows the requested `resolution` tier.
+
+> **Encoder alignment note**: Due to 16-pixel H.264 macroblock alignment, `1080p` outputs have an encoded height of `1088` pixels; tier selection and billing are unaffected.
+
+## Input media format
+
+Each media role uses a dedicated top-level field, and every URL must be wrapped in a `{"url": "…"}` object (bare string URLs return `400`):
+
+```json
+{
+  "model": "x-ai/grok-imagine-video-1.5",
+  "prompt": "Water cascading down the cliff as the camera slowly pulls back",
+  "image": { "url": "https://…/waterfall.png" },
+  "reference_images": [{ "url": "https://…/style.png" }]
+}
+```
+
+`reference_audios` is not currently supported (upstream uses this field for preset `voice_id` identifiers rather than audio files) and returns `400` if supplied.
+
+## Billing
+
+```
+total_cost = actual_output_seconds × resolution_tier_rate
+           + input_image_count × per_image_rate
+```
+
+- **Output seconds**: Billed on the actual duration reported upon completion.
+- **Input image count**: Includes `image`, `last_frame`, and all items in `reference_images`.
+- **Credit reservation**: Submitting a task reserves credits based on requested `duration`, `resolution`, and input image count, settling against actual usage upon completion and releasing any difference.
+
+## Task ID
+
+The `request_id` returned upon submission is an Amux AI task ID and is accepted by both [`GET /v1/tasks/{id}`](/api-reference/models/get-task) and the [xAI compatible retrieval endpoint](/api-reference/models/get-xai-video-task).

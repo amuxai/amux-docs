@@ -1,0 +1,47 @@
+---
+title: Create task
+description: 'Submit asynchronous image generation and editing tasks for openai/gpt-image-2.5-sunburst.'
+updatedAt: '2026-09-12'
+section: Images
+group: OpenAI
+subgroup: gpt-image-2.5-sunburst
+order: 42
+method: POST
+openapi: 'models-gpt-image-2-5-sunburst.yaml#taskGptImage25Sunburst'
+---
+
+Submit `openai/gpt-image-2.5-sunburst` tasks to `/v1/tasks`: the request returns a task `id` immediately while generation executes in the background.
+
+**Unified endpoint for generation and editing**: omit `image` for text-to-image generation, or include `image` for reference-based editing using the same parameter set.
+
+The parameter table below documents the `multipart/form-data` superset; requests without reference images may also send the same fields as `application/json`.
+
+<Operation />
+
+## Retrieving results
+
+| Mode | Usage | Recommended scenario |
+|---|---|---|
+| **Polling** | `GET /v1/tasks/{id}` | Simple integration; poll every 2–5 seconds |
+| **Webhook** | Pass `webhook_url` on submission | Event-driven backends without open connections |
+| **Bounded wait** | Send header `Prefer: wait=60` | Return the completed task inline if finished in time |
+
+Task lifecycle states, webhook signature verification, and idempotency keys apply uniformly across all models; see [Create task](/api-reference/models/create-task).
+
+## When to use
+
+At `quality: max`, Sunburst requires approximately 105 seconds at `3840x2160` and **162 seconds** at `2048x2048` end-to-end—roughly twice the duration of Flare for the same workload—exceeding standard synchronous HTTP timeouts.
+
+On a synchronous connection, a timeout in any reverse proxy, gateway, or HTTP client drops the response after compute charges have been incurred; `/v1/tasks` is strongly recommended for `max`-tier requests.
+
+## Comparison with OpenAI-compatible endpoints
+
+| Dimension | `/v1/images/*` | `/v1/tasks` |
+|---|---|---|
+| Generation / editing | Separate generation and edit endpoints | Single endpoint determined by `image` |
+| Delivery | Synchronous (optional SSE streaming) | Asynchronous queue + webhook + optional wait |
+| SDK compatibility | Official OpenAI SDKs work unchanged | Amux AI unified task schema |
+
+## Errors
+
+Error responses follow OpenAI's standard schema. See [Errors and retries](/api-reference/errors) for `type` codes and retry guidance.

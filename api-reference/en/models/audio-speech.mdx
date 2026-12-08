@@ -1,0 +1,28 @@
+---
+title: Text to Speech
+description: Synchronous text-to-speech endpoint synthesizing input text into raw WAV or PCM binary audio.
+updatedAt: '2026-11-24'
+section: Model endpoints
+group: Amux Audio
+order: 82
+method: POST
+openapi: 'gateway.yaml#toolTts'
+source:
+  locale: zh-Hans
+  hash: 'sha256:06af8637279735ed'
+---
+
+Unified synchronous Text to Speech endpoint routing by `model` (currently supporting [DeepSeek TTS](/api-reference/audio/deepseek-tts)). Send a JSON payload and receive raw binary audio (`audio/wav` or `audio/pcm`).
+
+<Operation />
+
+## Protocol overview
+
+- **HTTP REST full-text synthesis only**: Submit the full text in a single request and receive the synthesized audio payload upon completion. WebSocket streaming is not currently supported.
+- **Payload and character limits**: Maximum 64 KiB JSON request body and 10,000 billed characters per request (ASCII = 1, non-ASCII = 2).
+- **Audio direction check**: Accepts only TTS models with `audio` in `output_modalities`. Passing an ASR model returns `400 invalid_request`.
+- **Billing**: Settled by billed characters once non-empty audio bytes are received; failed requests or empty audio responses incur no charge.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Missing required fields, exceeding character or size limits, or unsupported models return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

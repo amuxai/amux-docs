@@ -1,0 +1,142 @@
+---
+title: Gemini CLI
+seoTitle: 'Use Gemini CLI with a Custom API and Any Model'
+description: Connect Gemini CLI to Amux AI using environment variables and API-key authentication in settings.json.
+updatedAt: '2026-08-26'
+group: Best practices
+order: 30
+icon: geminicli
+source:
+  locale: zh-Hans
+  hash: 'sha256:989de39f1a86f43d'
+---
+
+Gemini CLI uses the Google Gemini protocol. Amux AI supports both `v1` and `v1beta` path versions, so either client path works seamlessly.
+
+## Recommended: configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports Gemini CLI. Add a provider with Base URL `https://{{GATEWAY_HOST}}` and open a new terminal after switching.
+
+Follow the steps below for manual configuration.
+
+## 1. Install
+
+```bash
+npm install -g @google/gemini-cli
+# or
+pnpm install -g @google/gemini-cli
+```
+
+Verify the installation:
+
+```bash
+gemini --version
+```
+
+## 2. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 3. Configure
+
+### Environment variables
+
+```bash
+mkdir -p ~/.gemini
+```
+
+Write the configuration to `~/.gemini/.env`:
+
+<ToolSnippet id="gemini-cli" variant="env" models={['google/gemini-3-pro']} />
+
+Alternatively, export the variables in your shell:
+
+<ToolSnippet id="gemini-cli" models={['google/gemini-3-pro']} />
+
+<ToolSnippet id="gemini-cli" variant="powershell" models={['google/gemini-3-pro']} />
+
+**Omit `/v1` from the URL**: Gemini clients automatically append `/v1beta/models/{model}:generateContent`.
+
+### Disable Google account login
+
+Edit `~/.gemini/settings.json` to set the authentication mode to API key:
+
+```json
+{
+  "security": {
+    "auth": {
+      "selectedType": "gemini-api-key"
+    }
+  }
+}
+```
+
+Without this setting, Gemini CLI defaults to the Google OAuth login flow and ignores the configured API key.
+
+## 4. Verification
+
+```bash
+source ~/.zshrc   # or open a new terminal
+gemini -p "Reply with OK only." --output-format json
+```
+
+The output should contain `"response": "OK"`. Next, verify file context handling:
+
+```bash
+cd my-project
+gemini -p "@README.md Summarize this file in one sentence." --output-format json
+```
+
+## Choosing models
+
+Update `GEMINI_MODEL` or pass `--model` on the command line:
+
+```bash
+gemini --model anthropic/claude-opus-5
+```
+
+Use canonical model IDs—**selection is not limited to Google models**, provided the target model supports the Gemini protocol (verified on the model details page).
+
+### Pinning a provider or routing strategy
+
+Append a colon and provider name to pin a specific provider (`google/gemini-3-pro:google`), or append a routing suffix such as `:@price` or `:@latency`. See the [API reference](/api-reference#model-identifiers) for full syntax.
+
+## Troubleshooting
+
+### Google login prompt still appears
+
+`selectedType` is missing or misconfigured in `settings.json`. Inspect the file:
+
+```bash
+cat ~/.gemini/settings.json
+```
+
+### Authentication failure
+
+Confirm the API key was copied completely without leading or trailing whitespace, is enabled in the console, and belongs to a workspace with sufficient balance.
+
+### `.env` file is ignored
+
+**Shell environment variables take precedence over `.env` files.** Inspect active variables in your session:
+
+```bash
+env | grep -E "GEMINI_|GOOGLE_"
+```
+
+In addition, a `.env` file in the current working directory overrides `~/.gemini/.env`. Check your project directory for conflicting `.env` entries.
+
+### Connection failure
+
+```bash
+curl https://{{GATEWAY_HOST}}/v1beta/models -H "x-goog-api-key: $GEMINI_API_KEY"
+```
+
+If this returns a model list, network connectivity and credentials are valid. Also confirm the base URL is `https://{{GATEWAY_HOST}}` without `/v1`.
+
+### Model unavailable
+
+Confirm the model ID includes the vendor prefix (`google/gemini-3-pro`, not `gemini-3-pro`). Additionally, **not every model supports every protocol**—confirm on the model details page that the target model supports the Gemini protocol.
+
+### Request timeouts
+
+Long contexts paired with reasoning models have higher time-to-first-token latency. Reduce prompt length or attached files, switch to a faster model tier, or append `:@latency` to prioritize lower-latency providers.

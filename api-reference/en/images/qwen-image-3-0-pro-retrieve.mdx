@@ -1,0 +1,34 @@
+---
+title: Retrieve image task
+description: "Retrieve qwen/qwen-image-3.0-pro asynchronous task status and outputs in the native Alibaba Model Studio (DashScope) schema."
+updatedAt: '2026-09-07'
+section: Images
+group: Alibaba
+subgroup: qwen-image-3.0-pro
+order: 87
+method: GET
+openapi: 'models-qwen-image-3-0-pro.yaml#imageTaskQwenImage30Pro'
+source:
+  locale: zh-Hans
+  hash: 'sha256:60392d1cfbcb7ffc'
+---
+
+Retrieve status and generated outputs for a `qwen/qwen-image-3.0-pro` task in the **native Alibaba Model Studio (DashScope) response schema**. DashScope SDKs construct this endpoint path automatically, so task polling works directly after updating `base_url`.
+
+<Operation />
+
+## Relationship to the unified retrieval endpoint
+
+This endpoint reads the same underlying task record as [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-task-retrieve), differing only in response serialization. **New integrations should prefer [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-task-retrieve)**, which additionally includes `usage` and `cost`.
+
+## Task retention behavior
+
+Whereas native DashScope task records expire after 24 hours with `UNKNOWN`, platform task records are retained persistently and always return their actual terminal status.
+
+## Output URL expiration
+
+`output.choices[].message.content[].image` returns the generated image URL. Links expire periodically; download files promptly for long-term storage.
+
+## Errors
+
+Error responses follow the native Alibaba Model Studio schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

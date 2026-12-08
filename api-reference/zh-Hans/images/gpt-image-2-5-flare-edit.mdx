@@ -1,0 +1,47 @@
+---
+title: Create image edit
+description: '通过 multipart/form-data 请求调用 openai/gpt-image-2.5-flare 基于参考图编辑图像，兼容官方 SDK。'
+updatedAt: '2026-09-12'
+section: 图像
+group: OpenAI
+subgroup: gpt-image-2.5-flare
+order: 38
+method: POST
+openapi: 'models-gpt-image-2-5-flare.yaml#createGptImage25FlareEdit'
+---
+
+调用 `openai/gpt-image-2.5-flare` 基于参考图像执行编辑或合成。请求体采用 **`multipart/form-data`** 格式：参考图像与蒙版作为二进制文件上传，其余参数作为表单字段传递。
+
+<Operation />
+
+## 参考图像与蒙版约束
+
+参考图像字段名同时兼容 `image` 与 `image[]`（OpenAI 官方 SDK 在单图与多图场景下分别采用这两种命名），单次请求最多上传 **16 张**，单张文件上限 **25 MB**。
+
+局部编辑蒙版（`mask`）须满足以下要求：
+
+1. 必须为包含 alpha 通道的 PNG 文件，透明区域（alpha 为 0）表示需要重绘的范围；
+2. 像素尺寸须与原图完全一致，且文件大小不超过 4 MB；
+3. 传入多张参考图像时，蒙版仅作用于第一张图像。
+
+`mask` 仅在同时提供参考图像时生效；单独上传将被忽略并记录于 `amux.notes`。
+
+## 计费说明
+
+参考图像按输入图像 token 计入成本。请求受理时预留预计额度，完成后按响应中的实际用量结算并释放差额。
+
+## 关于 `input_fidelity`
+
+GPT-Image 2.5 系列不接受 `input_fidelity` 参数，上游遇到该字段会拒绝请求。为兼容从 `gpt-image-1.5` 迁移的调用方，网关在转发前会自动移除该字段并在 `amux.notes` 中记录说明。
+
+## 异步编辑
+
+将相同表单参数提交至 `/v1/tasks`（`multipart/form-data`）即可切换为异步任务执行。
+
+## 流式传输
+
+流式行为与生成端点一致，SSE 事件名称为 `image_edit.partial_image` 与 `image_edit.completed`。由于原始 `multipart/form-data` 普通字段均为字符串，请以文本形式传递 `stream=true`。
+
+## 错误处理
+
+错误响应结构与 OpenAI 官方规范一致，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

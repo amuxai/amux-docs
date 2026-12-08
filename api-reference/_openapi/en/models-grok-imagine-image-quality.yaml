@@ -1,0 +1,493 @@
+# x-ai/grok-imagine-image-quality Model-Specific API Specification (English)
+#
+# Structure must remain key-for-key identical to ../zh-Hans/models-grok-imagine-image-quality.yaml (verified by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: "Model-specific API specification for x-ai/grok-imagine-image-quality. Shares endpoint paths with the protocol-level specification while narrowing parameters to those supported by this model."
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: "Amux AI API key."
+
+  schemas:
+    Task:
+      type: object
+      description: "Asynchronous generation task object. Returned by both task submission and retrieval endpoints."
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: "Unique task identifier, used to retrieve results and query logs."
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Task status. `queued` and `running` are in-progress states; `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not change.
+
+            `expired` indicates the task timed out before completion and its output cannot be retrieved; expired tasks are not billed and any reserved hold is automatically released.
+        model:
+          type: string
+          example: x-ai/grok-imagine-image-quality
+          description: "Model identifier used for this task."
+        created_at:
+          type: string
+          format: date-time
+          description: "Task submission timestamp (RFC 3339 format)."
+        output:
+          type: object
+          description: "Task output payload, present only when `status` is `succeeded`."
+          properties:
+            images:
+              type: array
+              description: "Generated image list."
+              items:
+                type: object
+                description: "Generated image item."
+                properties:
+                  index:
+                    type: integer
+                    description: "Zero-based index of the image within this result."
+                  url:
+                    type: string
+                    description: "Image file URL. Links expire periodically; download files promptly for long-term storage."
+        usage:
+          type: object
+          description: "Actual resource usage, present only in terminal states."
+          properties:
+            output_images:
+              type: integer
+              description: "Number of output images generated."
+            input_images:
+              type: integer
+              description: "Number of billed reference images; omitted for text-to-image tasks."
+        cost:
+          type: string
+          description: "Actual charge in USD. `0` for failed and expired tasks."
+          example: '0.0500'
+        error:
+          type: object
+          description: "Error details, present only when `status` is `failed`."
+          properties:
+            message:
+              type: string
+              description: "Human-readable error description."
+            code:
+              type: string
+              description: "Machine-readable error code."
+    Error:
+      type: object
+      description: "Error response formatted in the native schema of the requested protocol, requiring no changes to existing SDK error handling."
+      properties:
+        error:
+          type: object
+          description: "Error details."
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: "Error category identifier."
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: "Human-readable error explanation."
+    ImageResult:
+      type: object
+      description: "Image generation and editing response. `data` and `usage` follow the OpenAI Images schema; `amux` provides platform extension metadata."
+      properties:
+        created:
+          type: integer
+          example: 1786000000
+          description: "Completion Unix timestamp in seconds."
+        data:
+          type: array
+          description: "Generated image list using OpenAI Images field names."
+          items:
+            type: object
+            description: "Generated image item."
+            properties:
+              url:
+                type: string
+                description: "Image file URL. Links expire periodically; download files promptly for long-term storage."
+        usage:
+          type: object
+          description: "Resource usage for this request, used for billing settlement."
+          properties:
+            output_images:
+              type: integer
+              description: "Number of output images generated."
+            input_images:
+              type: integer
+              description: "Number of billed reference images; omitted for text-to-image requests."
+        amux:
+          type: object
+          description: "Amux AI extension metadata."
+          properties:
+            task_id:
+              type: string
+              description: "Associated task ID, searchable in console logs."
+            generation_id:
+              type: string
+              description: "Generation record ID for billing reconciliation and support."
+            provider:
+              type: string
+              description: "Provider that served this request."
+            cost_nano:
+              type: string
+              description: "Actual charge for this request in nano-USD."
+            images:
+              type: array
+              description: "Generated image items with index and URL. Links expire periodically; download files promptly for long-term storage."
+              items:
+                type: object
+                description: "Generated image item."
+                properties:
+                  index:
+                    type: integer
+                    description: "Zero-based index of the image within this result."
+                  url:
+                    type: string
+                    description: "Image file URL."
+            notes:
+              type: array
+              description: "Diagnostic notes for parameters that were ignored or normalized."
+              items:
+                type: string
+
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createGrokImagineImageQuality
+      summary: Generate images
+      description: |
+        Generate images with `x-ai/grok-imagine-image-quality` via the OpenAI Images compatible endpoint. Official OpenAI SDKs work out of the box.
+
+        ## Endpoint behavior
+
+        - **Output URLs & retention**: Both `data[].url` and `amux.images[].url` return directly accessible image URLs. Links expire periodically (returning `404` after expiration); download files promptly for long-term storage.
+        - **Pre-authorization & settlement**: An upper-bound hold is reserved upon acceptance (`402` if workspace balance is insufficient) and settled against actual usage upon completion.
+        - **No streaming**: Streaming output is not supported on this model.
+
+        ## Unsupported parameters
+
+        The following parameters are not applicable to this model. Except for `style`, passing them does not raise an error; they are ignored and recorded in `amux.notes`:
+
+        | Parameter | Details |
+        |---|---|
+        | `size` | Exact pixel strings are not supported; specify dimensions with `aspect_ratio` and `image_size`. |
+        | `mask` | Mask-based inpainting is not supported. |
+        | `quality` | Has no effect on output resolution or pricing tier on this model (pricing tier depends solely on `image_size`); ignored when passed. |
+        | `background` | Transparent backgrounds cannot be requested. |
+        | `output_format` / `output_compression` | Output format is determined by `image_size` (`1K` outputs JPEG, `2K` outputs PNG) and cannot be overridden. |
+        | `input_fidelity` | Input fidelity control is not supported. |
+        | `stream` / `partial_images` | Streaming image generation is not supported. |
+        | `seed` | Not part of the OpenAI Images protocol. |
+        | `style` | Not currently exposed; ignored silently without an entry in `amux.notes`. |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model: { type: string, description: "Platform model ID. Append `:provider` to pin a specific provider.", example: x-ai/grok-imagine-image-quality }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "Text prompt (up to 32,000 characters)."
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "Number of images to generate (1–10, default `1`). Billed per image; pre-authorization scales linearly with `n`."
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '5:2', '19.5:9', '9:19.5', '20:9', '9:20', auto]
+                  default: '1:1'
+                  description: |
+                    Output aspect ratio (default `1:1`). Supports 16 values:
+
+                    `1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, `9:16`, `2:1`, `1:2`, `21:9`, `5:2`, `19.5:9`, `9:19.5`, `20:9`, `9:20`, `auto`.
+
+                    Aspect ratio changes image proportions only and does not affect the pricing tier. Values outside the supported set are ignored and noted in `amux.notes`.
+                image_size:
+                  type: string
+                  enum: [1K, 2K]
+                  default: 1K
+                  description: |
+                    Resolution tier: `1K` (default) or `2K`. `4K` is not supported.
+
+                    Determines both output encoding and pricing tier: `1K` outputs JPEG and `2K` outputs PNG (refer to the file extension in the returned URL). Defaults to `1K` when omitted.
+                moderation:
+                  type: string
+                  enum: [auto, low, high]
+                  default: auto
+                  description: "Content moderation level: `auto` (default), `low`, or `high`."
+                user: { type: string, description: "End-user identifier for abuse monitoring; omit if unused." }
+              example:
+                model: x-ai/grok-imagine-image-quality
+                prompt: A red fox sitting in snow, photorealistic
+                aspect_ratio: '16:9'
+                image_size: 1K
+
+      responses:
+        '200':
+          description: "Image generation succeeded."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "Invalid request parameters, or use of an unsupported capability (such as streaming)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "Insufficient workspace balance to cover the pre-authorization hold."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "Service temporarily unavailable or concurrent queue full."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/images/edits:
+    post:
+      operationId: createGrokImagineImageQualityEdit
+      summary: Edit images
+      description: |
+        Edit images using reference images with `x-ai/grok-imagine-image-quality` via the OpenAI Images Edits compatible endpoint. Official OpenAI SDKs work out of the box.
+
+        - **Request encoding**: `multipart/form-data`, passing reference images as binary file parts and other parameters as form fields.
+        - **Billing**: Matches the generation endpoint, plus input reference images are billed per image.
+        - **Asynchronous option**: Submit the same parameters via `multipart/form-data` to `/v1/tasks` for background execution.
+        - **Capabilities**: Neither streaming nor inpainting masks (`mask`) are supported.
+
+        ## Unsupported parameters
+
+        The following parameters are not applicable to this model. Except for `style`, passing them does not raise an error; they are ignored and recorded in `amux.notes`:
+
+        | Parameter | Details |
+        |---|---|
+        | `size` | Exact pixel strings are not supported; specify dimensions with `aspect_ratio` and `image_size`. |
+        | `mask` | Mask-based inpainting is not supported. |
+        | `quality` | Has no effect on output resolution or pricing tier on this model (pricing tier depends solely on `image_size`); ignored when passed. |
+        | `background` | Transparent backgrounds cannot be requested. |
+        | `output_format` / `output_compression` | Output format is determined by `image_size` (`1K` outputs JPEG, `2K` outputs PNG) and cannot be overridden. |
+        | `input_fidelity` | Input fidelity control is not supported. |
+        | `stream` / `partial_images` | Streaming image generation is not supported. |
+        | `seed` | Not part of the OpenAI Images protocol. |
+        | `style` | Not currently exposed; ignored silently without an entry in `amux.notes`. |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt, image]
+              properties:
+                model: { type: string, description: "Platform model ID. Append `:provider` to pin a specific provider.", example: x-ai/grok-imagine-image-quality }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "Editing instructions (up to 32,000 characters)."
+                image:
+                  type: array
+                  maxItems: 3
+                  description: |
+                    Required reference image files. Both `image` and `image[]` field names are accepted (matching OpenAI SDK single-file and multi-file conventions).
+
+                    Limits: **at most 3 images**, up to 25 MiB per file, and up to 48 MB total encoded payload; exceeding any limit returns HTTP `400`. Image URLs are not accepted.
+                  items: { type: string, format: binary }
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "Number of images to generate (1–10, default `1`). Billed per image; pre-authorization scales linearly with `n`."
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '5:2', '19.5:9', '9:19.5', '20:9', '9:20', auto]
+                  default: '1:1'
+                  description: |
+                    Output aspect ratio (default `1:1`). Supports 16 values:
+
+                    `1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, `9:16`, `2:1`, `1:2`, `21:9`, `5:2`, `19.5:9`, `9:19.5`, `20:9`, `9:20`, `auto`.
+
+                    Aspect ratio changes image proportions only and does not affect the pricing tier. Values outside the supported set are ignored and noted in `amux.notes`.
+                image_size:
+                  type: string
+                  enum: [1K, 2K]
+                  default: 1K
+                  description: |
+                    Resolution tier: `1K` (default) or `2K`. `4K` is not supported.
+
+                    Determines both output encoding and pricing tier: `1K` outputs JPEG and `2K` outputs PNG (refer to the file extension in the returned URL). Defaults to `1K` when omitted.
+                moderation:
+                  type: string
+                  enum: [auto, low, high]
+                  default: auto
+                  description: "Content moderation level: `auto` (default), `low`, or `high`."
+                user: { type: string, description: "End-user identifier for abuse monitoring; omit if unused." }
+
+      responses:
+        '200':
+          description: "Image edit succeeded; returns the same response schema as the generation endpoint."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "Invalid request parameters (e.g., reference image count or size exceeded, URL reference images supplied, or unsupported capability requested)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "Insufficient workspace balance to cover the pre-authorization hold."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "Service temporarily unavailable or concurrent queue full."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskGrokImagineImageQuality
+      summary: Create asynchronous image task
+      description: |
+        Submit an asynchronous `x-ai/grok-imagine-image-quality` task. Returns a task `id` immediately while generation executes in the background.
+
+        - **Unified generation and editing**: Omit `image` for text-to-image generation, or include `image` files for image editing using the same parameter set.
+        - **Request encoding**: The table below shows `multipart/form-data` (the full superset). When no reference images are provided, the same fields may be sent as `application/json`.
+        - **Billing & lifecycle**: Pre-authorization and settlement match the synchronous endpoints. For task lifecycle, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+
+        ## Unsupported parameters
+
+        The following parameters are not applicable to this model. Except for `style`, passing them does not raise an error; they are ignored and recorded in `amux.notes`:
+
+        | Parameter | Details |
+        |---|---|
+        | `size` | Exact pixel strings are not supported; specify dimensions with `aspect_ratio` and `image_size`. |
+        | `mask` | Mask-based inpainting is not supported. |
+        | `quality` | Has no effect on output resolution or pricing tier on this model (pricing tier depends solely on `image_size`); ignored when passed. |
+        | `background` | Transparent backgrounds cannot be requested. |
+        | `output_format` / `output_compression` | Output format is determined by `image_size` (`1K` outputs JPEG, `2K` outputs PNG) and cannot be overridden. |
+        | `input_fidelity` | Input fidelity control is not supported. |
+        | `stream` / `partial_images` | Neither `/v1/tasks` nor this model supports streaming output. |
+        | `seed` | Not part of the OpenAI Images protocol. |
+        | `style` | Not currently exposed; ignored silently without an entry in `amux.notes`. |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model: { type: string, description: "Platform model ID. Append `:provider` to pin a specific provider.", example: x-ai/grok-imagine-image-quality }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "Text prompt, or editing instructions when reference images are supplied (up to 32,000 characters)."
+                image:
+                  type: array
+                  maxItems: 3
+                  description: |
+                    Optional reference image files. Omit for text-to-image; include for image editing. Both `image` and `image[]` field names are accepted.
+
+                    Limits: **at most 3 images**, up to 25 MiB per file, and up to 48 MB total encoded payload.
+                  items: { type: string, format: binary }
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "Number of images to generate (1–10, default `1`). Billed per image; pre-authorization scales linearly with `n`."
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '5:2', '19.5:9', '9:19.5', '20:9', '9:20', auto]
+                  default: '1:1'
+                  description: |
+                    Output aspect ratio (default `1:1`). Supports 16 values:
+
+                    `1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, `9:16`, `2:1`, `1:2`, `21:9`, `5:2`, `19.5:9`, `9:19.5`, `20:9`, `9:20`, `auto`.
+
+                    Aspect ratio changes image proportions only and does not affect the pricing tier. Values outside the supported set are ignored and noted in `amux.notes`.
+                image_size:
+                  type: string
+                  enum: [1K, 2K]
+                  default: 1K
+                  description: |
+                    Resolution tier: `1K` (default) or `2K`. `4K` is not supported.
+
+                    Determines both output encoding and pricing tier: `1K` outputs JPEG and `2K` outputs PNG (refer to the file extension in the returned URL). Defaults to `1K` when omitted.
+                moderation:
+                  type: string
+                  enum: [auto, low, high]
+                  default: auto
+                  description: "Content moderation level: `auto` (default), `low`, or `high`."
+                user: { type: string, description: "End-user identifier for abuse monitoring; omit if unused." }
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: "Webhook callback URL invoked when the task reaches a terminal state. Must be a public HTTPS URL; validated at submission."
+
+              example:
+                model: x-ai/grok-imagine-image-quality
+                prompt: Make the fox wear a red scarf
+                image: [reference.png]
+                image_size: 1K
+                webhook_url: https://hooks.example.com/amux
+
+      responses:
+        '200':
+          description: "Task already reached a terminal state (`Prefer: wait` completed) or matched an idempotent replay."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '202':
+          description: "Task accepted and pre-authorization hold placed. Retrieve results using `id`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: "Invalid request parameters (including `stream` or `partial_images`, which are unsupported)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "Insufficient workspace balance to cover the pre-authorization hold."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "Concurrent task queue full; retry after the `Retry-After` interval."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

@@ -1,0 +1,116 @@
+---
+title: Pi
+description: 将 Pi 编程 Agent 通过其支持的任意协议接入 Amux AI。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 45
+icon: pi
+---
+
+Pi 是一款终端编程 Agent（`@earendil-works/pi-coding-agent`），与 [OpenClaw](/integrations/openclaw) 共用相同的底层 Agent 架构，供应商配置结构高度一致。
+
+**Pi 的自定义供应商支持四种协议，Amux AI 对这四种协议均提供原生兼容**，可按需任选其一接入。
+
+## 推荐：使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 Pi，添加供应商即可完成配置，无需手动编辑 JSON。切换配置后请开启新会话。
+
+下文为手动配置步骤。
+
+## 一、安装
+
+```bash
+npm i -g @earendil-works/pi-coding-agent
+```
+
+安装完成后 CLI 命令为 `pi`。最新安装说明请参阅 [pi.dev](https://pi.dev)。
+
+## 二、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+将密钥导出为环境变量：
+
+```bash
+export AMUX_API_KEY=<你的 Amux 密钥>
+```
+
+建议写入 `~/.zshrc` 或 `~/.bashrc` 以持久化生效。
+
+## 三、配置
+
+编辑 `~/.pi/agent/models.json`：
+
+<ToolSnippet id="pi" />
+
+| 字段 | 说明 |
+|---|---|
+| `baseUrl` | 与所选 `api` 协议一一对应，详见下表 |
+| `api` | 接口协议类型，详见下表 |
+| `apiKey` | 使用 `$变量名` 引用环境变量。**请勿直接写入密钥明文**，避免在备份或同步用户目录时泄露凭据 |
+| `models` | 仅此处列出的模型会出现在 `/model` 列表中，`id` 使用规范模型 ID |
+
+### 四种协议对应的接口地址
+
+`api` 与 `baseUrl` 必须严格匹配；配置不匹配通常会触发连接或鉴权类错误：
+
+| `api` | `baseUrl` |
+|---|---|
+| `openai-completions` | `{{BASE_URL}}` |
+| `openai-responses` | `{{BASE_URL}}` |
+| `anthropic-messages` | `https://{{GATEWAY_HOST}}` |
+| `google-generative-ai` | `https://{{GATEWAY_HOST}}/v1beta` |
+
+如无特殊偏好，默认推荐使用 `openai-completions`，其模型兼容范围最广。
+
+## 四、选择模型
+
+```
+/model
+```
+
+**Pi 每次执行 `/model` 时都会重新读取配置文件**，修改后通常无需重启会话。
+
+查看当前可用模型列表：
+
+```bash
+pi --list-models
+```
+
+### 锁定供应商或指定路由策略
+
+可在 `id` 中直接附加后缀：`anthropic/claude-opus-5:anthropic` 用于锁定特定供应商，`:@price` 或 `:@reliability` 用于指定路由策略，详见 [API 参考](/api-reference#模型标识)。
+
+Pi 依赖高频工具调用，在长任务场景下推荐使用 `:@reliability` 以提升稳定性。
+
+## 故障排查
+
+### `/model` 中未显示 Amux AI 模型
+
+Pi 仅展示已通过鉴权校验的模型。请确认 `$AMUX_API_KEY` 已正确导出：
+
+```bash
+echo $AMUX_API_KEY
+```
+
+若该变量为空，Pi 会加载配置但将模型标记为不可用，从而不显示在列表中。
+
+### 鉴权失败
+
+请优先核对 `api` 与 `baseUrl` 是否匹配（见上表）——**协议与地址不匹配同样可能触发鉴权类报错**。随后确认密钥在控制台中处于启用状态且工作区余额充足。
+
+### JSON 语法错误
+
+`models.json` 中的多余逗号等语法错误会导致整份配置失效，表现为模型列表为空。请使用 JSON 校验工具检查文件格式。
+
+### 模型提示不支持
+
+**并非所有模型均支持全部协议。** 若 `api` 配置为 `openai-responses`，目标模型须支持 Responses 协议；`anthropic-messages` 同理（以模型详情页为准）。请更换支持的模型或调整 `api` 字段。
+
+### 系统提示词未生效
+
+部分 OpenAI 兼容服务不支持 `developer` 角色。Amux AI 原生支持该角色，无需额外配置；但若同一配置文件中还包含 Ollama、vLLM 等本地服务，请为对应本地供应商添加以下兼容选项：
+
+```json
+"compat": { "supportsDeveloperRole": false }
+```

@@ -1,0 +1,95 @@
+---
+title: DeepChat
+seoTitle: 'Connect DeepChat to Amux AI: Built-in Provider & Setup Guide'
+description: Enable the built-in Amux AI provider in the DeepChat desktop client (recommended) or configure a custom OpenAI-compatible provider for multi-vendor chat and Jina embeddings.
+updatedAt: '2026-12-08'
+group: Best practices
+order: 82
+icon: deepchat
+source:
+  locale: zh-Hans
+  hash: 'sha256:3c77711d55fabe5d'
+---
+
+DeepChat is an open-source, cross-platform desktop AI client with multi-model chat, MCP tool calling, Agent workflows, and local Knowledge Bases (RAG). To connect DeepChat to Amux AI, open **Settings → Providers**, enable the built-in **Amux AI** provider, and paste your API key to sync all chat and embedding models in one click. If you are using an older release, you can also connect via a custom OpenAI-compatible provider.
+
+## 1. Create an Amux AI key
+
+Create an API key (starts with `amux-`) on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 2. Option A: Built-in Amux AI provider (recommended)
+
+Enabling the built-in **Amux AI** provider requires no manual endpoint or model capability setup and gives you:
+
+- **Pre-configured endpoint**: Defaults to the official gateway `{{BASE_URL}}`—just paste your API key to get started.
+- **Zero-token key check & balance display**: Click **Check / Verify** to validate your key and view your spendable quota without consuming tokens.
+- **One-click chat & embedding sync**: Automatically imports active chat models and Jina embedding models along with context window, vision, reasoning, and tool-calling metadata.
+
+### 1. Open provider settings
+
+1. Launch DeepChat and click **Settings → Providers** in the bottom-left corner.
+2. Locate **Amux AI** in the provider list on the left and toggle it on.
+
+### 2. Enter and verify your API key
+
+1. Paste your Amux AI API key into the **API Key** field and leave **API Host / Base URL** at the default `{{BASE_URL}}`.
+2. Click **Check / Verify** to confirm authentication succeeds.
+
+### 3. Sync and enable models
+
+1. Click **Refresh / Sync Models** to pull the live Amux AI catalog.
+2. Enable the chat models (such as `anthropic/claude-sonnet-5-5`, `openai/gpt-6.2-astra`, `google/gemini-3.6-flash`, `deepseek/deepseek-v4-pro`) and embedding models (such as `jina/jina-embeddings-v5-text-small`) you want to use.
+3. Return to the main chat window and select any **Amux AI** model from the model picker at the top.
+
+## 3. Option B: Add a custom OpenAI-compatible provider
+
+If your installed version does not yet include the built-in **Amux AI** preset, or if you want separate keys per project, add a custom provider manually:
+
+1. Go to **Settings → Providers** and click **Add Custom Provider** at the bottom left.
+2. Fill in the following fields:
+
+| Field | Value |
+|---|---|
+| Name | `Amux AI` |
+| API Type | **OpenAI Compatible** (`openai-completions`) |
+| API Base URL | `{{BASE_URL}}` (**must include `/v1`**) |
+| API Key | Your Amux AI API key |
+
+3. Save, toggle the provider on, and refresh models or manually add canonical IDs from the [model catalog](/models) (for example `anthropic/claude-sonnet-5-5`, `openai/gpt-6.2-astra`).
+
+All OpenAI-compatible models across Claude, GPT, Gemini, DeepSeek, Qwen, Grok, and GLM can be called through the same endpoint. For cross-protocol parameter differences, see [protocol conversion compatibility](/api-reference/protocol-conversion).
+
+## 4. Knowledge Base (RAG) & routing suffixes
+
+### Recommended embedding models
+
+When configuring embeddings for a DeepChat Knowledge Base, select one of Amux AI's synced Jina models:
+
+- `jina/jina-embeddings-v5-text-small` (32K context, recommended for general multilingual retrieval)
+- `jina/jina-embeddings-v5-text-nano` (lightweight and lower cost)
+- `jina/jina-embeddings-v4` (multimodal text and image retrieval)
+
+### Per-request routing strategies & provider pinning
+
+After enabling **Allow per-request routing overrides** on your API key in the console, you can manually add suffixed model IDs in DeepChat to pick a routing strategy or pin an upstream provider:
+
+- `anthropic/claude-sonnet-5-5:@price` (lowest price first)
+- `anthropic/claude-sonnet-5-5:@latency` (lowest TTFT first)
+- `anthropic/claude-sonnet-5-5:@reliability` (highest success rate first)
+- `anthropic/claude-sonnet-5-5:anthropic` (pin a specific upstream provider)
+
+See [routing and failover](/docs/routing) and the [API reference](/api-reference#model-identifiers) for full syntax rules.
+
+## 5. Troubleshooting
+
+### Amux AI does not appear in the built-in provider list
+
+Update DeepChat to the latest release. If you cannot update right now, use Option B above to add an OpenAI-compatible provider instead.
+
+### Connection check fails with an authentication error
+
+Confirm your API key was copied cleanly without leading or trailing whitespace, is enabled in the console, and belongs to an active workspace. For manual setups, verify that the Base URL includes `/v1`.
+
+### Balance is not shown even though chat works normally
+
+If you are using an organization member key (without permission to view the total organization balance) or an account without spend caps, the UI omits the balance figure while key validation and chat continue to work normally.

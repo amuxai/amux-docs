@@ -1,0 +1,64 @@
+---
+title: Create video
+description: '使用 alibaba/wan3.0-video 创建异步视频生成任务（阿里云百炼兼容格式），支持 DashScope SDK 直接接入。'
+updatedAt: '2026-09-06'
+section: 视频
+group: Alibaba
+subgroup: Wan3.0 Video
+order: 80
+method: POST
+openapi: 'models-wan3-0-video.yaml#videoWan30Video'
+---
+
+使用 `alibaba/wan3.0-video` 提交异步视频生成任务，请求体采用**阿里云百炼原生嵌套格式**（`input.*` / `parameters.*`）。现有 DashScope SDK 客户端只需将 `base_url` 指向网关地址即可直接调用。
+
+该模型为同代模型中的**标准档**，参数定义与同代另一档位完全一致，版本选型对比见[视频合成协议文档](/api-reference/models/create-video-synthesis)。
+
+<Operation />
+
+## 异步执行与任务查询
+
+本接口采用异步模式：请求成功后返回 HTTP `200`（与百炼官方接口一致）及 Amux AI 任务 ID `output.task_id`。视频生成通常耗时数分钟，`Prefer: wait` 同步等待（上限 90 秒）在此场景下通常会在完成前返回未完成状态，建议直接使用轮询或配置 `webhook_url` 回调。
+
+查询任务结果可使用以下任一端点（两者读取同一任务记录）：
+
+- [查询视频任务（百炼兼容格式）](/api-reference/videos/wan3-0-video-retrieve)
+- [查询任务（Amux Tasks 统一格式）](/api-reference/videos/wan3-0-video-task-retrieve)（额外返回 `usage` 与 `cost`）
+
+## 输入素材约束
+
+`input.media` 中每项素材通过 `type` 指定用途，各类型的数量上限、文件格式与大小限制见上方参数表中的 `input.media[].type`。
+
+素材组合须满足以下互斥规则，违反时返回 HTTP `400`：
+
+1. **首尾帧与参考素材互斥**：`first_frame` / `last_frame` 不可与任何 `reference_*` 同时传入；
+2. **文档与网页互斥**：`file` 与 `link` 不可同时传入；
+3. **首尾帧数量限制**：`first_frame` 与 `last_frame` 各最多 1 项，`reference_image` 最多 10 项。
+
+所有素材地址必须为公网可访问的 HTTPS URL，不支持 `oss://` 地址或 Base64 编码图片（非 HTTPS 或内网地址返回 HTTP `400`）。单次请求最多包含 24 项素材。
+
+## 关键参数说明
+
+- **`prompt` 与 `media` 至少提供一项**：首帧图生成视频可省略 `prompt`，无需文本引导时请直接省略该字段，避免传入空字符串影响生成效果。提示词上限 20,000 字符，超出部分自动截断。
+- **`duration` 取值范围**：合法值为 `2`–`30` 或 `-1`（智能时长），不支持 `0` 或 `1`（传入非法值返回 HTTP `400`）。
+- **`audio` 与帧率**：开启或关闭音频不影响单价；输出视频帧率固定为 30fps。
+
+## 计费与额度预留
+
+视频生成不产生 Token 计费，按**输出分辨率档位每秒单价 × 计费秒数**结算：
+
+```
+计费秒数 = 参考视频输入秒数 + 实际输出视频秒数
+```
+
+参考图片、首尾帧图片与参考音频不单独计费；仅参考视频按实际输入秒数并入计费秒数，适用与输出分辨率相同的每秒单价。
+
+提交任务时按时长上限预留额度，完成后按实际用量结算并释放差额：
+
+- **`duration: -1`（智能时长）**：按 **30 秒**上限预留额度；若账户余额低于 30 秒预留金额将返回 HTTP `402`，显式指定 `duration` 可降低预留额度。
+- **包含参考视频时**：输入与输出分别按各自上限预留额度，结算时按实际总秒数扣费并退还差额。
+- **失败、取消或超时**：不计费，预留额度全额释放。各分辨率档位单价见[模型目录](/models)。
+
+## 错误处理
+
+错误类型码与重试策略见[错误与重试](/api-reference/errors)。

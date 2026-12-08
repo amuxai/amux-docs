@@ -1,0 +1,37 @@
+---
+title: Jina Embeddings v3
+description: Jina AI 嵌入模型 Jina Embeddings v3（jina/jina-embeddings-v3）的规格参数、维度截断与调用示例。
+updatedAt: '2026-11-22'
+section: 向量
+group: Jina AI
+order: 165
+method: POST
+openapi: 'models-jina-embeddings-v3.yaml#embedJinaV3'
+---
+
+Jina Embeddings v3 是广泛应用的多语言文本嵌入模型（570M 参数），覆盖 89 种语言、8K 上下文、1024 默认维度（Matryoshka 可截断至 32 维），内置 5 种任务专用 LoRA 适配器并原生支持 `late_chunking`。
+
+该模型通过 [Create Embeddings](/api-reference/models/embeddings)（`POST /v1/embeddings`）端点调用，支持通过 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-embeddings-v3` |
+| 可用别名 | `jina-embeddings-v3` |
+| 上下文上限 | 8,192 token（8K） |
+| 输出维度 | 默认 1024 维（API 支持 1–1024，Matryoshka 推荐 32–1024 维） |
+| 支持输入 | 仅文本（兼容 OpenAI SDK 字符串、`{ text }` 对象与数组） |
+| 支持任务适配器 | `retrieval.query`、`retrieval.passage`、`text-matching`、`classification`、`separation` |
+| 计费方式 | 仅按总输入 token（`usage.total_tokens`）计费，无输出 token 费用；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+面向已有 `jina-embeddings-v3` 向量索引的存量系统提供零改动兼容（聚类任务值为 `separation`）；新建索引建议优先评估 [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small)（32K 上下文）。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构（`{ "error": { "type", "message", … } }`）。输入超长或字段校验失败返回 `400 invalid_request`；单次请求体超过 32 MB 直接拒绝且不触发跨渠道重试。完整错误码见[错误与重试](/api-reference/errors)。

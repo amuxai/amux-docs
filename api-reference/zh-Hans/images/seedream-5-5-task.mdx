@@ -1,0 +1,39 @@
+---
+title: Create task
+description: "通过统一任务接口 /v1/tasks 提交 bytedance/seedream-5.5 异步图像任务，支持文生图、多图融合编辑、原生透明背景、百层图层拆分与富文本 OCR。"
+updatedAt: '2026-11-25'
+section: 图像
+group: Bytedance
+subgroup: seedream-5.5
+order: 97
+method: POST
+openapi: 'models-seedream-5-5.yaml#taskSeedreamFiveFive'
+---
+
+通过统一异步任务入口 `/v1/tasks` 提交 `bytedance/seedream-5.5` 图像任务，立即返回任务 `id`，随后可通过[查询任务](/api-reference/images/seedream-5-5-task-retrieve)获取结果。对于耗时较长的百层图层拆分与富文本 OCR 场景，优先推荐使用本异步入口。
+
+<Operation />
+
+## 参数说明
+
+业务参数与[火山方舟原生同步端点](/api-reference/images/seedream-5-5-create)完全一致，`size`、`image`、`background`、`output_format`（默认 `png`）、`watermark`（默认关闭）、`layer_decomposition`、`layer_decomposition_options` 与 `optimize_prompt_options` 均原样生效。
+
+**本端点不区分图像生成与图像编辑**：不传 `image` 为文生图，传入 1–10 张 `image` 为图生图或多图融合编辑（均支持 `background: "transparent"` 原生透明通道）；传入恰好 1 张 `image` 并设置 `layer_decomposition: true` 为图层拆分（此时 `prompt` 可省略，不可同时传 `background`）。
+
+若使用 `multipart/form-data` 上传本地文件，参考图通过 `image` 文件字段传入，布尔参数传字符串 `"true"`，图层拆分子选项可传 JSON 字符串 `layer_decomposition_options` 或扁平字段 `layer_max_images` / `layer_text_recognition`，提示词优化模式传扁平字段 `optimize_prompt_mode`。
+
+## 结果获取方式
+
+| 获取方式 | 调用方法 |
+|---|---|
+| **轮询查询** | `GET /v1/tasks/{id}`，建议间隔 5–10 秒 |
+| **Webhook 回调** | 提交任务时传入 `webhook_url` |
+| **同步等待** | 提交任务时携带请求头 `Prefer: wait=60` |
+
+关于任务生命周期、Webhook 签名验签及幂等键机制，请参见[创建任务](/api-reference/models/create-task)。
+
+## 计费说明
+
+计费规则与[同步端点](/api-reference/images/seedream-5-5-create)一致：按输入参考图张数及每张输出图像的实际像素面积分档计费；图层拆分模式下底图与每个拆分图层分别按张计费。查询任务时 `cost` 字段即为本次实际扣费金额。
+
+请求受理时按预计上限冻结额度（图层拆分按 `layer_decomposition_options.max_images` 或默认 30 张预授权，可用余额不足返回 `402`），完成后按实际用量结算并释放差额；失败或过期任务不产生费用。

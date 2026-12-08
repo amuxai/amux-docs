@@ -1,0 +1,165 @@
+# deepseek/deepseek-search model-specific OpenAPI specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific OpenAPI specification for `deepseek/deepseek-search`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Human-readable error message.
+paths:
+  /v1/tools/search:
+    post:
+      operationId: toolSearchDeepSeek
+      summary: Web search with DeepSeek Search
+      description: Calls DeepSeek Web Search (official `/v1/tools/search` endpoint) via `POST /v1/tools/search`, returning structured results with semantic rerank scores, site authority, and optional page content.
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - query
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-search
+                  description: 'Model identifier; accepts canonical ID `deepseek/deepseek-search` or bare alias `deepseek-search`.'
+                query:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  example: DeepSeek API release notes
+                  description: Search query string (1–128 characters; also accepts alias `q`).
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 10
+                  example: 5
+                  description: Desired number of search results (1–50, default 10).
+                ori_question:
+                  type: string
+                  maxLength: 128
+                  description: Optional original user question (up to 128 characters) to improve semantic reranking relevance.
+                localization:
+                  type: string
+                  description: Optional client IP address string for localized search ranking.
+                need_content:
+                  type: boolean
+                  default: false
+                  description: 'Whether to fetch full page content for each result; when `true`, extracted text is returned in `content`.'
+              example:
+                model: deepseek/deepseek-search
+                query: DeepSeek API release notes
+                count: 5
+                need_content: false
+      responses:
+        '200':
+          description: Search succeeded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: list
+                    description: Object type, always `list`.
+                  model:
+                    type: string
+                    example: deepseek/deepseek-search
+                    description: Canonical model ID used.
+                  results:
+                    type: array
+                    description: Semantically reranked search results; an empty list is billed at zero cost.
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                          example: DeepSeek API Docs
+                          description: Page title.
+                        url:
+                          type: string
+                          example: https://api-docs.deepseek.com/
+                          description: Page URL.
+                        site_name:
+                          type: string
+                          example: DeepSeek
+                          description: Source site name.
+                        site_icon:
+                          type: string
+                          example: https://api-docs.deepseek.com/favicon.ico
+                          description: Source site icon URL.
+                        authority:
+                          type: number
+                          example: 0.92
+                          description: Site authority score.
+                        rerank_score:
+                          type: number
+                          example: 2.35
+                          description: Semantic reranking relevance score.
+                        date:
+                          type: string
+                          example: '2026-11-20'
+                          description: Page date string.
+                        summary:
+                          type: string
+                          example: Official documentation for DeepSeek API models and tools.
+                          description: Semantic summary.
+                        snippet:
+                          type: string
+                          example: Official documentation for DeepSeek API models and tools.
+                          description: Text snippet.
+                        content:
+                          type: string
+                          example: '# DeepSeek API Docs'
+                          description: Extracted page body (returned when `need_content` is `true`).
+        '400':
+          description: Invalid request parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

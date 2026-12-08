@@ -1,0 +1,41 @@
+---
+title: Retrieve video task
+description: "Retrieve the status and output video URL of a sandai/magi-2 task in Sand.ai's native v2 five-field schema."
+updatedAt: '2026-12-02'
+section: Video
+group: Sand.ai
+subgroup: MAGI-2
+order: 146
+method: GET
+openapi: 'models-magi-2.yaml#videoTaskMagi2'
+source:
+  locale: zh-Hans
+  hash: 'sha256:0dd4a35a0cef17d1'
+---
+
+Query the status and output video link of a `sandai/magi-2` task in **Sand.ai's native v2 query schema** (`GET /v2/generations/{id}`). Responses always include all five top-level fields `{ id, status, output, error, createdAt }` with `Cache-Control: no-store`.
+
+<Operation />
+
+## Relationship to the Unified Retrieval Endpoint
+
+This endpoint reads the exact same task record as the [unified task retrieval endpoint](/api-reference/videos/magi-2-task-retrieve) (`GET /v1/tasks/{id}`). Regardless of whether the task was created via `/v2/generations`, `/api/v3/contents/generations/tasks`, or `/v1/tasks`, the returned task ID works interchangeably across all retrieval endpoints.
+
+Because Sand.ai's native v2 envelope does not contain usage or billing fields, query the [unified task retrieval endpoint](/api-reference/videos/magi-2-task-retrieve) whenever settled output seconds or `cost` are needed.
+
+## Task Status and Billing
+
+Both running and completed tasks return HTTP `200`; inspect `status` to track execution:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `queued` | Queued | Quota reserved |
+| `processing` | Generating or running moderation | Quota reserved |
+| `succeeded` | Completed; video link at `output.videoUrl` | Settled by output seconds |
+| `failed` | Generation failed or timed out; details in `error` | Not billed; reservation released |
+| `canceled` | Task canceled (single `l`, matching Sand.ai native v2) | Settled or released depending on timing |
+
+## Polling Cadence and Video Downloads
+
+- **Polling cadence**: Wait 15–20 seconds after submission before the first poll, then poll every 10–15 seconds until reaching `succeeded`, `failed`, or `canceled`.
+- **Direct video access**: Once complete, the gateway transfers the generated video into Amux AI managed storage and returns a signed direct URL in `output.videoUrl` (expiration timestamp in `output.urlExpiresAt`). Players and download clients can access this URL directly without extra authorization headers. Download promptly for long-term storage as links expire periodically.

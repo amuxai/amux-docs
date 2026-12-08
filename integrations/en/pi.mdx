@@ -1,0 +1,119 @@
+---
+title: Pi
+description: Connect the Pi coding agent to Amux AI over any of its four supported protocols.
+updatedAt: '2026-08-26'
+group: Best practices
+order: 45
+icon: pi
+source:
+  locale: zh-Hans
+  hash: 'sha256:bd07381eb4cbf174'
+---
+
+Pi is a terminal coding agent (`@earendil-works/pi-coding-agent`) built on the same agent stack as [OpenClaw](/integrations/openclaw), with a closely matching provider configuration format.
+
+**Pi supports four custom provider APIs, all of which Amux AI natively implements.**
+
+## Recommended: configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports Pi. Add a provider without editing JSON manually, then start a new session.
+
+Follow the steps below for manual configuration.
+
+## 1. Install
+
+```bash
+npm i -g @earendil-works/pi-coding-agent
+```
+
+The CLI command is `pi`. Refer to [pi.dev](https://pi.dev) for the latest installation instructions.
+
+## 2. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+Export the key as an environment variable:
+
+```bash
+export AMUX_API_KEY=<your Amux key>
+```
+
+Add this export to `~/.zshrc` or `~/.bashrc` to persist it across sessions.
+
+## 3. Configure
+
+Edit `~/.pi/agent/models.json`:
+
+<ToolSnippet id="pi" />
+
+| Field | Description |
+|---|---|
+| `baseUrl` | Endpoint URL matching the selected `api` protocol; see the table below |
+| `api` | Protocol identifier; see the table below |
+| `apiKey` | Reference an environment variable using `$NAME`. **Do not hardcode the API key**, as home directory files are often backed up or synced |
+| `models` | Only models listed here appear under `/model`; `id` must be a canonical model ID |
+
+### Base URLs by protocol
+
+`api` and `baseUrl` must match. Mismatched values typically produce connection or authentication errors:
+
+| `api` | `baseUrl` |
+|---|---|
+| `openai-completions` | `{{BASE_URL}}` |
+| `openai-responses` | `{{BASE_URL}}` |
+| `anthropic-messages` | `https://{{GATEWAY_HOST}}` |
+| `google-generative-ai` | `https://{{GATEWAY_HOST}}/v1beta` |
+
+If you have no specific preference, start with `openai-completions`, which offers the broadest model compatibility.
+
+## 4. Select a model
+
+```
+/model
+```
+
+**Pi reloads `models.json` each time you invoke `/model`**, so configuration changes generally apply without restarting your session.
+
+List all currently available models:
+
+```bash
+pi --list-models
+```
+
+### Pinning a provider or routing strategy
+
+Append a suffix directly to `id`: `anthropic/claude-opus-5:anthropic` pins a specific provider, while `:@price` or `:@reliability` sets the routing strategy. See the [API reference](/api-reference#model-identifiers).
+
+Because Pi performs frequent tool calls, `:@reliability` is recommended for long-running tasks.
+
+## Troubleshooting
+
+### Amux AI models do not appear under `/model`
+
+Pi lists only models with valid authentication. Verify `$AMUX_API_KEY` is exported:
+
+```bash
+echo $AMUX_API_KEY
+```
+
+If empty, Pi loads the file but marks the models unavailable and omits them from the list.
+
+### Authentication failure
+
+Verify that `api` and `baseUrl` match (see the table above)—**protocol mismatches can also return authentication errors**. Next, confirm the key is enabled in the console and the workspace has sufficient balance.
+
+### Invalid JSON syntax
+
+A syntax error such as a trailing comma in `models.json` invalidates the entire file and causes models to disappear from the list. Validate the file with a JSON linter.
+
+### Model reported as unsupported
+
+**Not every model supports every protocol.** Using `api: "openai-responses"` requires a model supporting Responses; the same applies to `anthropic-messages` (listed on the model details page). Switch to a compatible model or change `api`.
+
+### System prompt appears to be ignored
+
+Some OpenAI-compatible servers do not support the `developer` role. Amux AI supports it natively, so no extra configuration is needed for Amux AI. If the same file configures local servers such as Ollama or vLLM, add the following to those providers only:
+
+```json
+"compat": { "supportsDeveloperRole": false }
+```

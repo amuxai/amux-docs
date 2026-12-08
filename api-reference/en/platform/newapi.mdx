@@ -1,0 +1,35 @@
+---
+title: new-api Format
+description: Compatible with the new-api token balance API for new-api instances configured as a New API channel.
+updatedAt: '2026-11-19'
+section: Account & platform
+group: Relay compatibility
+order: 9
+method: GET
+openapi: 'gateway.yaml#getNewApiTokenUsage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:d29ef961c07c7dda'
+---
+
+Compatible with the new-api token balance API. When a new-api instance connects to Amux AI using the "New API" channel type, it calls the two endpoints below in sequence to retrieve the balance.
+
+<Operation />
+
+<Operation src="gateway.yaml#getNewApiStatus" />
+
+## Quota conversion
+
+new-api tracks balances in quota points. Divide `total_available` by `quota_per_unit` (returned by `/api/status`) to compute the USD amount:
+
+```
+balance (USD) = total_available ÷ 500000
+```
+
+`total_available` reflects the [spendable amount](/api-reference/platform/credits#spendable-amount) of the current API key. When the spendable amount is unlimited, `unlimited_quota` is `true` and `total_available` is `0`, which causes new-api to report that a numeric balance is unavailable. To display an explicit balance, use a key from a personal workspace, a key owned by an organization owner, admin, or finance member, a workspace admin key on a workspace with an allocated budget or spend limit, or a key with its own spend limit.
+
+`/api/status` requires no authentication and returns only the quota conversion factor.
+
+## Configuring new-api
+
+In channel settings, set the channel type to "New API", set the Base URL to `https://{{GATEWAY_HOST}}`, and provide your Amux AI API key. After saving, refresh the balance from the channel list.

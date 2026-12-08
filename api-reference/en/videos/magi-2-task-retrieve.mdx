@@ -1,0 +1,53 @@
+---
+title: Retrieve task
+description: 'Retrieve sandai/magi-2 task status, direct video URLs, metered output seconds, and settled cost via /v1/tasks/{id}.'
+updatedAt: '2026-12-02'
+section: Video
+group: Sand.ai
+subgroup: MAGI-2
+order: 148
+method: GET
+openapi: 'models-magi-2.yaml#getTaskMagi2'
+source:
+  locale: zh-Hans
+  hash: 'sha256:8b71954ef22aa932'
+---
+
+Retrieve the execution status, direct 1080p MP4 download link, metered output seconds, and settled cost of a `sandai/magi-2` task in the Amux AI unified task schema.
+
+<Operation />
+
+## Task Status and Billing
+
+Both running and completed tasks return HTTP `200`; inspect `status` to track execution:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `queued` | Queued | Quota reserved |
+| `running` | Generating | Quota reserved |
+| `succeeded` | Completed; direct MP4 URL at `output.videos[0].url` | Settled by output seconds |
+| `failed` | Task failed; details in `error` | Not billed; reservation released |
+| `canceled` | Task canceled | May remain billable if canceled after upstream execution began |
+| `expired` | Timed out with no output | Not billed; reservation released |
+
+## Usage and Settled Cost
+
+- `usage.output_video_seconds` reports the billed video seconds; `input_tokens`, `output_tokens`, and `total_tokens` are always `0`.
+- `cost` reports the settled USD cost as a decimal string (`'0'` for failed or expired tasks).
+- Native audio and reference image / video / audio inputs incur no separate usage charges.
+
+## Request Normalization Notes (`notes`)
+
+Present only when the gateway fills missing required defaults or drops inapplicable Ark extension fields (such as `watermark` or `output_format`), for example:
+
+```
+defaulted duration to 5s: Sand.ai MAGI-2 requires an explicit duration
+defaulted aspect_ratio to 16:9: Sand.ai MAGI-2 requires an explicit aspect ratio
+```
+
+When no normalization occurs, `notes` is omitted.
+
+## Output Structure and URL Retention
+
+- `output.videos[].url` is a signed MP4 URL served from Amux AI managed storage and directly readable without extra authorization headers. Download files promptly for long-term storage as links expire periodically.
+- `output.images` is always returned as an empty array for unified schema compatibility; do not infer task modality from the presence of `images`.

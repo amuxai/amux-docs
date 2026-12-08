@@ -1,0 +1,147 @@
+# Anthropic 格式模型列表规范（简体中文）
+#
+# `GET /v1/models` 根据请求鉴权头区分返回格式（OpenAI / Anthropic / Gemini）。
+# 由于 OpenAPI 单个 path + method 仅支持定义一个操作，Anthropic 格式单独拆分至本文件。
+# 结构须与 ../en/models-anthropic.yaml 完全一致。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Anthropic 响应格式的模型列表接口规范。与 OpenAI 格式共用同一路径，通过请求头区分响应结构。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+    description: 生产环境
+
+components:
+  securitySchemes:
+    anthropicKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: >-
+        在控制台创建的 Amux AI API 密钥（Anthropic SDK 默认鉴权请求头）。若改用 `Authorization: Bearer`，接口将返回 OpenAI 格式。
+
+  schemas:
+    Error:
+      type: object
+      description: Anthropic 标准错误响应对象。
+      properties:
+        type: { type: string, example: error, description: 固定为 `error`。 }
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type: { type: string, example: authentication_error, description: 错误类型标识。 }
+            message: { type: string, example: invalid x-api-key, description: 错误描述信息。 }
+
+paths:
+  /v1/models:
+    get:
+      operationId: listAnthropicModels
+      summary: 获取模型列表
+      description: 以 Anthropic 响应格式返回当前可用的全部模型。
+
+      security:
+        - anthropicKey: []
+
+      parameters:
+        - name: anthropic-version
+          in: header
+          required: true
+          description: >-
+            Anthropic API 版本号。必须与 `x-api-key` 同时提供以返回 Anthropic 格式；若仅携带 `x-api-key`，接口将返回 OpenAI 格式。
+          schema: { type: string, default: '2023-06-01' }
+
+      responses:
+        '200':
+          description: 成功返回当前可用模型列表。本接口不分页，单次返回全部结果，`has_more` 固定为 `false`。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    description: 模型对象数组。
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          example: claude-opus-5
+                          description: '请求调用时使用的模型标识：优先返回不带厂商前缀的模型名，未配置短名称时返回规范 ID。两种格式均可用于发起请求。'
+                        canonical_id:
+                          type: string
+                          example: anthropic/claude-opus-5
+                          description: '规范模型 ID（格式为 `厂商/模型`）。Amux AI 扩展字段。'
+                        type:
+                          type: string
+                          example: model
+                          description: 对象类型，固定为 `model`。
+                        display_name:
+                          type: string
+                          example: Claude Opus 5
+                          description: 模型展示名称。
+                        created_at:
+                          type: string
+                          example: '2026-01-01T00:00:00.000Z'
+                          description: 模型上线时间（RFC 3339 格式）。
+                        max_input_tokens:
+                          type: integer
+                          example: 200000
+                          description: 最大上下文输入 token 数。
+                        max_tokens:
+                          type: integer
+                          example: 64000
+                          description: 单次请求最大输出 token 数。
+                        capabilities:
+                          type: object
+                          description: >-
+                            模型能力标识对象，各字段格式为 `{ supported: boolean }`，包含 `thinking`、`image_input` 与 `structured_outputs`。
+                        model_type:
+                          type: string
+                          example: chat
+                          description: '模型类型，如 `chat`、`image`、`video`、`audio`、`embedding`、`rerank`、`decision`。Amux AI 扩展字段。'
+                        status:
+                          type: string
+                          enum: [active, deprecated]
+                          example: active
+                          description: '模型生命周期状态（`active` 或 `deprecated`）。Amux AI 扩展字段。'
+                        protocols:
+                          type: array
+                          items: { type: string, example: anthropic_messages, description: '协议标识，如 `anthropic_messages`、`openai_chat`。' }
+                          description: 当前可用供应商下可调用该模型的入口协议列表。Amux AI 扩展字段。
+                        aliases:
+                          type: array
+                          items: { type: string }
+                          description: 除 `id` 外可用于调用该模型的其他标识（含规范 ID）。Amux AI 扩展字段。
+                        pricing:
+                          type: object
+                          description: >-
+                            各计费维度的折后起步价格（含计价单位与币种）。Amux AI 扩展字段。
+                        providers:
+                          type: array
+                          items: { type: object }
+                          description: >-
+                            支持该模型的供应商列表，含各供应商独立的上下文/输出上限（`context_length`、`max_output`）、支持的 `protocols`、定价与支持参数。Amux AI 扩展字段。
+                  first_id:
+                    type: string
+                    example: claude-opus-5
+                    description: 列表首项的模型 ID。
+                  last_id:
+                    type: string
+                    example: gpt-5.6
+                    description: 列表末项的模型 ID。
+                  has_more:
+                    type: boolean
+                    default: false
+                    description: 是否存在下一页。固定为 `false`。
+
+        '401':
+          description: API 密钥缺失或无效。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

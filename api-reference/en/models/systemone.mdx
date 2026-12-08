@@ -1,0 +1,33 @@
+---
+title: Evaluate Questions
+description: TypeSafeAI System One compatible decision endpoint for calling structured decision models such as Jev.
+updatedAt: '2026-10-07'
+section: Model endpoints
+group: TypeSafeAI
+order: 70
+method: POST
+openapi: 'gateway.yaml#createSystemOneEvaluation'
+source:
+  locale: zh-Hans
+  hash: 'sha256:e166c30824dd6cb8'
+---
+
+TypeSafeAI System One compatible endpoint for structured decision models. Official SDKs (`typesafe-sdk`, `@typesafe-ai/sdk`) work out of the box by pointing the base URL to Amux AI and authenticating with `Authorization: Bearer <key>`.
+
+This page documents the shared protocol schema across all System One decision models. For model-specific aliases, context limits, and usage guidelines, see the model reference — for example, [Jev](/api-reference/decisions/jev).
+
+<Operation />
+
+## Protocol overview
+
+Decision models do not generate free-form text. Given an input `state` and a map of typed questions, the endpoint evaluates all questions in parallel and returns a structured result for each:
+
+- **`noul`**: Probability (`0`–`1`) that a binary statement holds.
+- **`choice`**: Highest-probability selection from predefined options, accompanied by per-option probabilities and a `confidence` score.
+- **`score`**: Probability-weighted continuous rating across ordered levels (which may fall between levels), accompanied by level probabilities and a `confidence` score.
+
+Decision models cannot be invoked through text chat endpoints such as `/v1/chat/completions` or `/v1/messages`.
+
+## Error handling
+
+Errors follow the OpenAI-compatible error schema. Question definitions are validated upstream, returning `400` with the offending field path when invalid. See [Errors and retries](/api-reference/errors) for error `type` definitions and retry guidelines.

@@ -1,0 +1,100 @@
+---
+title: OpenCode
+seoTitle: 'OpenCode 配置自定义供应商与任意模型'
+description: 在 opencode.json 中添加自定义 OpenAI 兼容供应商，将 OpenCode 接入 Amux AI。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 40
+icon: opencode
+---
+
+OpenCode 是一款运行在终端中的编程 Agent，使用 OpenAI 协议并支持自定义供应商。在项目配置文件中添加指向 Amux AI 的供应商配置即可完成接入。
+
+## 推荐：使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 OpenCode。添加供应商并填入 Base URL `{{BASE_URL}}` 即可，无需手动编辑 JSON。切换配置后请**重启终端**。
+
+下文为手动配置步骤。
+
+## 一、安装
+
+```bash
+curl -fsSL https://opencode.ai/install | bash
+# 或
+npm i -g opencode-ai@latest
+```
+
+## 二、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+将密钥导出为环境变量：
+
+```bash
+export AMUX_API_KEY=<你的 Amux 密钥>
+```
+
+建议写入 `~/.zshrc` 或 `~/.bashrc` 以持久化生效。
+
+## 三、配置
+
+在项目目录下的 `opencode.json` 中添加供应商配置：
+
+<ToolSnippet id="opencode" />
+
+| 字段 | 说明 |
+|---|---|
+| `npm` | `@ai-sdk/openai-compatible` 对应 `/v1/chat/completions`；如需使用 `/v1/responses`，改为 `@ai-sdk/openai`。两种端点均为原生实现 |
+| `options.baseURL` | **必须包含 `/v1`**，客户端会在此地址后直接追加接口路径 |
+| `options.apiKey` | 使用 `{env:变量名}` 引用环境变量。**请勿直接写入密钥明文**，避免提交代码时泄露凭据 |
+| `models` | 仅此处列出的模型会出现在模型选择器中，键名使用规范模型 ID |
+
+## 四、启动与验证
+
+```bash
+source ~/.zshrc
+cd my-project
+opencode
+```
+
+进入会话后执行：
+
+```
+/models
+```
+
+若列表中出现 `models` 字段配置的模型，说明配置已生效。任选一个模型发送测试请求即可完成验证。
+
+## 选择模型
+
+`models` 字段中配置的条目均可在模型选择器中使用。模型名称需使用规范模型 ID，不限于 OpenAI 模型，同样支持 `anthropic/claude-opus-5`、`deepseek/deepseek-v3.2` 等兼容模型。
+
+如需锁定特定供应商或指定路由策略，可在模型 ID 后添加冒号及后缀（例如 `anthropic/claude-opus-5:anthropic`、`:@price`），详见 [API 参考](/api-reference#模型标识)。注意此时 `models` 中的键名须使用带后缀的完整标识。
+
+## 故障排查
+
+### `/models` 中未显示 Amux AI 模型
+
+配置文件未被加载。OpenCode 仅读取**当前工作目录**下的 `opencode.json`，在其他目录启动不会加载该文件。同时请检查 JSON 语法是否有效。
+
+### 鉴权失败
+
+检查环境变量是否已导出：
+
+```bash
+echo $AMUX_API_KEY
+```
+
+若输出为空，说明 `{env:AMUX_API_KEY}` 引用的变量未导出或未重启终端。若输出正常，请确认密钥在控制台中处于启用状态且工作区余额充足。
+
+### 无法连接
+
+```bash
+curl {{BASE_URL}}/models -H "Authorization: Bearer $AMUX_API_KEY"
+```
+
+若命令返回模型列表，说明网络与密钥均有效。
+
+### 模型提示不支持
+
+当前 `npm` 配置为 `@ai-sdk/openai-compatible`（Chat Completions），而目标模型仅支持 Responses（或相反）。请查阅模型详情页确认目标模型支持的协议，更换模型或调整 `npm` 字段。

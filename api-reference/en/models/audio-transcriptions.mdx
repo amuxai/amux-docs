@@ -1,0 +1,28 @@
+---
+title: Speech to Text
+description: Synchronous speech-to-text endpoint accepting multipart/form-data audio uploads and returning transcribed text and duration.
+updatedAt: '2026-11-24'
+section: Model endpoints
+group: Amux Audio
+order: 83
+method: POST
+openapi: 'gateway.yaml#toolAsr'
+source:
+  locale: zh-Hans
+  hash: 'sha256:c73acc67ccc0631f'
+---
+
+Unified synchronous Speech to Text endpoint routing by `model` (currently supporting [DeepSeek ASR](/api-reference/audio/deepseek-asr)). Upload an audio file via `multipart/form-data` and receive transcribed text together with actual audio duration.
+
+<Operation />
+
+## Protocol overview
+
+- **Upload formats and limits**: Upload the audio in the `file` field using `multipart/form-data`. Supports 16-bit PCM WAV (8 kHz–48 kHz) and Ogg Opus up to 8 MiB and 120 seconds per request.
+- **Audio direction check**: Accepts only ASR models with `audio` in `input_modalities`. Passing a TTS model returns `400 invalid_request`.
+- **Synchronous, non-streaming**: `stream: true` and real-time streaming transcription are not supported.
+- **Billing**: Settled from the returned `duration_ms`, rounding partial seconds up (`ceil(duration_ms / 1000)`); failed requests incur no charge.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Non-multipart requests, files exceeding 8 MiB, unsupported audio formats, or model mismatches return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

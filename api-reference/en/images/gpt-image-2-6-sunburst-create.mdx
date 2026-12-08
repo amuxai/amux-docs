@@ -1,0 +1,80 @@
+---
+title: Create image
+description: 'Generate high-fidelity images with openai/gpt-image-2.6-sunburst over the OpenAI-compatible endpoint with SVG, animated GIF, and complexity controls.'
+updatedAt: '2026-11-23'
+section: Images
+group: OpenAI
+subgroup: gpt-image-2.6-sunburst
+order: 34
+method: POST
+openapi: 'models-gpt-image-2-6-sunburst.yaml#createGptImage26Sunburst'
+---
+
+Text-to-image generation with `openai/gpt-image-2.6-sunburst` over the OpenAI-compatible endpoint. Official OpenAI SDKs work unchanged once `base_url` points to the gateway.
+
+Sunburst is the flagship visual-fidelity variant of the GPT-Image 2.6 series, tuned for intricate scenes, detail preservation, and high-precision edits. When lower latency takes priority over maximum detail, use [gpt-image-2.6-flare](/api-reference/images/gpt-image-2-6-flare-create). Both models share the same parameter surface and provider matrix.
+
+<Operation />
+
+## Providers & availability
+
+`openai/gpt-image-2.6-sunburst` is planned across four providers. Append `:provider` to `model` (for example, `openai/gpt-image-2.6-sunburst:adobe`) to pin a specific provider, or omit the suffix to let routing select based on strategy and parameter support. See the [model page](/models/openai/gpt-image-2.6-sunburst) for live rates.
+
+| Provider | Status | Billing & tier | 4K & resolution behavior | Unsupported parameters |
+|---|---|---|---|---|
+| `amux-special` | **Live** | Value per-image billing | Non-4K sizes scale proportionally to ~1.57 MP (e.g. `1672x941` for 16:9, `1254x1254` for 1:1); 4K (`3840x2160`) uses post-processed super-resolution | `stream`, `partial_images` |
+| `adobe` | **Live** | Value per-image billing (slightly above `amux-special`) | **True native 4K** (`3840x2160`) and exact custom pixels; strictly enforces ≥ 655,360 total pixels | `output_format: svg / gif`, `frame_count`, `frame_duration_ms`, `mask`, `markup`, `stream`, `partial_images` |
+| `openai` | **Live** | Official token-based billing (incl. `svg_usage`) | **Official native full spec** (true native 4K, SVG, GIF, and streaming) | — (full official 2.6 spec supported) |
+| `azure` | **Coming soon** | Official Azure OpenAI token-based billing | Native official full spec | — (Azure deployment endpoints ready; activates upon launch) |
+
+> **Automatic capability routing**: Without an explicit `:provider` suffix, requests specifying `output_format: "svg"`, `output_format: "gif"`, `mask`, or `markup` automatically skip `adobe`, and requests with `stream: true` automatically route to `openai`. Pinning a provider that does not support a requested feature fails fast with `400`.
+
+## New in 2.6
+
+### `complexity`
+
+Accepts `low`, `medium`, or `high` (default `high`) to tune compositional density and visual detail independently of `quality`. Supported on `openai`, `amux-special`, and `adobe`.
+
+### `output_format: "svg"` and `"gif"`
+
+- **`svg`**: Generates editable vector graphics. Supported on generation only (not edits), requires `n = 1`, and cannot be combined with `stream`. Optionally configure the stage-2 authoring model via `svg.model` (for example, `gpt-5.6-sol`; defaults to `gpt-5.6-sol` when omitted) and its reasoning depth via `svg.reasoning.effort` (independent of image `complexity`). Hosted `.svg` links in `amux.images` are served with `Content-Disposition: attachment` for browser safety. On the official `openai` provider, SVG calls bill in two stages (reference image tokens in `usage` plus vector authoring tokens in `svg_usage`, echoed verbatim in the response).
+- **`gif`**: Generates looping animations. Supported on generation only and cannot be combined with `stream`. Configure frame count with `frame_count` (`2`–`16`, default `9`) and per-frame timing with `frame_duration_ms` (≥ 20 and a multiple of 10, default `200`).
+- **Provider note**: `adobe` **does not support** `svg`, `gif`, `frame_count`, or `frame_duration_ms`. Omit `:adobe` (or pin `:amux-special` / `:openai`) when generating SVG or GIF outputs.
+
+Example SVG generation request (`svg` is optional; `svg.model` defaults to `gpt-5.6-sol` when omitted):
+
+```json
+{
+  "model": "openai/gpt-image-2.6-sunburst",
+  "prompt": "A minimalist flat vector icon of a friendly robot",
+  "output_format": "svg",
+  "svg": {
+    "model": "gpt-5.6-sol"
+  }
+}
+```
+
+## Dimensions & latency guidance
+
+Standard pixel tiers:
+
+| Aspect ratio | 1K | 2K | 4K |
+|---|---|---|---|
+| 1:1 | `1024x1024` | `2048x2048` | — |
+| 3:2 / 2:3 | `1536x1024` / `1024x1536` | — | — |
+| 4:3 / 3:4 | `1024x768` / `768x1024` | `2048x1536` / `1536x2048` | `3264x2448` / `2448x3264` |
+| 16:9 / 9:16 | — | `2048x1152` | `3840x2160` / `2160x3840` |
+
+Custom pixel dimensions are accepted when both edges are **multiples of 16**, the long edge is **≤ 3840**, the aspect ratio is **≤ 3:1**, and total pixels fall between **655,360 and 8,294,400**. Sunburst takes noticeably longer than Flare at high resolutions or `quality: max`—raise client/proxy timeouts or prefer the [async task endpoint](/api-reference/images/gpt-image-2-6-sunburst-task).
+
+## Artifact retention
+
+`data[].b64_json` contains the Base64-encoded output for the call, and `amux.images` provides temporary direct URLs. Hosted artifacts are purged after the retention period and return `404` thereafter; download any files you need to retain.
+
+## Streaming
+
+The official `openai` provider supports `stream: true` and `partial_images` (`0`–`3`) SSE previews; when no `:provider` suffix is pinned, requests with `stream: true` automatically route to `openai`. Neither `amux-special` nor `adobe` supports streaming (pinning them with `stream: true` fails fast with `400` rather than silently downgrading).
+
+## Errors
+
+Error responses follow OpenAI's standard schema. See [Errors and retries](/api-reference/errors) for `type` codes and retry guidance.

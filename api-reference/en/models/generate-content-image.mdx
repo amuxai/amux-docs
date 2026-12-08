@@ -1,0 +1,71 @@
+---
+title: Generate Content (image)
+description: Generate and edit images over the Google Gemini generateContent protocol using official SDKs.
+updatedAt: '2026-09-02'
+section: Model endpoints
+group: Gemini compatible
+order: 31
+method: POST
+openapi: 'gateway-image.yaml#generateContentImage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:a85377c2b58f35dc'
+---
+
+Gemini image models share the same endpoint path as text generation: `POST /v1beta/models/{model}:generateContent`. Image output is enabled via `generationConfig.responseModalities` in the request body.
+
+Authentication and URL formatting follow the [text generation endpoint](/api-reference/models/generate-content): pass `x-goog-api-key: <key>` or `?key=<key>`, and keep the `/` in vendor-prefixed model names unescaped.
+
+<Operation />
+
+## Output modality and image dimensions
+
+To generate images, set `generationConfig.responseModalities` to `["TEXT", "IMAGE"]`. When omitted, the endpoint returns text only.
+
+Configure output dimensions via `generationConfig.responseFormat.image`:
+
+- **`aspectRatio`**: Target aspect ratio of the generated image.
+- **`imageSize`**: Output resolution tier: `512`, `1K`, `2K`, or `4K` (`512` has no unit suffix, while `1K`, `2K`, and `4K` require an uppercase `K`).
+
+Supported aspect ratios and resolution tiers vary by model; refer to individual model pages under Images (for example, [gemini-3-pro-image](/api-reference/images/gemini-3-pro-image-generate)). Because this endpoint forwards the request body directly, unsupported dimension values return an upstream `400` error. When calling the same models via the [OpenAI-compatible image endpoint](/api-reference/models/create-image) or [Amux Tasks](/api-reference/models/create-task), unsupported dimension values are stripped at the gateway, logged in `amux.notes`, and replaced by the model's default.
+
+## Reference images and editing
+
+Text-to-image and image-to-image requests share this endpoint. Include one or more `inline_data` parts inside `contents[].parts` to supply reference images:
+
+```json
+{
+  "parts": [
+    { "text": "Recolor this cat to orange" },
+    { "inline_data": { "mime_type": "image/jpeg", "data": "<base64>" } }
+  ]
+}
+```
+
+- `data` must be raw base64 without a `data:` URI prefix.
+- Maximum reference image counts vary by model.
+- Public image URLs are not supported (upstream accepts inline bytes or Files API URIs only); URL parts are stripped and recorded in `amux.notes`.
+
+## Response structure and token accounting
+
+- **Interleaved parts**: Generated images (`inlineData`) and accompanying text (`text`) appear interleaved inside `candidates[].content.parts`. Iterate over the entire `parts` array to collect all generated outputs.
+- **Per-modality billing**: `usageMetadata.candidatesTokensDetails` separates output image tokens from output text tokens, and Amux AI bills each modality at its respective rate.
+
+## Limitations
+
+- **No streaming support**: Gemini image models do not support `:streamGenerateContent`; streaming requests to image models are rejected.
+- **Single image per request**: The protocol has no batch count field, returning one generated image per request.
+
+## Grounding with Google Search
+
+Select Gemini image models accept `tools: [{ "google_search": {} }]` to ground generation with live web search (unsupported models return an upstream error).
+
+Search grounding is billed per executed search query. A single request may issue multiple queries, listed under `candidates[].groundingMetadata.webSearchQueries` in the response.
+
+## Alternative endpoints
+
+The same Gemini image models can also be called via the [OpenAI-compatible image endpoint](/api-reference/models/create-image) and [Amux Tasks](/api-reference/models/create-task). Cross-protocol calls map supported parameters and record any omitted protocol-specific fields in `amux.notes` (see [Text protocol conversion](/api-reference/protocol-conversion)).
+
+## Error handling
+
+Errors follow the Google Gemini (Google RPC) error schema. For `status` values and retry guidelines, see [Errors and retries](/api-reference/errors).

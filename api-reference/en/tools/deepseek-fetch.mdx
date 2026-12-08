@@ -1,0 +1,38 @@
+---
+title: DeepSeek Fetch
+description: Specifications, billing rules, and request examples for DeepSeek Web Fetch (deepseek/deepseek-fetch).
+updatedAt: '2026-11-22'
+section: Tools
+group: DeepSeek
+order: 246
+method: POST
+openapi: 'models-deepseek-fetch.yaml#toolFetchDeepSeek'
+source:
+  locale: zh-Hans
+  hash: 'sha256:ebf3e55b1d756037'
+---
+
+DeepSeek Fetch (official `/v1/tools/fetch` endpoint) extracts clean page titles and body text from public webpage URLs, pairing naturally with [DeepSeek Search](/api-reference/tools/deepseek-search) for agentic research pipelines.
+
+Invoke it through the [Web Fetch](/api-reference/models/tools-fetch) (`POST /v1/tools/fetch`) endpoint with `Authorization: Bearer <key>`.
+
+## Tool specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `deepseek/deepseek-fetch` |
+| Aliases | `deepseek-fetch` |
+| Input rules | Valid `http://` or `https://` URL, 1–8192 characters, no embedded credentials |
+| Billing | Billed per successful request; failed requests and empty page bodies are free; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+- The gateway automatically populates `url`, `object`, and `model` in the response to match the unified [Web Fetch](/api-reference/models/tools-fetch) contract.
+- If a target page requires headless browser rendering, CSS selector filtering, or screenshots, switch `model` to [Jina Fetch](/api-reference/tools/jina-fetch).
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Malformed URLs, non-HTTP(S) schemes, or embedded credentials return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

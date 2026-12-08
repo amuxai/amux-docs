@@ -1,0 +1,53 @@
+---
+title: Create task
+description: '通过 Amux AI 统一异步任务端点 /v1/tasks 提交 sandai/magi-2 视频生成任务。'
+updatedAt: '2026-12-02'
+section: 视频
+group: Sand.ai
+subgroup: MAGI-2
+order: 147
+method: POST
+openapi: 'models-magi-2.yaml#taskMagi2'
+---
+
+通过统一异步任务接口 `POST /v1/tasks` 提交 `sandai/magi-2` 视频生成任务，请求体采用顶层平铺字段（`prompt`、`media` 与控制参数均位于顶层），无需按厂商格式组装嵌套分片数组。
+
+<Operation />
+
+## 三套调用协议对照
+
+`sandai/magi-2` 同时支持 **Sand.ai 原生 v2**、**火山方舟兼容 v3** 与 **Amux 统一任务** 三种入口，底层共用完全一致的路由、参数校验、额度预留与按秒结算：
+
+| 对比项 | [Sand.ai 原生 v2](/api-reference/videos/magi-2-create) | [火山方舟兼容 v3](/api-reference/models/create-seedance-task) | 统一任务端点（`/v1/tasks`） |
+|---|---|---|---|
+| 提交路径 | `POST /v2/generations` | `POST /api/v3/contents/generations/tasks` | `POST /v1/tasks` |
+| 查询路径 | `GET /v2/generations/{id}` | `GET /api/v3/contents/generations/tasks/{id}` | `GET /v1/tasks/{id}` |
+| 提示词与素材 | `parts[]`（`text` + `image/video/audio.url`） | `content[]`（`text` + `role` + `*_url.url`） | 顶层 `prompt` + `media[]`（`type` + `url`） |
+| 画幅字段名 | `aspectRatio` | `ratio` | `aspect_ratio` |
+| 音频开关字段名 | `generateAudio` | `generate_audio` | `audio` |
+| 同步等待（`Prefer: wait`） | 否 | 否 | **支持** |
+| 查询响应含 `cost` | 否 | 否 | **支持** |
+
+## 参数取值与不支持项
+
+| 参数 | 支持取值 |
+|---|---|
+| `prompt` | 必填非空文本，最多 15,000 Unicode 字符；支持 `@Image1`、`@Video1`、`@Audio1` 引用素材 |
+| `media[]` | 最多 20 项：`reference_image`（≤ 10 张）、`reference_video`（≤ 5 段，单段 2–30 秒）、`reference_audio`（≤ 5 段），仅限公网 HTTPS URL（≤ 8,192 字符） |
+| `duration` | `4`–`30` 的整数秒（默认 `5`） |
+| `aspect_ratio` | `21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16`（默认 `'16:9'`） |
+| `resolution` | 仅 `1080p`（默认 `'1080p'`） |
+| `audio` | `true` / `false`（默认 `true`，不额外加价） |
+| `seed` | 仅支持省略或 `-1`（随机种子） |
+
+以下参数与能力当前在 `sandai/magi-2` 上**不支持**（提交时直接返回 HTTP `400`）：
+
+- **首尾帧角色**：`media[].type` 为 `first_frame` 或 `last_frame`；
+- **提示词增强**：`prompt_extend`；
+- **固定随机种子**：`seed >= 0`；
+- **特殊取值与链接**：`duration: -1`、`aspect_ratio: "adaptive"`、`asset://`、`http://` 或 Base64 Data URL。
+
+## 计费与异步取回
+
+- **按秒统一计费**：固定 `1080p` 输出，含原生同步音轨，参考素材不额外加价。提交时按请求时长预留额度，终态按实际交付秒数结算。
+- **结果获取**：提交后立即返回任务 `id`；轮询[统一任务查询端点](/api-reference/videos/magi-2-task-retrieve)、配置 `webhook_url` 回调，或通过请求头 `Prefer: wait=60` 在单次连接内等待短时任务完成。

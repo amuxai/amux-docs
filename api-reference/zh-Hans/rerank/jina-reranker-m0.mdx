@@ -1,0 +1,36 @@
+---
+title: Jina Reranker M0
+description: Jina AI 重排模型 Jina Reranker M0（jina/jina-reranker-m0）的规格参数、排序响应结构与调用示例。
+updatedAt: '2026-11-22'
+section: 重排
+group: Jina AI
+order: 201
+method: POST
+openapi: 'models-jina-reranker-m0.yaml#rerankJinaM0'
+---
+
+Jina Reranker M0 是支持 29 种语言的 2.4B 参数视觉语言多模态重排模型，提供 10,240 token 联合上下文（含图像 token），可在单次请求中对纯文本、图片、PDF 页面截图、财务报表、表格与图表等视觉文档执行跨模态相关性打分。
+
+该模型通过 [Rerank Documents](/api-reference/models/rerank)（`POST /v1/rerank`）端点调用，支持通过 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-reranker-m0` |
+| 可用别名 | `jina-reranker-m0` |
+| 上下文上限 | 10,240 token |
+| 支持输入 | 文本与图像（`query` 支持字符串或 `{ image }`；`documents` 支持字符串、`{ text }` 与 `{ image }` 混排） |
+| 返回结构 | 按 `relevance_score` 降序排列的 `results[]`（含原始 `index` 与可选 `document`） |
+| 计费方式 | 按查询与全部候选文档合计输入 token（`usage.total_tokens`）计费，无输出 token 费用；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+常与 [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small) 或 [Jina Embeddings v4](/api-reference/embeddings/jina-embeddings-v4) 搭配组成两阶段多模态 RAG：先向量召回 Top-K 图文/PDF 页面，再由 `m0` 精排。注意本模型不提供 `max_doc_length` 与 `return_embeddings` 参数；单次请求体上限 32 MB，多图场景优先传图片 URL。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构（`{ "error": { "type", "message", … } }`）。缺少 `query` 或 `documents`、`top_n` 非正整数或上游校验失败均返回 `400 invalid_request`；单次请求体超过 32 MB 直接拒绝且不重试。完整错误码见[错误与重试](/api-reference/errors)。

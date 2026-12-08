@@ -1,0 +1,640 @@
+# minimax/minimax-h3-image-highspeed Model-Specific API Specification (English)
+#
+# Structure must remain key-for-key identical to ../zh-Hans/models-minimax-h3-image-highspeed.yaml (verified by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: "Model-specific specification for minimax/minimax-h3-image-highspeed. Optimized for low-latency, high-throughput image generation and editing while sharing the full MiniMax H3 Image parameter contract and cross-model aliases."
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: "Amux AI API key."
+
+  schemas:
+    Task:
+      type: object
+      description: "Asynchronous image task object. Returned by both task submission and status retrieval endpoints."
+      properties:
+        id:
+          type: string
+          example: task_01M8H3IMGHS000000000000001
+          description: "Unique task identifier used to retrieve results and inspect console logs."
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Task status. `queued` and `running` are in-progress states; `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not change.
+
+            `expired` indicates the task timed out before completion and its output cannot be retrieved; expired tasks are not billed and any reserved hold is automatically released.
+        model:
+          type: string
+          example: minimax/minimax-h3-image-highspeed
+          description: "Model identifier used for this task, echoed as submitted in the request."
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-11-23T08:00:00Z'
+          description: "Task submission timestamp (RFC 3339 format)."
+        output:
+          type: object
+          description: "Task output payload, present only when `status` is `succeeded`."
+          properties:
+            images:
+              type: array
+              description: "Generated image list."
+              items:
+                type: object
+                description: "Single output image."
+                properties:
+                  index:
+                    type: integer
+                    description: "Zero-based index of the image within this batch (original index is preserved if individual items fail moderation)."
+                  url:
+                    type: string
+                    example: https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg
+                    description: "Hosted image URL. Links expire periodically; download files promptly for long-term storage."
+            videos:
+              type: array
+              description: "Video output list. Always empty on this image model; retained for cross-modality schema consistency."
+              items:
+                type: object
+                description: "Video output item (always empty on this model)."
+        usage:
+          type: object
+          description: "Actual token usage, present only in terminal states."
+          properties:
+            input_tokens:
+              type: integer
+              example: 3500
+              description: "Total input tokens, including text prompt tokens (including prompt-enhanced expansion) and input reference image tokens for edits."
+            output_tokens:
+              type: integer
+              example: 4080
+              description: "Output image token count (approximately width × height ÷ 1024 at 2K/4K, e.g., ~4,080 tokens at 2K 16:9 and ~16,320 tokens at 4K 16:9; ~4,096-token floor per image at 1K)."
+            total_tokens:
+              type: integer
+              example: 7580
+              description: "Total token count (`input_tokens + output_tokens`)."
+        cost:
+          type: string
+          example: '0.039058'
+          description: "Actual charge in USD at Highspeed rates, summed across input text tokens, input image tokens, and output image tokens. `0` for failed and expired tasks."
+        notes:
+          type: array
+          items: { type: string }
+          example:
+            - 'dropped seed: MiniMax H3 Image does not support seed'
+          description: "Diagnostic notes for ignored parameters or per-item partial failures in batch requests; omitted when empty."
+        error:
+          type: object
+          description: "Error details, present only when `status` is `failed` or `expired`."
+          properties:
+            message:
+              type: string
+              description: "Human-readable error description."
+            code:
+              type: string
+              description: "Machine-readable error code."
+
+    Error:
+      type: object
+      description: "Error response envelope formatted in the standard OpenAI error schema."
+      properties:
+        error:
+          type: object
+          description: "Error details."
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: "Error category identifier. See Errors and retries for retry semantics."
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: "Human-readable error explanation."
+
+    ImageResult:
+      type: object
+      description: "Synchronous image generation and editing response. Top-level `data`, `usage`, `size`, and `output_format` follow the OpenAI / MiniMax schema; `amux` provides platform extension metadata."
+      example:
+        created: 1795334400
+        size: 2720x1536
+        output_format: jpeg
+        data:
+          - revised_prompt: Cinematic wide shot of a snowy pine forest at golden hour, warm sunbeams filtering through mist, ultra-detailed photography.
+            url: https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg
+        usage:
+          input_tokens: 3500
+          output_tokens: 4080
+          total_tokens: 7580
+        amux:
+          task_id: task_01M8H3IMGHS000000000000001
+          generation_id: gen_01M8H3IMGHS000000000000001
+          provider: minimax
+          cost_nano: '39058000'
+          images:
+            - index: 0
+              url: https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg
+      properties:
+        created:
+          type: integer
+          example: 1795334400
+          description: "Completion Unix timestamp in seconds."
+        size:
+          type: string
+          example: 2720x1536
+          description: "Actual pixel dimensions generated (echoed when all images in the batch share the same dimensions, useful with `auto` or `aspect_ratio` + `area`)."
+        output_format:
+          type: string
+          enum: [jpeg, png, webp]
+          example: jpeg
+          description: "Actual image encoding format."
+        data:
+          type: array
+          description: "List of successfully generated images. On batch requests (`n > 1`), if some items fail safety checks, only succeeded items are returned and per-item failures are recorded in `amux.notes`; if all items fail, an error response is returned."
+          items:
+            type: object
+            description: "Single generated image."
+            properties:
+              url:
+                type: string
+                description: "Hosted image URL (returned when `response_format` is `url`, the default). Links expire periodically; download files promptly for long-term storage."
+              b64_json:
+                type: string
+                description: "Base64-encoded image payload (returned only when `response_format` is `b64_json`, in which case `url` is omitted)."
+              revised_prompt:
+                type: string
+                description: "Prompt-enhanced text returned by upstream when prompt enhancement is active."
+        usage:
+          type: object
+          description: "Token usage summary for this request. Settlement is computed separately for input text tokens, input image tokens, and output image tokens."
+          properties:
+            input_tokens:
+              type: integer
+              description: "Total input tokens (sum of input text tokens and reference image input tokens on edits)."
+            output_tokens:
+              type: integer
+              description: "Total output image tokens (approximately width × height ÷ 1024 per succeeded image at 2K/4K, with a ~4,096-token floor per image at 1K)."
+            total_tokens:
+              type: integer
+              description: "Total tokens (`input_tokens + output_tokens`)."
+        amux:
+          type: object
+          description: "Amux AI extension metadata."
+          properties:
+            task_id:
+              type: string
+              description: "Associated task ID, searchable in console logs."
+            generation_id:
+              type: string
+              description: "Generation record ID for billing reconciliation and support."
+            provider:
+              type: string
+              description: "Provider that served this request."
+            cost_nano:
+              type: string
+              description: "Actual charge for this request in nano-USD (1 USD = 10^9 nano-USD)."
+            images:
+              type: array
+              description: "Hosted output image items with index and URL. Links expire periodically; download files promptly for long-term storage."
+              items:
+                type: object
+                description: "Hosted image item."
+                properties:
+                  index:
+                    type: integer
+                    description: "Zero-based index of the image within the original batch."
+                  url:
+                    type: string
+                    description: "Hosted image URL."
+            notes:
+              type: array
+              description: "Diagnostic notes for ignored parameters and any per-item partial failures."
+              items:
+                type: string
+
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createMiniMaxH3ImageHighspeed
+      summary: Generate images
+      description: |
+        Generate images synchronously with `minimax/minimax-h3-image-highspeed` via `/v1/images/generations`. Shares the full MiniMax H3 Image parameter contract while prioritizing lower latency for interactive previews and high-throughput pipelines.
+
+        ## Endpoint behavior
+
+        - **Dimensions & default resolution**: Accepts either exact pixel dimensions (`size`) or ratio + area tier (`aspect_ratio` + `area` in `1K` / `2K` / `4K`), which are mutually exclusive. When omitted, upstream defaults to **`4K`** (~16.6 MP).
+        - **Latency & non-idempotency**: Very high-resolution or batch generations can still take significant time (upstream ceiling **600 seconds**) and are non-idempotent; the gateway does not automatically retry on timeout to avoid duplicate billing. For 4K or batch workloads, prefer [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task).
+        - **Billing & pre-authorization**: Billed at Highspeed rates by **input text tokens + output image tokens**. An upper-bound hold is reserved upon acceptance (`402` if balance is insufficient) and settled against actual upstream token usage upon completion; failed requests are not charged.
+        - **No streaming**: Streaming output is not supported on this route; passing `stream: true` returns `400`.
+
+        ## Unsupported parameters
+
+        The following common image parameters do not apply to this model. Except for `stream: true`, passing them does not raise an error; they are stripped and noted in `amux.notes`:
+
+        | Parameter | Details |
+        |---|---|
+        | `quality` | This model has no quality tier parameter |
+        | `background` | Transparent background is not supported |
+        | `output_compression` | Custom compression quality is not supported |
+        | `moderation` | Custom moderation level is not supported |
+        | `seed` | Fixed random seed is not supported |
+        | `user` | Not accepted upstream |
+        | `negative_prompt` | Negative prompt is not supported |
+        | `stream` / `partial_images` | Streaming preview output is not supported |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3-image-highspeed
+                  description: "Platform model ID. Append `:provider` (e.g. `minimax/minimax-h3-image-highspeed:minimax`) to pin a specific provider."
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "Text prompt (up to 32,000 characters). When `disable_prompt_enhanced: true` is set, upstream caps prompts at 4,096 tokens."
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "Number of images to generate (1–10, default `1`). Pre-authorization scales linearly with `n`."
+                size:
+                  type: string
+                  description: |
+                    Exact pixel dimensions or `"auto"`, formatted as `"WIDTHxHEIGHT"` (e.g. `"2720x1536"`, `"4096x4096"`).
+
+                    Constraints: total area must be between **655,360 and 20,000,000** pixels and aspect ratio between **1:3 and 3:1**. An explicit `"WIDTHxHEIGHT"` **cannot** be combined with `aspect_ratio`, `area`, or `image_size` (returns `400`).
+                aspect_ratio:
+                  type: string
+                  description: |
+                    Output aspect ratio: `"auto"` or `"X:Y"` with integers 1–300 and ratio between 1:3 and 3:1 (common presets: `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `21:9`, `9:21`).
+
+                    Cannot be combined with an explicit pixel `size`. When `disable_prompt_enhanced: true` is set, either an explicit `size` or a fixed non-`"auto"` `aspect_ratio` is required.
+                area:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: |
+                    Resolution area tier (native MiniMax field): `1K` (~1 MP), `2K` (~4 MP), or `4K` (default, ~16.6 MP). Used together with `aspect_ratio`; cannot be combined with explicit pixel `size`.
+
+                    Equivalent to the cross-model alias `image_size`; if both are provided, `image_size` takes precedence.
+                image_size:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "Cross-model alias for `area` (`1K` / `2K` / `4K`, default `4K`). Takes precedence over `area` if both are supplied."
+                output_format:
+                  type: string
+                  enum: [jpeg, jpg, png, webp]
+                  default: jpeg
+                  description: "Output image format: `jpeg` (default), `png`, or `webp` (`jpg` is normalized to `jpeg`)."
+                response_format:
+                  type: string
+                  enum: [url, b64_json]
+                  default: url
+                  description: |
+                    Output delivery format: `url` (default, hosted URL) or `b64_json` (base64 payload).
+
+                    `b64_json` enforces total pixel limits (`n × area`): ≤ **20,000,000** pixels for PNG, ≤ **80,000,000** pixels for JPEG/WebP; exceeding the limit returns `400`.
+                disable_prompt_enhanced:
+                  type: boolean
+                  default: false
+                  description: |
+                    Disable built-in prompt enhancement (native MiniMax field, default `false`, meaning enhancement is enabled).
+
+                    When set to `true`, an explicit pixel `size` or fixed non-`"auto"` `aspect_ratio` must be provided, otherwise `400` is returned. Inverse of cross-model alias `prompt_extend`; `prompt_extend` takes precedence if both are sent.
+                prompt_extend:
+                  type: boolean
+                  default: true
+                  description: "Cross-model alias for prompt enhancement (default `true`, equivalent to `disable_prompt_enhanced: false`). Setting `false` requires an explicit `size` or fixed `aspect_ratio`."
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: "Add an AIGC watermark to generated images (native MiniMax field, default `false`). Equivalent to `watermark`; `watermark` takes precedence if both are sent."
+                watermark:
+                  type: boolean
+                  default: false
+                  description: "Cross-model alias for `aigc_watermark` (default `false`)."
+              example:
+                model: minimax/minimax-h3-image-highspeed
+                prompt: A cinematic wide shot of a snowy pine forest at golden hour, warm sunbeams filtering through mist
+                aspect_ratio: '16:9'
+                area: 2K
+
+      responses:
+        '200':
+          description: "Image generation succeeded (batch requests with partial success also return `200`, with failed items recorded in `amux.notes`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "Invalid request parameters (e.g., pixel area or aspect ratio out of bounds, `size` combined with `aspect_ratio`/`area`, prompt enhancement disabled without explicit dimensions, `b64_json` pixel limit exceeded, or `stream: true`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "Insufficient workspace balance to cover the pre-authorization hold."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "Service temporarily unavailable or concurrent queue full."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/images/edits:
+    post:
+      operationId: createMiniMaxH3ImageHighspeedEdit
+      summary: Edit images
+      description: |
+        Edit or fuse 1–16 reference images synchronously with `minimax/minimax-h3-image-highspeed` via `/v1/images/edits`.
+
+        - **Dual encoding**: The parameter table below shows MiniMax's native **`application/json`** schema (`images: [{ "image_url": "..." }]` with public HTTPS URLs or base64 data URLs). This endpoint also accepts **`multipart/form-data`** (`image` / `image[]` file parts) for drop-in OpenAI SDK compatibility.
+        - **Prompt enhancement always on**: Image editing always applies prompt enhancement. Passing `disable_prompt_enhanced: true` or `prompt_extend: false` returns `400`.
+        - **Billing & pre-authorization**: Reference images are billed at Highspeed rates as **input image tokens** in addition to input text tokens and output image tokens. Pre-authorization reserves an upper bound across input images, prompt expansion, and output images, settling against actual upstream usage on completion.
+        - **Latency & async option**: For 4K or batch edits, prefer [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task).
+
+        ## Unsupported parameters
+
+        Disabling prompt enhancement (`disable_prompt_enhanced: true` / `prompt_extend: false`) and `stream: true` return `400`. Other unsupported image parameters (`mask`, `markup`, `input_fidelity`, `quality`, `background`, `output_compression`, `moderation`, `seed`, `user`) are stripped and recorded in `amux.notes`.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt, images]
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3-image-highspeed
+                  description: "Platform model ID. Append `:provider` to pin a specific provider."
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "Editing instructions (up to 32,000 characters)."
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  description: |
+                    Required list of 1–16 reference images. Each item is an object with `image_url`, accepting a public HTTPS image URL or a base64 data URL (`data:image/jpeg;base64,...`, `png`, `webp`).
+
+                    Limits: total encoded reference images must not exceed **60 MiB** (within upstream's 64 MiB request cap), otherwise `400` is returned. To upload binary files directly, send `multipart/form-data` with `image` or `image[]` file parts instead.
+                  items:
+                    type: object
+                    required: [image_url]
+                    description: "Single reference image object."
+                    properties:
+                      image_url:
+                        type: string
+                        example: https://example.com/reference.jpg
+                        description: "Public HTTPS URL or base64 data URL (`data:image/...;base64,...`) of the reference image."
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "Number of images to generate (1–10, default `1`)."
+                size:
+                  type: string
+                  description: "Exact pixel dimensions or `\"auto\"` (`\"WIDTHxHEIGHT\"`, 655,360–20,000,000 pixels, aspect ratio 1:3–3:1). Cannot be combined with `aspect_ratio`, `area`, or `image_size`."
+                aspect_ratio:
+                  type: string
+                  description: "Output aspect ratio: `\"auto\"` or `\"X:Y\"` with integers 1–300 and ratio 1:3–3:1. Cannot be combined with explicit pixel `size`."
+                area:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "Resolution area tier (native MiniMax field): `1K`, `2K`, or `4K` (default). Equivalent to `image_size`."
+                image_size:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "Cross-model alias for `area` (`1K` / `2K` / `4K`, default `4K`). Takes precedence over `area` if both are sent."
+                output_format:
+                  type: string
+                  enum: [jpeg, jpg, png, webp]
+                  default: jpeg
+                  description: "Output image format: `jpeg` (default), `png`, or `webp`."
+                response_format:
+                  type: string
+                  enum: [url, b64_json]
+                  default: url
+                  description: "Delivery format: `url` (default) or `b64_json` (≤ 20,000,000 total pixels for PNG, ≤ 80,000,000 for JPEG/WebP)."
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: "Add an AIGC watermark to generated images (native MiniMax field, default `false`)."
+                watermark:
+                  type: boolean
+                  default: false
+                  description: "Cross-model alias for `aigc_watermark` (default `false`)."
+              example:
+                model: minimax/minimax-h3-image-highspeed
+                prompt: Replace the background with a warm sunset beach while keeping the subject unchanged
+                images:
+                  - image_url: https://example.com/reference.jpg
+                area: 2K
+
+      responses:
+        '200':
+          description: "Image edit succeeded; returns the same response schema as the generation endpoint."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "Invalid request parameters (e.g., missing or too many reference images, payload limit exceeded, conflicting dimension parameters, prompt enhancement disabled, or `stream: true`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "Insufficient workspace balance to cover the pre-authorization hold."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "Service temporarily unavailable or concurrent queue full."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskMiniMaxH3ImageHighspeed
+      summary: Create asynchronous image task
+      description: |
+        Submit an asynchronous `minimax/minimax-h3-image-highspeed` task to `/v1/tasks`. Returns a task `id` immediately while generation executes in the background—recommended for 4K or batch workloads.
+
+        - **Unified generation and editing**: Omit reference images for text-to-image, or pass `images` (JSON) / `image` / `image[]` (multipart) for image editing using the same parameter set.
+        - **Dual encoding**: The schema below shows `application/json` (supporting `images: [{ "image_url": "..." }]`). Binary file uploads via `multipart/form-data` are also supported.
+        - **Delivery & idempotency**: Supports `webhook_url` callbacks, polling via `GET /v1/tasks/{id}`, `Prefer: wait=60`, and `Idempotency-Key`. See [Create task](/api-reference/models/create-task).
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3-image-highspeed
+                  description: "Platform model ID. Append `:provider` to pin a specific provider."
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "Text-to-image prompt or image editing instructions (up to 32,000 characters)."
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  description: "Optional reference images (1–16 items). Omit for text-to-image; include for image editing. Each item takes a public HTTPS URL or base64 data URL. Alternatively, upload files via `multipart/form-data` (`image` / `image[]`), but do not combine both."
+                  items:
+                    type: object
+                    required: [image_url]
+                    description: "Single reference image object."
+                    properties:
+                      image_url:
+                        type: string
+                        example: https://example.com/reference.jpg
+                        description: "Public HTTPS URL or base64 data URL of the reference image."
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "Number of images to generate (1–10, default `1`)."
+                size:
+                  type: string
+                  description: "Exact pixel dimensions or `\"auto\"` (655,360–20,000,000 pixels, aspect ratio 1:3–3:1). Cannot be combined with `aspect_ratio`, `area`, or `image_size`."
+                aspect_ratio:
+                  type: string
+                  description: "Output aspect ratio: `\"auto\"` or `\"X:Y\"` with integers 1–300 and ratio 1:3–3:1."
+                area:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "Resolution area tier (`1K` / `2K` / `4K`, default `4K`); equivalent to `image_size`."
+                image_size:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "Cross-model alias for `area` (`1K` / `2K` / `4K`, default `4K`)."
+                output_format:
+                  type: string
+                  enum: [jpeg, jpg, png, webp]
+                  default: jpeg
+                  description: "Output image format: `jpeg` (default), `png`, or `webp`."
+                disable_prompt_enhanced:
+                  type: boolean
+                  default: false
+                  description: "Disable prompt enhancement (text-to-image only, default `false`). Passing `true` on an edit task returns `400`; on text-to-image it requires an explicit `size` or fixed `aspect_ratio`."
+                prompt_extend:
+                  type: boolean
+                  default: true
+                  description: "Cross-model alias for prompt enhancement (disabling is supported for text-to-image only, default `true`)."
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: "Add an AIGC watermark to generated images (default `false`)."
+                watermark:
+                  type: boolean
+                  default: false
+                  description: "Cross-model alias for `aigc_watermark` (default `false`)."
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: "Public HTTPS webhook callback URL invoked when the task reaches a terminal state; validated at submission."
+              example:
+                model: minimax/minimax-h3-image-highspeed
+                prompt: A cinematic wide shot of a snowy pine forest at golden hour, warm sunbeams filtering through mist
+                aspect_ratio: '16:9'
+                area: 2K
+                webhook_url: https://hooks.example.com/amux
+
+      responses:
+        '200':
+          description: "Task already reached a terminal state within `Prefer: wait` or matched an `Idempotency-Key` replay."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '202':
+          description: "Task accepted and pre-authorization hold placed. Retrieve results using `id`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: "Invalid request parameters (including unsupported `stream` or `partial_images`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "Insufficient workspace balance to cover the pre-authorization hold."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "Concurrent task queue full; retry after the `Retry-After` interval."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskMiniMaxH3ImageHighspeed
+      summary: Retrieve asynchronous image task
+      description: |
+        Retrieve the status, output image URLs, token usage, and actual charge for a `minimax/minimax-h3-image-highspeed` task. Always returns HTTP `200` regardless of completion state; inspect `status` to determine progress.
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: '{id}'
+          description: "Unique task identifier returned at submission."
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: "Current task view; includes `usage` and `cost` in terminal states and `output.images` when succeeded."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: "Task not found or does not belong to the authenticated workspace."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

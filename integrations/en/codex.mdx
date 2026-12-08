@@ -1,0 +1,135 @@
+---
+title: Codex CLI & Codex APP
+seoTitle: 'Use Codex CLI & Codex App with Any Model: Custom API Setup'
+description: Connect Codex CLI and the Codex desktop app to Amux AI over the OpenAI protocol using a shared config.toml.
+updatedAt: '2026-11-12'
+group: Best practices
+order: 20
+icon: codex
+source:
+  locale: zh-Hans
+  hash: 'sha256:07de315d66a91e5e'
+---
+
+To connect Codex to Amux AI, add a provider with `base_url` set to `{{BASE_URL}}` in `~/.codex/config.toml`, supply your API key through an environment variable, and set `model` to any model supporting the Responses or Chat Completions protocol (for example, `anthropic/claude-opus-5`).
+
+Codex uses the OpenAI protocol, and Amux AI natively implements both Chat Completions and Responses endpoints. **The CLI and desktop app share the same configuration** (`~/.codex/config.toml` and environment variables), so a single setup configures both.
+
+## Recommended: configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports Codex. Add a provider with Base URL `{{BASE_URL}}` to configure both the CLI and desktop app. **Restart your terminal or desktop app** after switching, as both read configuration only at startup.
+
+Follow the steps below for manual configuration.
+
+## 1. Install
+
+```bash
+npm install -g @openai/codex
+# or
+pnpm install -g @openai/codex
+```
+
+Download and install the desktop app from the official site. It automatically reads `~/.codex/config.toml` with no separate setup screen required.
+
+## 2. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 3. Configure
+
+### Store the key in an environment variable
+
+```bash
+export AMUX_API_KEY=<your Amux key>
+```
+
+Add this export to `~/.zshrc` or `~/.bashrc`. **Do not hardcode the API key in `config.toml`**, as configuration files are frequently backed up or synced.
+
+### Edit `~/.codex/config.toml`
+
+<ToolSnippet id="codex" models={['openai/gpt-5.6']} />
+
+| Field | Description |
+|---|---|
+| `model_provider` | Matches the provider block name defined below |
+| `base_url` | **Must include `/v1`**. OpenAI clients append `/chat/completions` or `/responses` directly; omitting `/v1` returns 404 |
+| `env_key` | The **environment variable name**, not the key value itself. Entering the raw key causes the client to look up an undefined variable and fail authentication |
+| `wire_api` | Either `responses` or `chat`. Both endpoints are natively implemented; `responses` is the Codex default and recommended option |
+
+## 4. Launch
+
+```bash
+source ~/.zshrc   # or ~/.bashrc
+cd my-project
+codex
+```
+
+Launch the desktop app directly; it reads the same configuration file.
+
+## Choosing models
+
+Update `model` in `config.toml` or switch models inside the application.
+
+Use canonical model IDs—**model selection is not limited to OpenAI models**:
+
+```toml
+model = "anthropic/claude-opus-5"
+```
+
+Confirm on the model details page that the target model supports the protocol configured in `wire_api`.
+
+### Pinning a provider or routing strategy
+
+When multiple providers serve the same model, append a colon and provider name to pin one (`openai/gpt-5.6:openai`), or append a routing suffix such as `:@price` (lowest price) or `:@latency` (lowest latency). See the [API reference](/api-reference#model-identifiers) for full syntax.
+
+## FAQ
+
+### Can Codex use Claude, Gemini, or other non-OpenAI models?
+
+Yes. Codex only requires an OpenAI-compatible endpoint. Set `model` to the canonical model ID and confirm on the model details page that the target model supports the protocol selected in `wire_api` (Responses or Chat Completions).
+
+### Do I need an OpenAI account or ChatGPT subscription?
+
+No. Integration requires only an Amux AI key, billed from your Amux AI credit balance at the rates listed on the model page.
+
+### Should `wire_api` be set to `responses` or `chat`?
+
+Use `responses` by default to match Codex's standard path. Switch to `chat` if the target model only supports Chat Completions. Both endpoints are natively implemented.
+
+### Do Codex CLI and the desktop app require separate configurations?
+
+No. Both read `~/.codex/config.toml` and the same environment variables. Restart your terminal or desktop app after modifying the configuration.
+
+## Troubleshooting
+
+### Authentication failure or invalid key
+
+Verify that `env_key` contains the environment variable name rather than the key itself, then confirm the variable is exported:
+
+```bash
+echo $AMUX_API_KEY
+```
+
+If a value is printed, confirm the key is enabled in the console and the workspace has sufficient balance.
+
+### Connection failure
+
+```bash
+curl {{BASE_URL}}/models -H "Authorization: Bearer $AMUX_API_KEY"
+```
+
+If this returns a model list, network connectivity and credentials are valid—check the location and syntax of `config.toml`.
+
+### Configuration not taking effect
+
+- CLI: Run `source ~/.zshrc` and open a new terminal.
+- Desktop app: Quit completely and relaunch (configuration is read only at startup).
+- Confirm the file path is `~/.codex/config.toml`, not inside a project directory.
+
+### Model unavailable
+
+Confirm the model ID includes the vendor prefix. Additionally, **not every model supports every protocol**: `wire_api = "responses"` requires a model supporting Responses, and `wire_api = "chat"` requires Chat Completions (listed on the model details page). Unsupported combinations return an explicit error.
+
+### Works after switching to `chat`
+
+This indicates the selected model only supports Chat Completions. Keep `wire_api = "chat"`; both endpoints are natively implemented with no functional downgrade.

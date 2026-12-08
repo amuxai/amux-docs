@@ -1,0 +1,51 @@
+---
+title: Retrieve Seedance task
+description: Retrieve the status and output URL of a Seedance video task in the Volcengine Ark v3 schema.
+updatedAt: '2026-09-07'
+section: Model endpoints
+group: Bytedance
+order: 51
+method: GET
+openapi: 'gateway.yaml#getSeedanceTask'
+source:
+  locale: zh-Hans
+  hash: 'sha256:df872e39bca20ee7'
+---
+
+Compatible with the Volcengine Ark v3 video task retrieval API, returning task status and output URLs for the ID issued at submission.
+
+<Operation />
+
+## Task retrieval
+
+This endpoint supports official Volcengine Ark SDKs and clients that construct the Ark retrieval path automatically. It queries the same underlying task as [`GET /v1/tasks/{id}`](/api-reference/models/get-task), formatted in the Volcengine Ark schema.
+
+Because the Ark response schema omits cost fields (and this endpoint omits upstream `usage`, `resolution`, and `duration` fields), new integrations should prefer `GET /v1/tasks/{id}` when `usage` and `cost` are required.
+
+## Task status
+
+Valid lookups always return HTTP `200` regardless of completion state. Inspect the `status` field to track progress:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `queued` | Waiting in queue | — |
+| `running` | Generating | — |
+| `succeeded` | Completed; output video URL is in `content.video_url` | Billed on actual token usage |
+| `failed` | Rejected or failed during execution | Not billed; reservation released |
+| `cancelled` | Canceled | Not billed; reservation released |
+| `expired` | Execution timed out | Not billed; reservation released |
+
+- Note the double-`l` spelling of `cancelled`, matching the Volcengine Ark specification.
+- The output video URL is returned under `content.video_url` rather than `content.url`.
+
+## Polling and timeout guidelines
+
+Total video generation latency depends heavily on queue wait time and does not scale linearly with requested output duration. Wait 20 seconds after submission before polling, then poll every 10–15 seconds with a generous overall client timeout.
+
+## Output URLs
+
+`content.video_url` provides a direct download URL for the generated video. Output URLs have a limited retention period and are purged periodically — download any files requiring permanent storage promptly.
+
+## Workspace isolation and 404 responses
+
+If a task ID does not exist or belongs to another workspace, the endpoint returns the same `404` response to enforce workspace isolation.

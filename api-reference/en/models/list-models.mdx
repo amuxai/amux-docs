@@ -1,0 +1,65 @@
+---
+title: List Models
+description: Return available models in the OpenAI response schema with capability, provider, and pricing metadata.
+updatedAt: '2026-12-04'
+section: Model endpoints
+group: OpenAI compatible
+order: 12
+method: GET
+openapi: 'gateway.yaml#listModels'
+source:
+  locale: zh-Hans
+  hash: 'sha256:76deebdfa3b69639'
+---
+
+Returns currently available models in the OpenAI Models response schema. Official OpenAI SDKs can call this endpoint directly.
+
+<Operation />
+
+## Authentication and filtering
+
+Authentication is optional on this endpoint:
+
+- **Valid API key**: Returns only models accessible to that key after applying model allowlists, routing scopes, and pinned provider rules. Each model's `providers[]` array lists only reachable providers, and `protocols` and `pricing` are recalculated across those providers with account-level discounts applied.
+- **Missing or invalid API key**: Invalid, expired, or disabled keys do not return an error; they are treated as unauthenticated requests and receive the full public catalog. To validate an API key explicitly, use [Verify Key](/api-reference/platform/me).
+
+## Model identifiers
+
+`id` returns the short model name without the vendor prefix (such as `claude-opus-5`), or the canonical ID for models without a short name. Relay services syncing this list can merge entries with same-named models from other upstreams without manual model mapping.
+
+Canonical vendor-prefixed IDs (such as `anthropic/claude-opus-5`) are also accepted in inference calls and appear in `canonical_id` and `aliases`. Inference responses always return the canonical ID in `model`.
+
+## Extra fields
+
+In addition to standard OpenAI fields, each model entry includes the following extension metadata (typically ignored by typed SDKs and accessible via direct HTTP clients):
+
+| Field | Description |
+|---|---|
+| `display_name` | Human-readable model name |
+| `model_type` | Model category (such as `chat`, `image`, `video`, `audio`, `embedding`, `rerank`, `decision`) |
+| `status` | Model lifecycle status (`active` or `deprecated`; both are callable, and `deprecated` signals upcoming retirement) |
+| `context_length` | Context window size in tokens |
+| `max_output` | Maximum output tokens per request |
+| `input_modalities` / `output_modalities` | Supported input and output modalities |
+| `protocols` | Entry protocols that can invoke this model across reachable providers (ordered canonically; narrowed for restricted API keys) |
+| `capabilities` | Capability flags (reasoning, vision, tool calling, structured outputs, etc.) |
+| `canonical_id` | Canonical model ID (`vendor/model`) |
+| `aliases` | Additional accepted identifiers for the model, including `canonical_id` |
+| `pricing` | Unit rates per billing component, including unit and currency |
+| `providers` | Available providers serving the model, with per-provider context limits (`context_length`, `max_output`), supported `protocols`, pricing, and supported parameters |
+
+`pricing` reports the **discounted starting price** across reachable providers (reflecting active promotions when applicable); actual charges follow the rate of the provider selected for the request, listed in `providers[]`. Always inspect the unit field before converting rates (for example, `per_request` is per call while `input_text` is per token).
+
+Select billing components include `freeQuantity`, specifying the free allowance per request. For example, `freeQuantity: 5` on a reference-image component means the first 5 reference images per request are free and additional images are billed at the unit rate. Components without a free allowance omit this field.
+
+## Multi-protocol response formats
+
+`/v1/models` is shared across all three compatible protocols, returning the schema matching the authentication header sent:
+
+| Authentication | Response format |
+|---|---|
+| `Authorization: Bearer` (or unauthenticated) | OpenAI (this page) |
+| `x-api-key` **together with** `anthropic-version` | [Anthropic](/api-reference/models/anthropic-list-models) |
+| `x-goog-api-key` or `?key=` query parameter | [Gemini](/api-reference/models/gemini-list-models) |
+
+Google Gemini also exposes `/v1beta/models`; see [List Models (Gemini)](/api-reference/models/gemini-list-models). Official SDKs automatically send the appropriate headers.

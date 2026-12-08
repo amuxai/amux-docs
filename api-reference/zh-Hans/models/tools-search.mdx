@@ -1,0 +1,24 @@
+---
+title: Web Search
+description: 统一联网搜索端点，按模型标识路由至对应搜索引擎并返回结构化结果列表与可选网页正文。
+updatedAt: '2026-11-22'
+section: 模型端点
+group: Amux Tools
+order: 85
+method: POST
+openapi: 'gateway.yaml#toolSearch'
+---
+
+统一的同步联网搜索端点，按 `model` 字段路由至对应上游搜索引擎（当前支持 [Jina Search](/api-reference/tools/jina-search) 与 [DeepSeek Search](/api-reference/tools/deepseek-search)），将不同厂商的搜索请求与响应归一化为一致的 JSON 结构。
+
+<Operation />
+
+## 协议特性说明
+
+- **统一 JSON 接口**：调用方只需更换 `model` 即可在不同搜索供应商间切换，无需分别适配各家私有请求头或返回字段。
+- **正文与摘要可选**：默认抓取网页正文；若只需快速获取标题、URL 与摘要片段，可将 `need_content` 设为 `false`。
+- **同步非流式**：不支持 `stream: true`；单次响应体上限 16 MB。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。缺少 `query`、`count` 越界或目标模型不支持搜索均返回 `400 invalid_request`。完整错误类型见[错误与重试](/api-reference/errors)。

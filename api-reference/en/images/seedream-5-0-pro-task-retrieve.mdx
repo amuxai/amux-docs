@@ -1,0 +1,61 @@
+---
+title: Retrieve task
+description: "Retrieve bytedance/seedream-5.0-pro task status, generated image URLs, layer metadata, and settled cost via /v1/tasks/{id}."
+updatedAt: '2026-10-21'
+section: Images
+group: Bytedance
+subgroup: seedream-5.0-pro
+order: 101
+method: GET
+openapi: 'models-seedream-5-0-pro.yaml#getTaskSeedreamFivePro'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1764dbe703d38884'
+---
+
+Retrieve status and outputs for a `bytedance/seedream-5.0-pro` task by ID. Always returns HTTP `200` regardless of completion state; inspect `status` to track progress.
+
+<Operation />
+
+## Polling cadence
+
+Text-to-image and image-to-image tasks typically complete in 15–60 seconds, while layer decomposition takes 60–90 seconds. Start polling 10 seconds after submission at 5–10 second intervals, or pass `Prefer: wait=60` when submitting to wait inline.
+
+## Outputs and layer structure
+
+Generated images reside under `output.images`; `output.videos` is always `[]` and must not be used to infer task modality.
+
+When layer decomposition is enabled, the first item in `output.images` is the base image followed by one item per extracted layer, each carrying a camelCase `layer` metadata object (equivalent to `z_index` and `bounding_box` on the native Volcengine Ark endpoint, with `bboxNormalized` expressed as integers from 0 to 1000):
+
+```json
+{
+  "output": {
+    "images": [
+      { "index": 0, "url": "https://…/task_x-0.jpg", "layer": { "zIndex": 0, "role": "background" } },
+      {
+        "index": 1,
+        "url": "https://…/task_x-1.png",
+        "layer": {
+          "zIndex": 1,
+          "role": "layer",
+          "bboxAbsolute": [223, 638, 685, 993],
+          "bboxNormalized": [279, 448, 855, 697],
+          "name": "Coffee cup",
+          "description": "White ceramic cup of espresso"
+        }
+      }
+    ],
+    "videos": []
+  }
+}
+```
+
+Image file URLs in `url` expire periodically; download files promptly for long-term storage.
+
+## Usage and cost
+
+Billed per image; all three token fields in `usage` are `0`. Check `cost` for the settled USD charge (including the base image and all extracted layers in decomposition mode).
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

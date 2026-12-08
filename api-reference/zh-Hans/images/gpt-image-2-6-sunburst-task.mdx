@@ -1,0 +1,44 @@
+---
+title: Create task
+description: '提交 openai/gpt-image-2.6-sunburst 异步图像任务，统一支持高画质文生图（含 SVG/GIF）与参考图编辑（含 markup）。'
+updatedAt: '2026-11-23'
+section: 图像
+group: OpenAI
+subgroup: gpt-image-2.6-sunburst
+order: 36
+method: POST
+openapi: 'models-gpt-image-2-6-sunburst.yaml#taskGptImage26Sunburst'
+---
+
+向 `/v1/tasks` 提交 `openai/gpt-image-2.6-sunburst` 异步任务：请求立即返回任务 `id`，图像生成在后台执行。
+
+**本端点不区分图像生成与图像编辑**：省略 `image` 时执行文生图（支持 `svg`、`gif`、`frame_count`、`frame_duration_ms`），携带 `image` 时执行图像编辑（支持 `mask` 或 `markup`，两者互斥）。不携带参考图像时，也可使用 `application/json` 发送相同字段。
+
+<Operation />
+
+## 供应商差异与可用状态
+
+| 供应商 | 状态 | 计费方式 | 特性与差异 | 不支持的参数 |
+|---|---|---|---|---|
+| `amux-special` | **已上线** | 低价按次计费 | 支持 `svg`、`gif`（自定义帧数/帧间隔）、多图 `edits`、`mask` 与 `markup`；4K 为后处理超分 | `stream`（异步端点本身亦不支持） |
+| `adobe` | **已上线** | 偏低价按次计费（略高于 `amux-special`） | 真原生 4K 与精确自定义像素（总像素 ≥ 655,360） | `output_format: svg / gif`、`frame_count`、`frame_duration_ms`、`mask`、`markup` |
+| `openai` | **已上线** | 官方按 token 计费（含 `svg_usage`） | 官方全量能力（真原生 4K、`svg`、`gif`、`mask`、`markup`） | `stream`（异步端点本身不支持） |
+| `azure` | **暂未上线** | 官方 Azure 按 token 计费 | 官方全量能力 | —（上线后启用） |
+
+## 获取结果
+
+| 方式 | 调用方法 | 适用场景 |
+|---|---|---|
+| **轮询** | `GET /v1/tasks/{id}` | 实现简单，建议轮询间隔 2–5 秒 |
+| **Webhook 回调** | 提交时传入 `webhook_url` | 服务端异步流水线，无需维持长连接 |
+| **同步等待** | 请求头携带 `Prefer: wait=60` | 希望在指定秒数内直接获取终态结果 |
+
+关于任务状态流转、回调签名验签与幂等键机制，请参阅[创建任务](/api-reference/models/create-task)。
+
+## 适用场景
+
+Sunburst 在高分辨率（尤其是原生 4K）或 `gif` 动图场景下生成耗时较长，若同步连接在反向代理、网关或客户端侧发生超时中断，客户端将丢失响应结果而算力费用已实际产生；强烈建议优先采用 `/v1/tasks` 异步模式。
+
+## 错误处理
+
+错误响应结构与 OpenAI 官方规范一致，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

@@ -1,0 +1,196 @@
+---
+title: Claude Code
+seoTitle: 'Use Claude Code with Any Model: Custom API Setup'
+description: Configure Claude Code to use Amux AI with environment variables and access any model supporting the Anthropic protocol.
+updatedAt: '2026-11-12'
+group: Best practices
+order: 10
+icon: claudecode
+source:
+  locale: zh-Hans
+  hash: 'sha256:c6c0227d7066cd2f'
+---
+
+To connect Claude Code to Amux AI and use custom or non-Claude models, configure three environment variables: set `ANTHROPIC_BASE_URL` to `https://{{GATEWAY_HOST}}`, set `ANTHROPIC_AUTH_TOKEN` to your Amux AI key, and leave `ANTHROPIC_API_KEY` empty. You can then select Claude, GPT, DeepSeek, or any other model that supports the Anthropic protocol via `ANTHROPIC_MODEL`.
+
+Claude Code uses the Anthropic Messages protocol, which Amux AI natively implements. Once configured, you can invoke any model supporting this protocol path by updating the model ID.
+
+## Recommended: configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports Claude Code. Add a provider with Base URL `https://{{GATEWAY_HOST}}` and assign models to the three tiers from its UI.
+
+**Claude Code supports hot switching**: switching providers in CC Switch takes effect immediately in active sessions without restarting your terminal.
+
+Follow the steps below for manual configuration.
+
+## 1. Install Claude Code
+
+Installing via npm or pnpm is deprecated. Use the official native installer instead:
+
+```bash
+# macOS / Linux / WSL
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Homebrew
+brew install --cask claude-code
+```
+
+```powershell
+# Windows PowerShell
+irm https://claude.ai/install.ps1 | iex
+```
+
+If you previously installed Claude Code via npm, run `claude install` to migrate to the native build. Run `claude doctor` afterward to verify the installation.
+
+## 2. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 3. Configure environment variables
+
+### macOS / Linux / WSL
+
+<ToolSnippet id="claude-code" models={[]} />
+
+Add these exports to `~/.zshrc` or `~/.bashrc` to persist them across sessions.
+
+### Windows PowerShell
+
+<ToolSnippet id="claude-code" variant="powershell" models={[]} />
+
+To persist these settings, add them to your PowerShell profile (`$PROFILE`).
+
+### Environment variable reference
+
+| Variable | Description |
+|---|---|
+| `ANTHROPIC_BASE_URL` | Endpoint URL. **Omit `/v1`**—Claude Code appends `/v1/messages` automatically |
+| `ANTHROPIC_AUTH_TOKEN` | Your Amux AI key |
+| `ANTHROPIC_API_KEY` | **Must be empty.** If both variables are set, `ANTHROPIC_API_KEY` takes precedence and causes authentication errors |
+
+### Optional configuration
+
+```bash
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export API_TIMEOUT_MS=600000
+```
+
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: Disables non-inference telemetry and background requests.
+- `API_TIMEOUT_MS`: Increases the request timeout. The default timeout can be too short for long-context requests on reasoning models with higher time-to-first-token (TTFT).
+
+## 4. Launch Claude Code
+
+Open a **new terminal** so the updated environment variables take effect, then navigate to your project directory:
+
+```bash
+cd my-project
+claude
+```
+
+## 5. Verification
+
+Inside Claude Code, run:
+
+```
+/status
+```
+
+Verify two fields: the authentication method should display as auth token (not an official login), and the base URL should be `https://{{GATEWAY_HOST}}`. If either value does not match, confirm the environment variables are loaded in a fresh terminal.
+
+## Choosing models
+
+```bash
+export ANTHROPIC_MODEL=anthropic/claude-opus-5
+```
+
+You can also assign models to each tier independently so Claude Code selects them based on task complexity:
+
+```bash
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=anthropic/claude-haiku-4-5
+export ANTHROPIC_DEFAULT_SONNET_MODEL=anthropic/claude-sonnet-5
+export ANTHROPIC_DEFAULT_OPUS_MODEL=anthropic/claude-opus-5
+```
+
+**Tiers are not restricted to Claude models.** Protocol and model are independent—models such as `openai/gpt-5.6` and `deepseek/deepseek-v3.2` work as long as the target model supports the Anthropic protocol (verified on the model details page).
+
+Use `/model` to switch models within a running session.
+
+### Pinning a provider or routing strategy
+
+When multiple providers serve the same model at different prices or latencies, append a colon and provider name to pin one:
+
+```bash
+export ANTHROPIC_MODEL=anthropic/claude-opus-5:anthropic
+```
+
+Without pinning a provider, append a routing suffix such as `:@price` (lowest price) or `:@latency` (lowest latency). See the [API reference](/api-reference#model-identifiers) for full syntax.
+
+## FAQ
+
+### Can Claude Code use GPT, DeepSeek, or other non-Claude models?
+
+Yes. Claude Code only requires an Anthropic Messages-compatible endpoint. Set `ANTHROPIC_MODEL` or the tier variables to the canonical model ID (for example, `openai/gpt-5.6`). Confirm on the model details page that the target model supports the Anthropic protocol.
+
+### Do I need an Anthropic account or Claude subscription?
+
+No. Integration requires only an Amux AI key, billed from your Amux AI credit balance at the rates listed on the model page. Existing Claude subscriptions remain unaffected and can coexist with Amux AI in [CC Switch](/integrations/cc-switch).
+
+### How does pricing compare to the official API?
+
+Most models are offered by multiple providers, with per-provider pricing listed in the [model catalog](/models)—typically below official list prices. If strict output fidelity is required, restrict your key or account supply scope to "Official quality only". See [providers and supply tiers](/docs/providers).
+
+### Do I need to restart Claude Code to switch models?
+
+No. Use `/model` to switch models during an active session. Provider switches in CC Switch also apply immediately.
+
+## Troubleshooting
+
+### 404 Not Found
+
+`ANTHROPIC_BASE_URL` includes an extra `/v1`. Because Claude Code appends `/v1/messages`, the request resolves to `/v1/v1/messages`. Remove `/v1` from the URL.
+
+### Authentication failure
+
+Check the following in order:
+
+1. Confirm `ANTHROPIC_API_KEY` is unset or empty, as it takes precedence over `ANTHROPIC_AUTH_TOKEN`.
+2. Confirm the API key was copied completely without leading or trailing whitespace.
+3. Confirm the key is enabled in the console and the workspace has sufficient balance.
+
+```bash
+echo $ANTHROPIC_BASE_URL
+echo $ANTHROPIC_AUTH_TOKEN
+```
+
+### Unexpected behavior after switching from another platform
+
+Claude Code caches prior authentication state. Clear the credential cache under `~/.claude/`, restart Claude Code, and verify with `/status`.
+
+### Model unavailable
+
+Model IDs must include the vendor prefix (`anthropic/claude-opus-5`, not `claude-opus-5`). In addition, **not every model supports every protocol**—verify on the model details page that the target model supports the Anthropic protocol. Unsupported combinations return an explicit error rather than degrading silently.
+
+### `claude` command not found on Windows
+
+If installed via npm, the npm global bin directory may not be in `PATH`. Switch to the native installer above, or add the path returned by `npm config get prefix` to `PATH`.
+
+### PowerShell script execution disabled
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+`RemoteSigned` requires signatures only on downloaded scripts while allowing local scripts to run, making it safer than `Unrestricted`.
+
+### Environment variables in PowerShell profile are ignored
+
+```powershell
+Test-Path $PROFILE   # Verify the file exists
+Get-Content $PROFILE # Inspect file contents
+```
+
+If the profile is saved in a non-UTF-8 encoding, non-ASCII characters or comments can cause parsing to fail silently. Save the file with UTF-8 encoding.
+
+### Slow responses or timeouts
+
+Long contexts paired with reasoning models have higher time-to-first-token latency. Increase `API_TIMEOUT_MS`, switch to a faster model tier, or append `:@latency` to prioritize lower-latency providers.

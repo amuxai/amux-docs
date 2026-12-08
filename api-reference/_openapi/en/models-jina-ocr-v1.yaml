@@ -1,0 +1,201 @@
+# jina/jina-ocr-v1 model-specific OpenAPI specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `jina/jina-ocr-v1`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Error description message.
+paths:
+  /v1/chat/completions:
+    post:
+      operationId: chatJinaOcrV1
+      x-amux-sdk: openai
+      summary: Recognize document images with Jina OCR v1
+      description: Invoke `jina/jina-ocr-v1` through the OpenAI-compatible `POST /v1/chat/completions` vision endpoint by passing `image_url` (public image URL or Base64 Data URI) in `messages` to extract clean Markdown.
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - messages
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-ocr-v1
+                  description: 'Model identifier; supports canonical ID `jina/jina-ocr-v1` or bare alias `jina-ocr-v1`.'
+                messages:
+                  type: array
+                  description: OpenAI multimodal message list containing `image_url` (public URL or `data:image/...;base64,...`) and optional text prompt.
+                  items:
+                    type: object
+                    required:
+                      - role
+                      - content
+                    properties:
+                      role:
+                        type: string
+                        enum:
+                          - user
+                          - system
+                          - assistant
+                        example: user
+                        description: Message role.
+                      content:
+                        type: array
+                        description: Multimodal content parts.
+                        items:
+                          type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - text
+                                - image_url
+                              description: Content part type.
+                            text:
+                              type: string
+                              description: Instruction text (when `type` is `text`).
+                            image_url:
+                              type: object
+                              description: Document image reference (when `type` is `image_url`).
+                              properties:
+                                url:
+                                  type: string
+                                  description: Publicly reachable image URL or Base64 Data URI.
+                max_tokens:
+                  type: integer
+                  minimum: 1
+                  example: 4096
+                  description: Optional maximum output tokens.
+                temperature:
+                  type: number
+                  default: 0
+                  example: 0
+                  description: Sampling temperature; `0` is recommended for deterministic OCR output.
+                stream:
+                  type: boolean
+                  default: false
+                  description: Whether to stream recognition output via SSE.
+              example:
+                model: jina/jina-ocr-v1
+                temperature: 0
+                messages:
+                  - role: user
+                    content:
+                      - type: text
+                        text: Extract all text and tables from this document as clean Markdown.
+                      - type: image_url
+                        image_url:
+                          url: https://example.com/document-page.png
+      responses:
+        '200':
+          description: Recognition succeeded; returns a standard OpenAI Chat Completions object.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: chatcmpl-0196a1b2c3d4
+                    description: Unique completion ID.
+                  object:
+                    type: string
+                    example: chat.completion
+                    description: Object type.
+                  model:
+                    type: string
+                    example: jina/jina-ocr-v1
+                    description: Canonical model ID executed.
+                  choices:
+                    type: array
+                    description: Completion choices.
+                    items:
+                      type: object
+                      properties:
+                        index:
+                          type: integer
+                          example: 0
+                          description: Choice index.
+                        finish_reason:
+                          type: string
+                          example: stop
+                          description: Generation termination reason (for example `stop` or `length`).
+                        message:
+                          type: object
+                          description: Assistant message returned by the model.
+                          properties:
+                            role:
+                              type: string
+                              example: assistant
+                              description: Message role, always `assistant`.
+                            content:
+                              type: string
+                              example: '# Invoice #1024'
+                              description: Extracted Markdown text content.
+                  usage:
+                    type: object
+                    description: Billable token usage (billed per input and output token).
+                    properties:
+                      prompt_tokens:
+                        type: integer
+                        example: 1280
+                        description: Input prompt and image tokens consumed.
+                      completion_tokens:
+                        type: integer
+                        example: 320
+                        description: Output completion tokens generated.
+                      total_tokens:
+                        type: integer
+                        example: 1600
+                        description: Total tokens consumed.
+        '400':
+          description: Invalid request parameters or image URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

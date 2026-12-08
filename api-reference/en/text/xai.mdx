@@ -1,0 +1,103 @@
+---
+title: xAI Grok
+description: 'Parameter compatibility, server-side tools, and usage accounting for Grok 4.6, 4.5, 4.3, and Build models on Amux AI.'
+updatedAt: '2026-09-09'
+section: Text
+group: xAI
+order: 30
+source:
+  locale: zh-Hans
+  hash: 'sha256:ac62c7a9bf8a4a91'
+---
+
+xAI Grok models are served through standard compatible endpoints — [Chat Completions](/api-reference/models/chat-completions), [Responses](/api-reference/models/responses), and [Messages](/api-reference/models/messages) — without requiring a proprietary interface.
+
+This page documents model specifications, parameter handling, server-side tool support, and token accounting for Grok models on Amux AI. For general parameter semantics, refer to the [xAI documentation](https://docs.x.ai/).
+
+## Supported models
+
+| Model ID | Context window | Supported inputs | Aliases |
+|---|---|---|---|
+| `x-ai/grok-4.6` | 500K | Text, image, file | `grok-4.6` |
+| `x-ai/grok-4.5` | 500K | Text, image, file | `grok-4.5` |
+| `x-ai/grok-4.3` | 1M | Text, image, file | `grok-4.3` |
+| `x-ai/grok-build-0.1` | 256K | Text, image, file | `grok-code-fast-1`, `grok-code-fast`, `grok-code-fast-1-0825` |
+
+Image inputs accept base64 data or public URLs (URLs are fetched upstream; fetch failures return `invalid_image`). File inputs are passed via the Responses API using `input_file` and `file_url`.
+
+## Parameter compatibility
+
+Request parameters fall into four categories:
+
+- **Passed through**: Forwarded to the upstream unchanged.
+- **Filtered**: Removed at the gateway prior to forwarding and listed in the `x-amux-dropped-params` response header.
+- **Ignored**: Accepted upstream without taking effect.
+- **Unsupported**: Not currently offered.
+
+| Parameter | Handling | Notes |
+|---|---|---|
+| `temperature`, `top_p`, `top_k`, `min_p` | Passed through | Maximum `temperature` is 2; higher values return an upstream error |
+| `max_tokens`, `max_completion_tokens` | Passed through | Maximum output token limit |
+| `seed`, `n`, `user`, `metadata`, `store` | Passed through | Forwarded unchanged |
+| `prompt_cache_key` | Passed through | Recommended to improve prompt cache hit rates |
+| `tools` (`type: function`), `tool_choice`, `parallel_tool_calls` | Passed through | Client-side function calling tools |
+| `response_format` | Passed through | Supports both `json_object` and `json_schema` |
+| `reasoning_effort` | Passed through | Accepts `low`, `medium`, `high`, `xhigh` (defaults to `high`). `grok-4.5` and `grok-4.3` accept `xhigh` and execute it as `high`; `grok-build-0.1` does not support effort adjustment and filters this parameter (it still produces reasoning tokens) |
+| `stop`, `presence_penalty`, `frequency_penalty` | Filtered | Unsupported across all Grok models (upstream returns 400 if sent directly); stripped at the gateway and reported in the response header |
+| `logprobs`, `top_logprobs` | Ignored | Accepted upstream, but log probabilities are not returned |
+| `service_tier` | Unsupported | See "Unsupported features" below |
+
+## Server-side tools
+
+> **Note**: Server-side tools are supported only on the [Responses](/api-reference/models/responses) endpoint. Passing server-side tools on Chat Completions or Messages neither raises an error nor executes the tools, and the console playground does not support them. `grok-build-0.1` does not support the Responses endpoint and therefore cannot use server-side tools.
+
+Example request:
+
+```json
+{
+  "model": "grok-4.6",
+  "input": "Summarize major AI industry news from today.",
+  "tools": [{ "type": "web_search" }]
+}
+```
+
+| Tool type | Description |
+|---|---|
+| `web_search` | Live web search |
+| `x_search` | Search public posts on X |
+| `code_execution` (alias `code_interpreter`) | Execute code in an isolated sandbox |
+| `image_generation` | Generate images mid-response, returned inline as base64 in `output[]` |
+| `mcp` | Connect to an external MCP server; requires `server_label` and `server_url` |
+
+Availability and pricing for each server-side tool are listed in the [model catalog](/models) and under `pricing.tiers` in `GET /v1/models`.
+
+> **Invocation count and context usage**: The model autonomously determines how many tool calls to execute per request (a single prompt may trigger multiple searches). Per-tool call counts are reported in `usage.server_side_tool_usage_details`. Search results injected into context also count toward input token usage.
+
+Example `mcp` configuration:
+
+```json
+{
+  "model": "grok-4.6",
+  "input": "Use deepwiki to summarize the facebook/react repository",
+  "tools": [
+    { "type": "mcp", "server_label": "deepwiki", "server_url": "https://mcp.deepwiki.com/mcp" }
+  ]
+}
+```
+
+Each MCP invocation adds an `mcp_call` entry to `output[]` and increments `usage.server_side_tool_usage_details.mcp_calls`.
+
+## Usage and billing
+
+- **Reasoning token accounting**: On Chat Completions, `completion_tokens` **excludes** `reasoning_tokens`. Total billed output tokens equal their sum:
+  ```
+  total_output_tokens = completion_tokens + completion_tokens_details.reasoning_tokens
+  ```
+  On the Responses endpoint, `output_tokens` already includes reasoning tokens.
+- **Built-in system prompt overhead**: Grok models include a fixed built-in system prompt (~637 tokens on `grok-4.6` and ~495 tokens on `grok-4.5`), which typically hits prompt cache across repeated calls.
+- **Long-context tiered pricing**: Requests with 200,000 or more input tokens are billed at the long-context tier across all four models (note that `grok-build-0.1` has a 256K maximum context window). Refer to the [model catalog](/models) for tier rates.
+
+## Unsupported features
+
+- `service_tier`, `collections_search`, and `file_search` are not currently supported.
+- `deferred` and `search_parameters` are deprecated upstream and have no effect if supplied.

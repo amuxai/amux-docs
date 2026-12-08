@@ -1,0 +1,56 @@
+---
+title: Create image task
+description: Submit asynchronous image generation tasks in the Alibaba Model Studio (DashScope) schema.
+updatedAt: '2026-09-07'
+section: Model endpoints
+group: Alibaba
+order: 38
+method: POST
+openapi: 'gateway.yaml#createImageGenerationAsync'
+source:
+  locale: zh-Hans
+  hash: 'sha256:15fffad8acb09019'
+---
+
+Compatible with the Alibaba Model Studio (DashScope) asynchronous image generation API. Accepts the same request body as the [synchronous image generation endpoint](/api-reference/models/create-image-generation) and returns a `task_id` immediately while synthesis runs in the background.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Model reference |
+|---|---|
+| `qwen/qwen-image-3.0` | [Qwen-Image 3.0](/api-reference/images/qwen-image-3-0-create-async) |
+| `qwen/qwen-image-3.0-pro` | [Qwen-Image 3.0 Pro](/api-reference/images/qwen-image-3-0-pro-create-async) |
+
+## Protocol compatibility
+
+- **HTTP `200` status code**: Successful submissions return `200` (rather than `202`) to match the official DashScope contract expected by DashScope SDKs.
+- **`X-DashScope-Async` header**: Because this path is always asynchronous, `X-DashScope-Async: enable` is accepted optionally and ignored if omitted.
+- **Shared retrieval path**: Task polling uses [`GET /api/v1/tasks/{id}`](/api-reference/models/get-video-synthesis-task), which formats the response schema according to the task's modality.
+
+## Synchronous input validation
+
+Input parameters such as `size` are validated synchronously at submission time. Invalid values immediately return `400` naming the parameter and accepted bounds, without creating a task or reserving credits.
+
+## Webhook notifications
+
+As an Amux AI extension, this endpoint accepts `webhook_url` to push terminal task events (using the same payload and signature scheme documented on [Create task](/api-reference/models/create-task)):
+
+- `webhook_url` may be placed either at the top level (alongside `input` and `parameters`) or inside `parameters`; passing conflicting values in both locations returns `400`.
+- Only public `https` URLs are accepted; private or loopback addresses are rejected synchronously at submission.
+
+## Task retrieval
+
+The returned `task_id` is an Amux AI task ID and can be queried through either retrieval endpoint:
+
+| Endpoint | Response format | Recommended use |
+|---|---|---|
+| [`GET /api/v1/tasks/{id}`](/api-reference/models/get-video-synthesis-task) | Alibaba Model Studio native | Existing DashScope SDKs and clients |
+| [`GET /v1/tasks/{id}`](/api-reference/models/get-task) | Amux AI unified task schema | Recommended for new integrations; includes `usage` and `cost` |
+
+Because the DashScope task schema does not define billing fields, query `GET /v1/tasks/{id}` when `usage` and `cost` are needed programmatically.
+
+## Error handling
+
+Errors follow the Alibaba Model Studio error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

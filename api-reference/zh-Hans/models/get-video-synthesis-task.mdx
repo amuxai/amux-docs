@@ -1,0 +1,49 @@
+---
+title: Retrieve video task
+description: 兼容阿里云百炼任务查询接口，返回异步视频或图像任务的状态与产物地址。
+updatedAt: '2026-09-06'
+section: 模型端点
+group: Alibaba
+order: 36
+method: GET
+openapi: 'gateway.yaml#getVideoSynthesisTask'
+---
+
+兼容阿里云百炼（DashScope）任务查询接口，根据提交时返回的 `task_id` 查询任务执行状态与输出产物地址。
+
+<Operation />
+
+## 查询接口说明
+
+本端点用于兼容 DashScope 客户端与 SDK 默认拼接的查询路径，与统一查询端点 [`GET /v1/tasks/{id}`](/api-reference/models/get-task) 查询同一任务实例，仅外层响应结构不同。
+
+由于百炼原生结构未定义费用字段（且本端点省略上游的 `submit_time`、`scheduled_time`、`end_time`、`orig_prompt` 字段），新接入项目推荐使用统一查询端点 `GET /v1/tasks/{id}`，可直接获取 `usage`、`cost` 与任务时间戳。
+
+## 状态说明
+
+无论任务是否完成，查询成功时 HTTP 状态码固定返回 `200`，请通过响应体中的 `output.task_status` 字段判断进度：
+
+| `output.task_status` | 含义 | 计费规则 |
+|---|---|---|
+| `PENDING` | 排队等待中 | — |
+| `RUNNING` | 生成执行中 | — |
+| `SUCCEEDED` | 生成成功，输出视频地址位于 `output.video_url` | 按实际输出用量计费 |
+| `FAILED` | 执行失败或超时终止 | 不计费，预留额度已释放 |
+| `CANCELED` | 任务已取消 | 不计费，预留额度已释放 |
+| `UNKNOWN` | 未知状态枚举映射 | — |
+
+**状态映射说明**：在百炼上游接口中，任务记录超过 24 小时过期后会返回 `UNKNOWN`；而 Amux AI 持久保留任务元数据记录，不会因查询时间较晚而返回 `UNKNOWN`。此外，若任务因执行超时进入平台 `expired` 终态，在本端点上统一映射为 `FAILED` 返回。
+
+## 轮询与超时建议
+
+视频合成耗时受排队等待影响，与请求的视频秒数并非线性正比关系。参考实测耗时（`wan3.0-video` 480P/2 秒约 105 秒、1080P/30 秒约 891 秒；`happyhorse-1.1` 480P/3 秒约 65 秒），请配置充足的客户端总超时时间，避免按输出秒数简单线性外推。
+
+建议提交任务 20 秒后开始轮询，每 10–15 秒查询一次。
+
+## 产物地址
+
+`output.video_url` 返回可直接访问的输出视频下载链接。产物链接具有时效性，系统会定期清理过期文件，如需长期保存请及时下载至自有存储。
+
+## 工作区隔离与 404 响应
+
+当请求的任务 ID 不存在，或该任务不属于当前 API 密钥所在工作区时，接口统一返回 `404` 状态码，以保障跨工作区隔离。

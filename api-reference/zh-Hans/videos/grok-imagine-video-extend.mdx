@@ -1,0 +1,56 @@
+---
+title: Extend video
+description: '使用 x-ai/grok-imagine-video 在已有视频末尾续写新片段（本模型独有能力）。'
+updatedAt: '2026-09-13'
+section: 视频
+group: xAI
+subgroup: Grok Imagine Video
+order: 140
+method: POST
+openapi: 'models-grok-imagine-video.yaml#videoExtendGrokImagineVideo'
+---
+
+使用 `x-ai/grok-imagine-video` 在已有视频末尾续写新片段，请求体采用 **xAI 原生格式**。
+
+<Operation />
+
+## 模型支持说明
+
+视频延长为 `x-ai/grok-imagine-video` 独有能力；`x-ai/grok-imagine-video-1.5` 不支持视频延长或编辑。
+
+## `duration` 表示新增片段时长
+
+请求中的 `duration` 及查询响应中的 `video.duration` 均指**新增续写片段的秒数**，而非拼接后的完整视频总时长：
+
+- 例如：源视频时长 3 秒、请求 `duration: 2`，生成的完整视频总时长为 **5 秒**，查询响应中的 `video.duration` 为 `2`。
+- 计费同样仅对新增片段按输出视频费率计价。
+
+## 参数取值范围
+
+| 参数项 | 取值约束 |
+|---|---|
+| 源视频时长 | **2–15 秒**（超出该区间将被拒绝） |
+| `duration`（新增时长） | **2–10 秒**，默认 `6` 秒 |
+
+## 计费规则
+
+```
+总费用 = 新增片段秒数 × 分辨率档位单价 + 源视频秒数 × 输入视频每秒单价
+```
+
+源视频片段仅按输入视频每秒单价计入一次，不重复收取输出视频生成费用。
+
+## 官方价格参考
+
+下表列出 **xAI 官方公开标价**，供量级估算参考（实际结算单价以模型详情页与定价页为准）：
+
+| 分辨率档位 | 输出视频（每秒） | 输入视频（每秒） |
+|---|---|---|
+| 480p | $0.05 | $0.01 |
+| 720p | $0.07 | $0.01 |
+
+按官方标价估算，将一段 3 秒 480p 视频延长 2 秒约为 `2 × 0.05 + 3 × 0.01 = 0.13` 美元。
+
+## 任务查询
+
+返回的 `request_id` 为 Amux AI 任务 ID，可通过 [xAI 兼容查询端点](/api-reference/videos/grok-imagine-video-retrieve)或[统一任务查询端点](/api-reference/videos/grok-imagine-video-task-retrieve)（含 `cost`）获取结果。

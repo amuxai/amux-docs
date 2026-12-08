@@ -1,0 +1,79 @@
+---
+title: Create video
+description: "Create an asynchronous video task with minimax/minimax-h3 in MiniMax's native schema; compatible with MiniMax clients."
+updatedAt: '2026-09-07'
+section: Video
+group: MiniMax
+subgroup: MiniMax H3
+order: 100
+method: POST
+openapi: 'models-minimax-h3.yaml#videoMinimaxH3'
+source:
+  locale: zh-Hans
+  hash: 'sha256:bcdc2cf0d212cb81'
+---
+
+Submit an asynchronous video generation task with `minimax/minimax-h3` using **MiniMax's native request schema** (prompt text and input media combined inside `content[]`). Existing MiniMax clients can integrate directly by setting `base_url` to the gateway host.
+
+<Operation />
+
+## Key Parameter Constraints
+
+### 1. Text Prompt Is Required
+
+`content` **must** include one non-empty `type: "text"` item, even when a first-frame image is supplied; omitting the text prompt returns HTTP `400`.
+
+### 2. `type`, `role`, and Nested Media URLs
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "Have the subject walk slowly toward the camera" },
+    { "type": "image_url", "role": "first_frame", "image_url": { "url": "https://…/a.png" } }
+  ]
+}
+```
+
+| Field | Purpose and constraints |
+|---|---|
+| `type` | **Media kind**: `text` / `image_url` / `video_url` / `audio_url` |
+| `role` | **Media role**: At most 1 `first_frame` and 1 `last_frame`, up to 9 `reference_image` items, and up to 3 clips each of `reference_video` and `reference_audio` |
+| `<type>.url` | **Media URL**: nested inside an object matching `type` (public HTTPS URL) |
+
+`role` is required on every media item; omitting it returns HTTP `400` rather than inferring a default role.
+
+### 3. Explicit `ratio` for Text-Only Generation
+
+`adaptive` follows the aspect ratio of input media; passing `adaptive` without media returns HTTP `400`. When `ratio` is omitted on a text-only request, the gateway defaults to `'16:9'` and records a note in `notes`.
+
+## Parameter Domains and Defaults
+
+| Parameter | Accepted values |
+|---|---|
+| `resolution` | `768P` / `2K` |
+| `duration` | Integer from `4` to `15` |
+| `ratio` | `adaptive` (requires media) / `21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16` |
+| Input media limits | At most 1 `first_frame` and 1 `last_frame`, up to 9 `reference_image` items, and up to 3 clips each of `reference_video` and `reference_audio` |
+
+Out-of-range values return HTTP `400` with the accepted domain. When `resolution` or `duration` is omitted, the gateway applies `'768P'` and `5` respectively and records the applied defaults in `notes`.
+
+### Input Media Specifications
+
+| Media type | Specifications |
+|---|---|
+| Image | ≤ 30 MB, dimensions 256–5760 px, aspect ratio 0.4–2.5 |
+| Video | ≤ 50 MB, ≤ 3 clips, 2–15s per clip and ≤ 15s total, 23.976–60 fps |
+| Audio | ≤ 15 MB, ≤ 3 clips, 2–15s per clip and ≤ 15s total |
+
+## Billing and Quota Reservation
+
+**This model bills for generated video output as well as image and video inputs**:
+
+- **Video output**: Output resolution tier per-second rate × actual generated seconds;
+- **Input media**: Input images are billed per image, reference videos are billed per input second at the output resolution tier rate, and reference audio is free of charge (for example, `cost: "0.36"` corresponds to 4 seconds at 768P plus 1 input image);
+- **Quota reservation**: Reserves against 15 output seconds (plus 15 input seconds when reference video is supplied) and actual input image count at submission, settling against actual usage upon completion.
+
+## Callbacks and Task Retrieval
+
+- **`callback_url`**: Equivalent to `webhook_url` on `/v1/tasks`, delivering the same signed terminal-state payload.
+- **Task ID and retrieval**: The returned `task_id` is an Amux AI task ID accepted by both the [unified retrieval endpoint](/api-reference/videos/minimax-h3-task-retrieve) (includes `cost`) and the [MiniMax native retrieval endpoint](/api-reference/videos/minimax-h3-retrieve).

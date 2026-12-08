@@ -1,0 +1,39 @@
+---
+title: Jina Reranker M0
+description: Specifications, response schema, and API examples for Jina Reranker M0 (jina/jina-reranker-m0).
+updatedAt: '2026-11-22'
+section: Rerank
+group: Jina AI
+order: 201
+method: POST
+openapi: 'models-jina-reranker-m0.yaml#rerankJinaM0'
+source:
+  locale: zh-Hans
+  hash: 'sha256:54026a4cd90beb00'
+---
+
+Jina Reranker M0 is a 2.4B-parameter Vision-Language multimodal multilingual reranker across 29 languages with a 10,240-token combined context window (including image tokens). It ranks plain text, images, charts, tables, slide decks, and visually rich document pages in a single call.
+
+Invoke this model via [Rerank Documents](/api-reference/models/rerank) (`POST /v1/rerank`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-reranker-m0` |
+| Aliases | `jina-reranker-m0` |
+| Context window | 10,240 tokens |
+| Supported inputs | Text and image (`query` accepts a string or `{ image }`; `documents` accepts strings, `{ text }`, and `{ image }`) |
+| Response shape | `results[]` sorted descending by `relevance_score`, with original `index` and optional `document` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) across query and candidate documents, with no output charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Pairs naturally with [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small) or [Jina Embeddings v4](/api-reference/embeddings/jina-embeddings-v4) for two-stage multimodal RAG: retrieve top-K visual documents first, then refine ordering with `m0`. Note that `m0` does not accept `max_doc_length` or `return_embeddings`; prefer image URLs over base64 when ranking many images (32 MB request cap).
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Missing `query`/`documents`, non-positive `top_n`, or upstream validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected without retries. See [Errors and retries](/api-reference/errors).

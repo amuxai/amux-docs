@@ -1,0 +1,135 @@
+---
+title: Model catalog and model IDs
+description: The format of model IDs and alias rules, what each field in the catalog means, and how to fetch the callable model list programmatically.
+updatedAt: '2026-12-04'
+group: Models and routing
+order: 18
+source:
+  locale: zh-Hans
+  hash: 'sha256:b2a1b50d6cfdf76e'
+
+---
+
+The [model catalog](/models) lists every model the platform currently offers, and under each model every provider serving it with its price. **A model is the unit of capability; a provider is the entity serving it** — see [providers and supply tiers](/docs/providers) for how the two relate.
+
+## Model IDs
+
+Set `model` to the **canonical ID**, in the form `vendor/model`:
+
+```
+anthropic/claude-opus-5
+openai/gpt-5.6
+deepseek/deepseek-v3.2
+```
+
+Canonical IDs are shown on each model detail page and can also be read from the `canonical_id` field of `GET /v1/models`.
+
+### Aliases
+
+The platform maintains aliases for common models so that code carried over from another environment keeps working. Bare names such as `claude-haiku-4-5-20251001` usually resolve directly.
+
+**Aliases are unique platform-wide**: the same name never points to two models. There is therefore no ambiguity in resolution and no "try the full ID first, then the bare name" fallback.
+
+The `id` returned by `GET /v1/models` is the bare name; for models without a bare name, it is the canonical ID. Relay services that sync this list can merge it with same-named models from other upstreams without model mapping.
+
+> Both canonical IDs and bare names are accepted, and the `model` field in responses always returns the canonical ID. Use canonical IDs where the vendor must be explicit.
+
+### When the name itself contains a colon
+
+A colon after the model ID introduces a suffix (`model:provider`, `model:@strategy`), yet some model names contain colons of their own — `llama3.1:70b`, or Bedrock-style `...-v2:0`.
+
+Resolution therefore **looks up the complete string in the alias table first**; a hit is treated as a full model name, and only a miss falls back to splitting on the last colon. These names can be used as-is, with no escaping.
+
+## Fields in the catalog
+
+| Field | Meaning |
+|---|---|
+| Type | Chat, image, video, audio, embedding, or rerank |
+| Input modalities | What kinds of input it accepts: text, image, audio, video, file |
+| Output modalities | What kinds of output it produces |
+| Context length | Context window in tokens. **May differ per provider**; the provider's own row is authoritative |
+| Max output | Maximum output tokens for a single call |
+| Released | The model's release date |
+| Supported protocols | Which protocols can call this model |
+
+### Capabilities
+
+| Capability | Meaning |
+|---|---|
+| Streaming | Supports incremental responses |
+| Tool calling | Supports function and tool calls |
+| Reasoning | Has a separate thinking phase; reasoning tokens may be priced separately |
+| Structured output | Can constrain output to a given JSON Schema |
+| Prompt caching | Supports prompt caching; cache reads and writes are priced separately |
+| Vision | Accepts image input |
+
+Capability flags describe **the model itself**. Whether a capability is reachable through a particular protocol, and how parameters map across protocols, is covered in [protocol conversion compatibility](/api-reference/protocol-conversion).
+
+### Status
+
+| Status | Meaning |
+|---|---|
+| Active | Callable as normal |
+| Upcoming | Announced but not released. Visible in the catalog with a badge, **not callable, no prices or providers shown** |
+| Deprecated | Still callable, but the vendor has announced end of life |
+| Retired | No longer callable |
+
+"Deprecated" exists to give you an early migration signal. Plan the switch when it appears rather than waiting until the model stops working.
+
+## Browsing and filtering
+
+The catalog supports search by name or ID, and filtering by vendor, provider, input modality, output modality, context length, supported protocol, and price badges (limited-time promotions, below official benchmark, free, or exclusive discounts). Sorting options are newest first, price ascending, context descending, and by name.
+
+- **In-card provider price comparison** — hover or click the provider trigger on any model card to expand per-provider prices, supply tiers, discounts, and 72-hour availability in place, with one-click `model:provider` copy, comparison selection, or Playground launch
+- **Transparent price badges** — cards distinguish limited-time promotions from everyday savings below official benchmarks; when signed in to an account with exclusive discounts, the active workspace's discounted unit prices are shown automatically
+- **Vendor pages** (`/models/<vendor>`) list every model from that vendor
+- **Provider pages** (`/provider/<provider>`) list every model that provider serves
+- **[Model comparison](/compare)** — pick `+ Compare` on cards or table rows and use the bottom dock to put multiple model-provider pairs side by side across price, context, performance, endpoints, and capabilities
+
+Model detail pages also show that model's performance metrics and usage trends per provider; see [providers and supply tiers](/docs/providers) for how those are measured.
+
+## Fetching the model list programmatically
+
+### OpenAI shape
+
+```bash
+curl {{BASE_URL}}/models \
+  -H "Authorization: Bearer $AMUX_API_KEY"
+```
+
+**Without a key this returns every callable model on the platform; with a valid key it returns only the models that key can call** — that is, with the key's model allowlist, supply-tier scope, and pinned providers already applied. This is the most direct way to verify a key's effective model permissions.
+
+Alongside the standard OpenAI fields, each entry carries these extensions:
+
+| Field | Meaning |
+|---|---|
+| `display_name` | Display name |
+| `model_type` | Model category (`chat`, `image`, `video`, `audio`, `embedding`, `rerank`, `decision`, etc.) |
+| `status` | Lifecycle status (`active` or `deprecated`; both are callable) |
+| `context_length` / `max_output` | Context window and maximum output tokens |
+| `input_modalities` / `output_modalities` | Input and output modalities |
+| `protocols` | Entry protocols that can invoke this model across reachable providers |
+| `capabilities` | Capability flags |
+| `canonical_id` | The canonical ID (`vendor/model`) |
+| `aliases` | Other names accepted for this model besides `id`, including the canonical ID |
+| `pricing` | Starting price for each billing component |
+| `providers` | Each provider's context/output limits, supported protocols, price, and parameter support |
+
+**`pricing` and `providers` are the authoritative source for prices.** This documentation does not repeat specific rates; treat the API response and model catalog as the single source of truth.
+
+### Gemini shape
+
+```bash
+curl https://{{GATEWAY_HOST}}/v1beta/models \
+  -H "x-goog-api-key: $AMUX_API_KEY"
+```
+
+Returns the same models in the shape Gemini clients expect.
+
+For full field definitions and response examples, see the [API reference](/api-reference/models/list-models).
+
+## Related
+
+- [Providers and supply tiers](/docs/providers) — why one model has several prices
+- [Routing and failover](/docs/routing) — candidate ordering and failover rules
+- [Billing overview](/docs/billing) — what each billing component means

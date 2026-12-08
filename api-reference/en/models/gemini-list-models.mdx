@@ -1,0 +1,66 @@
+---
+title: List Models
+description: Return available models in the Google Gemini response schema with capability, provider, and pricing metadata.
+updatedAt: '2026-12-04'
+section: Model endpoints
+group: Gemini compatible
+order: 31
+method: GET
+openapi: 'gateway.yaml#listGeminiModels'
+source:
+  locale: zh-Hans
+  hash: 'sha256:3df140ff30f6a981'
+---
+
+Returns currently available models in the Google Gemini Models response schema. Official Google GenAI SDKs can call this endpoint directly.
+
+<Operation />
+
+## Authentication and filtering
+
+Authentication is optional on this endpoint:
+
+- **Valid API key**: Returns only models accessible to that key after applying model allowlists, routing scopes, and pinned provider rules. Each model's `providers[]` lists only reachable providers, and `protocols` and pricing are recalculated across those providers with account-level discounts applied.
+- **Missing or invalid API key**: Invalid, expired, or disabled keys do not raise an error; they are treated as unauthenticated requests and receive the full public catalog. To validate an API key explicitly, use [Verify Key](/api-reference/platform/me).
+
+## Response structure
+
+```json
+{
+  "name": "models/claude-opus-5",
+  "baseModelId": "claude-opus-5",
+  "canonicalId": "anthropic/claude-opus-5"
+}
+```
+
+- `name` includes the `models/` prefix and can be interpolated directly into inference paths (`{name}:generateContent`).
+- `baseModelId` returns the short model name without the vendor prefix, or `canonicalId` when no short name is defined.
+- `canonicalId` holds the vendor-prefixed canonical ID; both identifiers are accepted in inference calls.
+
+## Field comparison with other protocols
+
+| Aspect | OpenAI / Anthropic format | Gemini format |
+|---|---|---|
+| Top-level array | `data` | `models` |
+| Naming convention | `snake_case` | `camelCase` |
+| Context window | `context_length` / `max_input_tokens` | `inputTokenLimit` |
+| Max output tokens | `max_output` / `max_tokens` | `outputTokenLimit` |
+| Model category | `model_type` | `modelType` |
+
+`supportedGenerationMethods` always returns `["generateContent", "streamGenerateContent"]`. Localized model descriptions are omitted from this endpoint and available in the [model catalog](/models).
+
+## Pagination
+
+This endpoint returns the complete list of callable models in a single response. `pageSize` and `pageToken` query parameters are not supported, and `nextPageToken` is omitted.
+
+## Extra fields
+
+`thinking`, `canonicalId`, `modelType`, `status`, `protocols`, `aliases`, `pricing`, and `providers` are Amux AI extension fields (ignored by Gemini SDKs and readable over direct HTTP):
+
+- `thinking`: Boolean flag indicating whether the model supports reasoning.
+- `modelType`: Model category (equivalent to `model_type` in the OpenAI and Anthropic formats).
+- `status`, `protocols`, `aliases`, `pricing`, and `providers`: Identical to the definitions on [List Models (OpenAI)](/api-reference/models/list-models#extra-fields).
+
+## Error handling
+
+Errors follow the Google Gemini (Google RPC) error schema. See [Errors and retries](/api-reference/errors).

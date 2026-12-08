@@ -1,0 +1,74 @@
+---
+title: Cursor
+seoTitle: 'Use Any Model in Cursor with a Custom OpenAI Base URL'
+description: "Configure Cursor's custom OpenAI base URL to use Amux AI, including current model compatibility notes."
+updatedAt: '2026-11-12'
+group: Best practices
+order: 70
+icon: cursor
+source:
+  locale: zh-Hans
+  hash: 'sha256:99d20784b59e5296'
+---
+
+To use a custom API in Cursor, open **Settings → Models**, enter your Amux AI key, enable **Override OpenAI Base URL** with `{{BASE_URL}}`, and add each model's canonical ID via **Add Custom Model**. This feature requires a Cursor Pro subscription and applies to chat only; Tab code completion continues using Cursor's own service.
+
+## 1. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 2. Configure Cursor
+
+1. Open Cursor **Settings** (gear icon) and select **Models** in the left sidebar.
+2. Under **OpenAI API Key**, enable the toggle and paste your Amux AI key.
+3. Under **Override OpenAI Base URL**, enable the toggle and enter `{{BASE_URL}}`.
+4. Click **+ Add Custom Model**, enter a canonical model ID (for example, `anthropic/claude-opus-5`), and confirm its toggle is enabled (green).
+
+## 3. Verification
+
+Press `Cmd + L` (macOS) or `Ctrl + L` (Windows) to open the chat panel, select the newly added model from the dropdown, and send a test message.
+
+## Known limitations
+
+The following limitations stem from Cursor's current client-side implementation of custom OpenAI base URLs:
+
+| Model family | Symptom | Cause & status |
+|---|---|---|
+| GPT family | `Parameter messages is required` | Cursor sends GPT requests in the Responses payload shape while routing custom base URLs through the Chat Completions path, causing a schema mismatch. No workaround is currently available. |
+| Claude family | Tool-definition errors in some modes | Cursor attaches tool definitions in a format not fully compatible with standard Chat Completions. |
+
+Resolving both issues requires updates from Cursor. If either blocks your workflow, use [Cline](/integrations/cline), which implements the standard OpenAI-compatible protocol without these restrictions.
+
+## Choosing models
+
+Cursor does not automatically fetch models when using a custom base URL; add each desired model manually under **Add Custom Model** using its canonical ID.
+
+To pin a specific provider or routing strategy, enter the full suffixed model ID (for example, `anthropic/claude-opus-5:@price`). See the [API reference](/api-reference#model-identifiers).
+
+## FAQ
+
+### Which models can be used in Cursor?
+
+You can add any model from the Amux AI catalog by canonical ID. However, due to Cursor's custom base URL implementation, GPT models currently fail and Claude models may encounter tool-definition errors in certain modes. See [Known limitations](#known-limitations) above.
+
+### How is usage billed?
+
+Requests sent through the custom base URL are billed from your Amux AI credit balance at the rates listed in the [model catalog](/models), independent of your Cursor subscription.
+
+### Is there an alternative without these limitations?
+
+Yes. [Cline](/integrations/cline) in VS Code uses the standard OpenAI-compatible protocol without these limitations and requires no separate subscription.
+
+## Troubleshooting
+
+### Newly added model does not appear in the dropdown
+
+Return to **Settings → Models** and verify the model's toggle is enabled (green). Newly added models may be disabled by default.
+
+### Authentication failure
+
+Verify that both **OpenAI API Key** and **Override OpenAI Base URL** are enabled. If **Override OpenAI Base URL** is off, requests are sent to OpenAI's default endpoint and fail authentication.
+
+### Tab completion still uses Cursor's built-in model
+
+The custom OpenAI base URL applies only to chat. Tab completion always uses Cursor's own backend by design.

@@ -1,0 +1,43 @@
+---
+title: Model List Endpoints
+description: Multi-protocol model list endpoints, response formats, and model identifier conventions.
+updatedAt: '2026-10-29'
+section: Account & platform
+group: Amux AI native
+order: 7
+method: GET
+openapi: 'gateway.yaml#listModels'
+source:
+  locale: zh-Hans
+  hash: 'sha256:f7714589947c0b53'
+---
+
+Returns the list of available models. Depending on the authentication headers provided, the same URL returns responses formatted for OpenAI, Anthropic, or Google Gemini.
+
+<Operation />
+
+## Endpoints and response formats
+
+| Path | Authentication | Response format | Reference |
+|---|---|---|---|
+| `GET /v1/models` | `Authorization: Bearer` | OpenAI | [List Models (OpenAI)](/api-reference/models/list-models) |
+| `GET /v1/models` | `x-api-key` and `anthropic-version` | Anthropic | [List Models (Anthropic)](/api-reference/models/anthropic-list-models) |
+| `GET /v1/models` | `x-goog-api-key` or `?key=` | Gemini | [List Models (Gemini)](/api-reference/models/gemini-list-models) |
+| `GET /v1beta/models` | `x-goog-api-key` or `?key=` | Gemini | [List Models (Gemini)](/api-reference/models/gemini-list-models) |
+
+Official SDKs automatically include the corresponding authentication headers, so no path overrides are required.
+
+## Model identifier conventions
+
+The `id` field (`baseModelId` in the Gemini schema) returns the short model name without the vendor prefix (such as `claude-opus-5`), or the canonical ID when no short name is defined. Relay services syncing this list can merge models with identically named entries from other upstreams without manual name mapping.
+
+Canonical vendor-prefixed IDs (such as `anthropic/claude-opus-5`) are equally valid in requests and appear in `canonical_id` (`canonicalId` in the Gemini schema) and `aliases`.
+
+Inference responses always return the canonical ID in the `model` field regardless of which identifier was sent in the request.
+
+## Authentication behavior
+
+Authentication is optional on model list endpoints:
+
+- **Valid API key**: Returns only models accessible to that key, with pricing adjusted for account-level discounts.
+- **Missing or invalid API key**: Treated as an unauthenticated request and returns the full public model catalog at standard rates.

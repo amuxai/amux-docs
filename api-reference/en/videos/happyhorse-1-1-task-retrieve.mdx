@@ -1,0 +1,50 @@
+---
+title: Retrieve task
+description: 'Retrieve alibaba/happyhorse-1.1 task status, video URLs, metered usage, and settled cost via the unified endpoint.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: HappyHorse 1.1
+order: 93
+method: GET
+openapi: 'models-happyhorse-1-1.yaml#getTaskHappyhorse11'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1e8463e44df36de9'
+---
+
+Retrieve the status, video output URLs, metered usage, and settled cost of an `alibaba/happyhorse-1.1` task in the unified task schema.
+
+<Operation />
+
+## Comparison with the Alibaba Model Studio Retrieval Endpoint
+
+This endpoint reads the same task record as the [Alibaba Model Studio retrieval endpoint](/api-reference/videos/happyhorse-1-1-retrieve) and additionally returns billing reconciliation fields absent from the Model Studio envelope:
+
+- **`usage.output_video_seconds`**: Actual generated video duration in seconds used to compute charges;
+- **`cost`**: Actual settled charge in USD.
+
+## Output Structure
+
+When `status` is `succeeded`, generated video URLs are returned under `output.videos[].url`. `output.images` is always present as an empty array for unified task schema compatibility; do not infer task modality from the presence of `images`.
+
+## Task Status and Billing
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `queued` / `running` | Queued / generating | Quota reserved |
+| `succeeded` | Completed; artifacts in `output.videos` | Settled by actual output seconds |
+| `failed` | Task failed | Not billed; reservation released |
+| `expired` | Timed out before completion; no output available | Not billed; reservation released |
+| `canceled` | Task canceled | Not billed; reservation released |
+
+Poll every 15 seconds; once `status` reaches any of the four terminal states, stop polling.
+
+## Normalization Notes and URL Retention
+
+- **Ignored parameters**: Unsupported parameters (`audio`, `prompt_extend`) are ignored at submission and recorded in task processing notes; in first-frame mode, the actual output aspect ratio follows the source image.
+- **Video URL retention**: `output.videos[].url` provides a direct MP4 download link. Video URLs expire periodically; download the file promptly for long-term storage.
+
+## Error Handling
+
+HTTP `404` is returned when the task ID does not exist or belongs to another workspace. Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

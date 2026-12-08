@@ -1,0 +1,41 @@
+---
+title: Retrieve video task
+description: '按阿里云百炼兼容格式查询 alibaba/happyhorse-1.0 视频任务状态与生成结果。'
+updatedAt: '2026-09-06'
+section: 视频
+group: Alibaba
+subgroup: HappyHorse 1.0
+order: 96
+method: GET
+openapi: 'models-happyhorse-1-0.yaml#videoTaskHappyhorse10'
+---
+
+按**阿里云百炼原生格式**查询 `alibaba/happyhorse-1.0` 视频生成任务的状态与结果，兼容 DashScope SDK 默认轮询路径。
+
+<Operation />
+
+## 与统一任务查询端点的关系
+
+本端点与[统一任务查询端点](/api-reference/videos/happyhorse-1-0-task-retrieve)读取同一任务记录，仅响应结构不同。若无需兼容既有 DashScope SDK，推荐使用统一任务查询端点以同时获取 `usage` 与 `cost` 字段。
+
+路径参数 `id` 仅接受提交任务时返回的 Amux AI 任务 ID。
+
+## 任务状态与计费
+
+| `task_status` | 含义 | 计费说明 |
+|---|---|---|
+| `PENDING` / `RUNNING` | 排队中 / 生成中 | 预留额度冻结中 |
+| `SUCCEEDED` | 生成成功，视频地址位于 `output.video_url` | 按实际输出视频秒数结算 |
+| `FAILED` | 任务失败 | 不计费，预留额度已释放 |
+| `CANCELED` | 任务已取消 | 不计费，预留额度已释放 |
+| `UNKNOWN` | 协议保留状态码 | 见下方说明 |
+
+网关持久保存任务终态记录，已提交任务不会因超过 24 小时而变为 `UNKNOWN`。该模型生成耗时通常为数分钟，建议轮询间隔设为 15 秒。
+
+## 视频下载链接
+
+`output.video_url` 为生成的视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+
+## 错误处理
+
+任务不存在或不属于当前工作区时返回 HTTP `404`。错误类型码与重试策略见[错误与重试](/api-reference/errors)。

@@ -1,0 +1,33 @@
+---
+title: Get video task
+description: "Retrieve the status and video URL of an x-ai/grok-imagine-video task in xAI's native schema."
+updatedAt: '2026-09-13'
+section: Video
+group: xAI
+subgroup: Grok Imagine Video
+order: 136
+method: GET
+openapi: 'models-grok-imagine-video.yaml#videoTaskGrokImagineVideo'
+source:
+  locale: zh-Hans
+  hash: 'sha256:24c47cdaa41f58e6'
+---
+
+Retrieve the status and output of an `x-ai/grok-imagine-video` task in **xAI's native response schema**, compatible with default xAI client polling paths.
+
+<Operation />
+
+This endpoint reads the same task record as the [unified task retrieval endpoint](/api-reference/videos/grok-imagine-video-task-retrieve), formatted in xAI's native schema.
+
+## Task Status Values
+
+- `pending`: Queued or generating;
+- `done`: Completed; video output is populated under `video`;
+- `failed`: Failed; error details are populated under `error`.
+
+Stop polling once `status` reaches `done` or `failed`.
+
+## Output Duration and Billing Lookup
+
+- **`video.duration`**: Reports the actual generated video duration in seconds used for billing settlement (rather than requested `duration`). `video.url` links expire periodically; download the file promptly for long-term storage.
+- **Usage and cost**: Because xAI's native schema omits `usage` and `cost`, query the [unified task retrieval endpoint](/api-reference/videos/grok-imagine-video-task-retrieve) when settled charges are required.

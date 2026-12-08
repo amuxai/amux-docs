@@ -1,0 +1,87 @@
+---
+title: Create video
+description: 兼容阿里云百炼视频合成接口，支持万相 3.0 与 HappyHorse 系列模型，兼容 DashScope 客户端直接调用。
+updatedAt: '2026-09-06'
+section: 模型端点
+group: Alibaba
+order: 35
+method: POST
+openapi: 'gateway.yaml#createVideoSynthesis'
+---
+
+兼容阿里云百炼（DashScope）异步视频合成接口。现有 DashScope 客户端只需将 `base_url` 指向 Amux AI 即可直接接入，请求与响应结构与官方接口保持一致。
+
+<Operation />
+
+## 支持的模型
+
+本端点支持两个系列共四个视频生成模型：
+
+| 模型 ID | 所属系列 | 模型专属文档 |
+|---|---|---|
+| `alibaba/wan3.0-video` | 万相 3.0 | [Wan3.0 Video](/api-reference/videos/wan3-0-video-create) |
+| `alibaba/wan3.0-video-prime` | 万相 3.0 | [Wan3.0 Video Prime](/api-reference/videos/wan3-0-video-prime-create) |
+| `alibaba/happyhorse-1.1` | HappyHorse | [HappyHorse 1.1](/api-reference/videos/happyhorse-1-1-create) |
+| `alibaba/happyhorse-1.0` | HappyHorse | [HappyHorse 1.0](/api-reference/videos/happyhorse-1-0-create) |
+
+### 系列间参数差异
+
+上方参数面板展示的是本端点的协议参数并集，万相 3.0 与 HappyHorse 两个系列实际支持的参数范围不同。接入具体模型时，建议直接参考上表对应的模型专属文档：
+
+| 参数 / 特性 | 万相 3.0 系列 | HappyHorse 系列 |
+|---|---|---|
+| 支持时长 | 2–30 秒，或 `-1`（自动时长） | 3–15 秒（不支持 `-1`） |
+| 画面比例 | 支持 `adaptive`（跟随输入素材） | 不支持 `adaptive`；额外支持 `4:5`、`5:4`、`9:21`、`21:9` |
+| 有声开关 `audio` | 支持布尔开关 | 无此参数（固定生成有声视频） |
+| 提示词改写 `prompt_extend` | 支持 | 不支持 |
+| `watermark` 默认值 | `false` | `true` |
+| 提示词长度上限 | 20,000 字符 | 非中文 5,000 字符 / 中文 2,500 字符 |
+| 提示词指代素材语法 | `图1`、`视频1` | `[Image 1]`（带方括号） |
+| 支持的输入素材类型 | 7 类（首尾帧、参考图/视频/音频、文件、链接） | 仅支持首帧图与参考图，且两者互斥 |
+| 支持分辨率档位 | 三档（480P / 720P / 1080P） | 1.1 支持三档；1.0 仅支持 720P / 1080P |
+| 输出帧率 | 30 fps | 24 fps |
+
+- 传入目标模型不支持的参数字段时，网关会自动过滤并在任务的 `result_meta.notes` 中记录说明。
+- 传入超出目标模型允许范围的参数取值时，提交请求立即返回 `400` 错误并列出合法取值，不会静默替换。
+- 各模型精确支持的参数范围也可通过 `GET /v1/models` 返回的 `supported_parameters` 字段查询。
+
+### 系列内型号差异
+
+- **万相 3.0 系列**：`alibaba/wan3.0-video` 与 `alibaba/wan3.0-video-prime` 参数定义完全一致，`wan3.0-video-prime` 生成速度更快且单价更高。
+- **HappyHorse 系列**：`alibaba/happyhorse-1.1` 新增 `480P` 档位且单价更低；`alibaba/happyhorse-1.0` 仅支持 `720P` 与 `1080P`。
+
+### HappyHorse 能力路由说明
+
+上游将 HappyHorse 按生成模式拆分为 `-t2v`、`-i2v`、`-r2v` 三个子模型。Amux AI 将其聚合为统一的模型 ID，由网关根据请求中传入的输入素材类型自动路由至对应子模型；同时兼容直接传入上游带后缀的三个能力别名。详见模型专属文档。
+
+## 异步执行说明
+
+本端点固定以异步方式运行：提交请求后立即返回 `task_id` 与 HTTP `200` 状态码（与阿里云百炼官方接口保持一致），视频合成在后台队列执行。
+
+由于视频合成耗时通常超过 `Prefer: wait` 请求头的最大等待上限（90 秒），不建议在本端点依赖 `Prefer: wait` 同步等待终态。
+
+## 查询接口说明
+
+响应返回的 `task_id` 为 Amux AI 任务 ID，可通过以下任一端点查询同一任务：
+
+| 查询端点 | 响应格式 | 适用场景 |
+|---|---|---|
+| [`GET /api/v1/tasks/{id}`](/api-reference/models/get-video-synthesis-task) | 阿里云百炼原生结构 | 现有 DashScope 客户端兼容接入 |
+| [`GET /v1/tasks/{id}`](/api-reference/models/get-task) | 平台统一任务结构 | 新接入推荐，额外包含 `usage` 与 `cost` 字段 |
+
+## 计费规则
+
+视频合成不按 token 计费，费用计算方式为：**请求分辨率档位的每秒单价 × 实际输出视频秒数**（输入参考素材不单独计费）。
+
+- 提交任务时按用量上界预留额度；当 `duration` 设为 `-1`（自动时长）时，按最大时长 **30 秒**预留额度（可用余额不足以覆盖预留上界时返回 `402` 错误；如需降低冻结额度，请显式指定目标时长）。
+- 任务完成后按实际生成的秒数结算并退还差额；任务失败或超时不计费，预留额度自动释放。
+
+## 协议行为说明
+
+1. **输入素材地址要求**：仅支持公网 `https` URL；不支持 `oss://` 协议或内联 base64 字符串，非 `https` 或指向私有网段的地址将返回 `400` 错误。各类素材的数量上限（如参考图最多 10 张、参考视频最多 5 段）遵循模型限制，单次请求总素材数上限为 24 件。
+2. **统一任务标识**：返回的 `task_id` 为 Amux AI 任务 ID，用于所有查询接口。
+3. **产物链接有效期**：生成完成后返回的 `video_url` 为托管下载链接，具有存储时效性，如需长期保存请及时下载至自有存储。
+
+## 错误处理
+
+错误响应遵循阿里云百炼标准错误结构，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

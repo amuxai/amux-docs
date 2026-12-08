@@ -1,0 +1,94 @@
+---
+title: Introduction
+seoTitle: 'Amux AI Docs: LLM API Gateway Introduction'
+description: 'Amux AI is an LLM API gateway: one address for every major model, up to 95% off official pricing, with 10+ native protocols.'
+updatedAt: '2026-11-19'
+group: About Amux AI
+order: 1
+redirectFrom:
+  - /docs/about
+source:
+  locale: zh-Hans
+  hash: 'sha256:8dceeba800147275'
+
+---
+
+Amux AI (amux.ai) is an LLM API gateway: one API key for Claude, GPT, Gemini, DeepSeek, Qwen, Kimi, GLM and other major text, image and video models. Most models are offered by several providers, with every provider's price listed side by side: a value tier as low as 5% of official pricing and a quality tier as low as 30%, with no top-up fees and automatic failover when a provider has problems. 10+ protocols are served natively, including OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini, so tools such as Claude Code, Codex and Gemini CLI connect by changing one base URL.
+
+Requests sent to `https://{{GATEWAY_HOST}}` are forwarded to upstream model providers according to your configuration and the results returned to you, with authentication, billing, routing, and observability handled in one place.
+
+Amux AI neither trains nor hosts models. It covers only the call layer.
+
+## The problem
+
+Integrating a single model provider is straightforward. The difficulty appears when you integrate several: duplicated SDKs, different authentication schemes, scattered invoices, and per-provider availability handling all compound the maintenance cost.
+
+Nor is this a one-time cost. Models keep changing and so do prices, yet switching models should not mean rewriting, retesting, and redeploying your code.
+
+Amux AI consolidates that layer into a single integration surface.
+
+## Design principles
+
+### Below official pricing, in quality tiers
+
+The same model is usually offered by several providers, with different prices, context lengths, and supported protocols. Each provider is listed individually in the [model catalog](/models), and calls are billed at the published unit price shown on the model page for the serving provider. Volume discounts negotiated upstream are reflected directly in published unit prices.
+
+Providers fall into two tiers: the value tier puts price first, as low as 5% of official pricing; the quality tier puts stability first, as low as 30% of official pricing. Which tier to use, whether to route by price, and whether to pin a provider are all set on the account or API key, and the platform never routes a request outside the scope you set. For how charges are calculated, see [billing overview](/docs/billing).
+
+### Native protocol support, not translation
+
+OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini are all implemented natively. Tools that speak only one protocol — Claude Code, Codex, Gemini CLI — usually need nothing more than a new `base_url`.
+
+The same model can also be called across protocols: use the OpenAI SDK to call Claude, or the Anthropic SDK to call Gemini. For parameter differences across protocols, see [protocol conversion compatibility](/api-reference/protocol-conversion).
+
+Beyond the text protocols, the platform provides image generation and editing endpoints, native video endpoints from several vendors, and Amux Tasks, a unified asynchronous generation interface. The full endpoint list is in the [API reference](/api-reference).
+
+### No silent degradation
+
+For unsupported capability combinations, the platform returns an explicit error rather than substituting approximate behavior, so that callers never receive results in production that differ from what they asked for.
+
+The same principle applies to routing constraints. When a key is restricted to a supply tier or a set of providers and the target model has no available provider within that scope, the request fails instead of falling back to a provider outside it.
+
+### Data ownership and minimal retention
+
+We do not use your requests or responses to train any model. **Bodies of successful text and chat calls are not recorded** — logs contain metadata only; failed calls are sampled for troubleshooting and kept for at most 15 days. Prompts for asynchronous generation tasks are stored with the task and cleared on a schedule. See the [privacy policy](/docs/legal/privacy).
+
+### Transparent error reporting
+
+Error bodies preserve as much of the upstream response as possible, including details worth having when debugging, such as `CUDA out of memory`. Attempts that fail during routing retries are not billed.
+
+Every call keeps a complete record: inputs, artifacts, usage, the serving provider, and the upstream response when it failed. Records are searchable on the console's logs page by request ID, model, provider, and key.
+
+## What we do not do
+
+Clear boundaries are usually more useful than a broad list of capabilities:
+
+- **No model evaluations or leaderboards.** Model quality depends heavily on the specific task, and a platform that sells inference is not well placed to also act as the neutral evaluator
+- **No prompt hosting, no agent framework.** That layer has a mature ecosystem; Amux AI focuses on the underlying unified invocation layer
+- **No lock-in.** Model IDs use the standard `vendor/model` form and the protocols are the industry's own. Going back to a direct integration, or moving to another platform, still comes down to changing an address and a key
+
+## What is available today
+
+Shipped:
+
+- **Inference endpoints** — native implementations of four text protocols, image generation and editing, native video endpoints from several vendors, and the unified asynchronous interface Amux Tasks
+- **Model catalog and price comparison** — inline card or table views of every provider's price, supply tier, limited-time promotions vs benchmark savings, context length, and supported protocols, plus [model comparison](/compare)
+- **Routing** — five sorting strategies, multi-turn session affinity, fallback price-spike protection, supply-tier constraints, pinned and preferred providers, cross-provider failover, and circuit breaking
+- **API keys** — scenario presets ("Official Stable" / "Lowest Price"), spend limits, model allowlists, per-key routing, and task callback signing secrets
+- **Billing** — prepaid credit, itemized charges, dedicated exclusive discounts page, top-ups and auto top-up, balance alerts, receipts and invoices, refunds
+- **Organizations and workspaces** — multiple workspaces, member roles, organization balance isolation, cyclical workspace budgets & member quota allocations (reset / accumulate rollover and scheduled auto-grants), static spend limits, and invitations
+- **Console** — multi-dimensional usage analytics (reasoning tokens, cache hit rate, multimodal output, success rate), cost & savings analytics (`.xlsx` export), call logs, playground, tickets, and notifications
+
+Planned: subscription billing. This page describes only what has shipped, and is updated as that changes.
+
+## Where to start
+
+- [Quickstart](/docs/quickstart) — create a key and make your first request
+- [Core concepts](/docs/concepts) — how accounts, workspaces, keys, models, and credit relate
+- [Routing and failover](/docs/routing) — candidate ordering and failover rules across multiple providers
+- [Billing overview](/docs/billing) — how charges arise and are settled
+- [Accounts, organizations, and workspaces](/docs/organizations) — structure for team use
+
+For details on data handling and retention, see [data retention and privacy controls](/docs/data-retention).
+
+For legal text, see the [terms of service](/docs/legal/terms), [privacy policy](/docs/legal/privacy), and [acceptable use policy](/docs/legal/acceptable-use).

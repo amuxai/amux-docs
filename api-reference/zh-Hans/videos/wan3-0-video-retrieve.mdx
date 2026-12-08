@@ -1,0 +1,47 @@
+---
+title: Retrieve video task
+description: '按阿里云百炼兼容格式查询 alibaba/wan3.0-video 视频任务状态与生成结果。'
+updatedAt: '2026-09-06'
+section: 视频
+group: Alibaba
+subgroup: Wan3.0 Video
+order: 81
+method: GET
+openapi: 'models-wan3-0-video.yaml#videoTaskWan30Video'
+---
+
+按**阿里云百炼原生格式**查询 `alibaba/wan3.0-video` 视频生成任务的状态与结果，兼容 DashScope SDK 默认轮询路径。
+
+<Operation />
+
+## 任务状态与计费
+
+接口对进行中与已完成的任务均返回 HTTP `200`，请通过 `output.task_status` 判断执行状态：
+
+| `task_status` | 含义 | 计费说明 |
+|---|---|---|
+| `PENDING` | 排队中 | 预留额度冻结中 |
+| `RUNNING` | 生成中 | 预留额度冻结中 |
+| `SUCCEEDED` | 生成成功，视频地址位于 `output.video_url` | 按实际用量结算 |
+| `FAILED` | 任务失败 | 不计费，预留额度已释放 |
+| `CANCELED` | 任务已取消 | 不计费，预留额度已释放 |
+| `UNKNOWN` | 协议保留状态码 | 见下方说明 |
+
+网关持久保存任务记录，已提交任务始终返回真实终态，不会像上游原生接口那样在 24 小时后变为 `UNKNOWN`。
+
+## 轮询间隔与超时配置
+
+视频生成耗时主要受队列调度影响，与请求的视频秒数并非线性正比：
+
+| 实测规格 | 端到端耗时参考 |
+|---|---|
+| 480P / 2 秒 | 约 105 秒 |
+| 1080P / 30 秒 | 约 891 秒 |
+
+建议在任务提交 20 秒后开始轮询，轮询间隔设为 10–15 秒，并避免按输出时长线性缩短客户端超时时间。
+
+## 结果链接与协议差异
+
+- **视频下载链接**：`output.video_url` 为视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+- **用量与费用查询**：百炼响应结构不包含 `usage`、`cost` 及 `submit_time` / `scheduled_time` / `end_time` / `orig_prompt` 字段；如需获取计费用量与实际费用，请调用[统一任务查询端点](/api-reference/videos/wan3-0-video-task-retrieve)。
+- **404 响应**：任务 ID 不存在或不属于当前工作区时统一返回 HTTP `404`。

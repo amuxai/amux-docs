@@ -1,0 +1,38 @@
+---
+title: Create Model Response
+description: OpenAI Responses compatible endpoint for calling any model that supports this protocol.
+updatedAt: '2026-09-01'
+section: Model endpoints
+group: OpenAI compatible
+order: 11
+method: POST
+openapi: 'gateway.yaml#createModelResponse'
+source:
+  locale: zh-Hans
+  hash: 'sha256:2b9581de770de76d'
+---
+
+OpenAI Responses compatible inference endpoint. Configure the official OpenAI SDK with the Amux AI `base_url` and API key to call supported models directly.
+
+The parameter reference below covers primary request fields, accepted value ranges, cross-protocol behavior, and usage constraints. Unlisted fields are typically forwarded unchanged on direct same-protocol routes, and may be omitted during cross-protocol conversion, gateway filtering, or stateless routing.
+
+<Operation />
+
+## Differences from Chat Completions
+
+Responses and Chat Completions use distinct request and response schemas:
+
+| Aspect | Chat Completions | Responses |
+|---|---|---|
+| System prompt | `system` role message inside `messages` | Top-level `instructions` field |
+| Input | `messages` array | `input` (plain string or array of input items) |
+| Tool definitions | `{ type, function: { name, parameters } }` | `{ type, name, parameters }` (flattened) |
+| Max output tokens | `max_tokens` | `max_output_tokens` |
+| Output content | `choices[0].message` | `output[]` |
+| Token usage | `prompt_tokens` / `completion_tokens` | `input_tokens` / `output_tokens` |
+
+**Stateless routing constraint**: Because the Amux AI gateway is stateless and may route sequential requests across different upstream instances, **`previous_response_id` is not supported**. Pass the full conversation history in `input` for multi-turn interactions.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

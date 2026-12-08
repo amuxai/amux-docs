@@ -1,0 +1,160 @@
+# jina/jina-search model-specific API specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `jina/jina-search`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Human-readable error message.
+paths:
+  /v1/tools/search:
+    post:
+      operationId: toolSearchJina
+      summary: Search the web with Jina Search
+      description: Invoke Jina AI Search (`s.jina.ai`) via `POST /v1/tools/search` for LLM-ready search results and Markdown page content.
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - query
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-search
+                  description: 'Model identifier: canonical ID `jina/jina-search` or bare alias `jina-search`.'
+                query:
+                  type: string
+                  example: Jina Embeddings v5 overview
+                  description: Search query string (also accepts alias `q`).
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  example: 5
+                  description: Desired number of search results (1–50, mapped to upstream `num`).
+                need_content:
+                  type: boolean
+                  default: true
+                  description: 'Whether to extract full page content; `false` sends `X-Respond-With: no-content` for lightweight snippets.'
+                site:
+                  oneOf:
+                    - type: string
+                    - type: array
+                      items:
+                        type: string
+                  description: Restrict results to specific domain(s) (mapped to `X-Site`).
+                country:
+                  type: string
+                  description: Search country code (mapped to `gl`, e.g. `US`).
+                language:
+                  type: string
+                  description: Search language code (mapped to `hl`, e.g. `en`).
+                no_cache:
+                  type: boolean
+                  default: false
+                  description: 'When `true`, sends `X-No-Cache: true` to bypass cache.'
+                token_budget:
+                  type: integer
+                  minimum: 1
+                  description: Maximum output token budget (mapped to `X-Token-Budget`).
+              example:
+                model: jina/jina-search
+                query: Jina Embeddings v5 overview
+                count: 3
+                need_content: false
+      responses:
+        '200':
+          description: Search succeeded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: list
+                    description: Object type, always `list`.
+                  model:
+                    type: string
+                    example: jina/jina-search
+                    description: Canonical model ID used.
+                  results:
+                    type: array
+                    description: Ranked search results.
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                          example: Jina Embeddings v5
+                          description: Result title.
+                        url:
+                          type: string
+                          example: https://jina.ai/news/jina-embeddings-v5
+                          description: Result URL.
+                        snippet:
+                          type: string
+                          example: Multilingual dense and multimodal embedding models.
+                          description: Short snippet.
+                        content:
+                          type: string
+                          example: '# Jina Embeddings v5'
+                          description: Extracted page content when `need_content` is enabled.
+                  usage:
+                    type: object
+                    description: Token usage statistics including Jina minimum 10,000-token floor per search.
+                    properties:
+                      total_tokens:
+                        type: integer
+                        example: 10000
+                        description: Total billable tokens consumed.
+        '400':
+          description: Invalid request parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

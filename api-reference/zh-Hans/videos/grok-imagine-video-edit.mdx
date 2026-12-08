@@ -1,0 +1,53 @@
+---
+title: Edit video
+description: '使用 x-ai/grok-imagine-video 根据文本指令编辑已有视频（本模型独有能力）。'
+updatedAt: '2026-09-13'
+section: 视频
+group: xAI
+subgroup: Grok Imagine Video
+order: 139
+method: POST
+openapi: 'models-grok-imagine-video.yaml#videoEditGrokImagineVideo'
+---
+
+使用 `x-ai/grok-imagine-video` 根据文本指令编辑已有视频，请求体采用 **xAI 原生格式**。
+
+<Operation />
+
+## 模型支持说明
+
+视频编辑为 `x-ai/grok-imagine-video` 独有能力；`x-ai/grok-imagine-video-1.5` 不支持视频编辑或视频延长，亦不支持在生成端点传入 `video` 字段。
+
+## 与[视频生成端点](/api-reference/videos/grok-imagine-video-create)的参数差异
+
+| 参数项 | 视频生成（`/v1/videos/generations`） | 视频编辑（`/v1/videos/edits`） |
+|---|---|---|
+| `prompt` | 提供图片素材时可选 | **必填**（编辑指令） |
+| `video` | 不支持 | **必填**（源视频 URL） |
+| `duration` | `1`–`15` 秒 | **不支持**（跟随源视频） |
+| 宽高比 / 分辨率 / 音频 | 支持指定 | **不支持**（全部跟随源视频） |
+
+源视频时长上限为 **8.7 秒**，超出上限的请求将被拒绝。
+
+## 计费规则
+
+```
+总费用 = 输出视频秒数 × 分辨率档位单价 + 源视频秒数 × 输入视频每秒单价
+```
+
+编辑后的输出视频时长恒等于源视频时长，分辨率档位跟随源视频（1080p 源视频在本模型上按 720p 档位计费）。
+
+## 官方价格参考
+
+下表列出 **xAI 官方公开标价**，供量级估算参考（实际结算单价以模型详情页与定价页为准）：
+
+| 分辨率档位 | 输出视频（每秒） | 输入视频（每秒） |
+|---|---|---|
+| 480p | $0.05 | $0.01 |
+| 720p | $0.07 | $0.01 |
+
+按官方标价估算，编辑一段 5 秒 480p 视频约为 `5 × 0.05 + 5 × 0.01 = 0.30` 美元。
+
+## 任务查询
+
+返回的 `request_id` 为 Amux AI 任务 ID，可通过 [xAI 兼容查询端点](/api-reference/videos/grok-imagine-video-retrieve)或[统一任务查询端点](/api-reference/videos/grok-imagine-video-task-retrieve)（含 `cost`）获取结果。

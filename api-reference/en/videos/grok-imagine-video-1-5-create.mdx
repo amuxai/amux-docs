@@ -1,0 +1,56 @@
+---
+title: Create video
+description: "Create an asynchronous video task with x-ai/grok-imagine-video-1.5 in xAI's native schema; compatible with xAI clients."
+updatedAt: '2026-09-13'
+section: Video
+group: xAI
+subgroup: Grok Imagine Video 1.5
+order: 130
+method: POST
+openapi: 'models-grok-imagine-video-1-5.yaml#videoGrokImagineVideo15'
+source:
+  locale: zh-Hans
+  hash: 'sha256:5ddba4326261198c'
+---
+
+Submit an asynchronous video generation task with `x-ai/grok-imagine-video-1.5` using **xAI's native request schema**. Existing xAI clients can integrate directly by setting `base_url` to the gateway host without modifying request or response handling.
+
+<Operation />
+
+## Parameter Domains
+
+| Parameter | Supported range |
+|---|---|
+| `resolution` | `480p` / `720p` / `1080p` |
+| `duration` | `1`–`15` seconds across all four generation modes |
+| `reference_images` | Up to 14 images |
+| `prompt` | Optional when any image input is supplied |
+
+Out-of-range parameter values return HTTP `400` synchronously with the accepted domain rather than silently falling back to a default.
+
+## Generation Modes
+
+The active generation mode is determined automatically from supplied media fields:
+
+| Mode | Required fields |
+|---|---|
+| Text-to-video | `prompt` only |
+| First-frame image-to-video | `image` (with optional `prompt`) |
+| Reference-image-to-video | `reference_images` (with optional `prompt`) |
+| Start-and-end keyframes | `image` + `last_frame` (with optional `prompt`) |
+
+In image-to-video modes, output aspect ratio follows the supplied image (`aspect_ratio` does not override image proportions); billing continues to follow the requested `resolution` tier.
+
+## Billing and Quota Reservation
+
+```
+total cost = actual output seconds × resolution tier rate + input image count × per-image rate
+```
+
+- **Video output**: Billed against actual generated seconds reported by the model (rather than requested `duration`) at the selected resolution tier rate;
+- **Image inputs**: First frame, last frame, and reference images are all counted per image;
+- **Quota reservation**: Reserved at submission based on request parameters and settled against actual usage upon completion. Authoritative rates are listed on the model detail and pricing pages.
+
+## Task Retrieval
+
+The returned `request_id` is an Amux AI task ID accepted by both the [xAI native retrieval endpoint](/api-reference/videos/grok-imagine-video-1-5-retrieve) and the [unified retrieval endpoint](/api-reference/videos/grok-imagine-video-1-5-task-retrieve) (which also returns `usage` and `cost`).

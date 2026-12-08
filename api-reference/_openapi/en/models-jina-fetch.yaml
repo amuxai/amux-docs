@@ -1,0 +1,169 @@
+# jina/jina-fetch model-specific API specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `jina/jina-fetch`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Human-readable error message.
+paths:
+  /v1/tools/fetch:
+    post:
+      operationId: toolFetchJina
+      summary: Fetch a web page with Jina Fetch
+      description: Invoke Jina AI Reader (`r.jina.ai`) via `POST /v1/tools/fetch` supporting Markdown extraction, browser rendering, `readerlm-v2`, screenshots, and `jina-ocr-v1`.
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - url
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-fetch
+                  description: 'Model identifier: canonical ID `jina/jina-fetch` or bare alias `jina-fetch`.'
+                url:
+                  type: string
+                  example: https://example.com
+                  description: Target page URL (`http://` or `https://` only; embedded credentials rejected).
+                engine:
+                  type: string
+                  enum:
+                    - direct
+                    - browser
+                    - cf-browser-rendering
+                    - readerlm-v2
+                  description: 'Fetch engine (mapped to `X-Engine`): `direct`, `browser`, `cf-browser-rendering`, or `readerlm-v2`.'
+                respond_with:
+                  type: string
+                  enum:
+                    - markdown
+                    - html
+                    - text
+                    - screenshot
+                    - pageshot
+                    - readerlm-v2
+                    - jina-ocr-v1
+                  description: Output mode (mapped to `X-Respond-With`). Specialized modes such as `readerlm-v2`, `screenshot`, and `jina-ocr-v1` are billed via Jina `usage.scaled_tokens`.
+                token_budget:
+                  type: integer
+                  minimum: 1
+                  description: Maximum output token budget (mapped to `X-Token-Budget`).
+                target_selector:
+                  type: string
+                  description: CSS selector restricting extraction to matching elements (`X-Target-Selector`).
+                wait_for_selector:
+                  type: string
+                  description: CSS selector to wait for before extraction (`X-Wait-For-Selector`).
+                remove_selector:
+                  type: string
+                  description: CSS selector for elements to remove (`X-Remove-Selector`).
+                no_cache:
+                  type: boolean
+                  default: false
+                  description: 'When `true`, sends `X-No-Cache: true` to bypass cache.'
+                with_links_summary:
+                  type: boolean
+                  default: false
+                  description: Whether to include a summary of page links (`X-With-Links-Summary`).
+                with_images_summary:
+                  type: boolean
+                  default: false
+                  description: Whether to include a summary of page images (`X-With-Images-Summary`).
+              example:
+                model: jina/jina-fetch
+                url: https://example.com
+      responses:
+        '200':
+          description: Web page fetched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: page
+                    description: Object type, always `page`.
+                  model:
+                    type: string
+                    example: jina/jina-fetch
+                    description: Canonical model ID used.
+                  url:
+                    type: string
+                    example: https://example.com/
+                    description: Fetched page URL.
+                  title:
+                    type: string
+                    example: Example Domain
+                    description: Page title.
+                  content:
+                    type: string
+                    example: '# Example Domain'
+                    description: Cleaned page content.
+                  usage:
+                    type: object
+                    description: Token usage statistics including scaled billable tokens.
+                    properties:
+                      total_tokens:
+                        type: integer
+                        example: 341
+                        description: Total billable tokens consumed.
+                      measured_tokens:
+                        type: integer
+                        example: 341
+                        description: Raw measured output tokens.
+                      scaled_tokens:
+                        type: integer
+                        example: 341
+                        description: Final scaled billable tokens.
+        '400':
+          description: Invalid request parameters or URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

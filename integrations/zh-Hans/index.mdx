@@ -1,0 +1,57 @@
+---
+title: 集成概览
+seoTitle: 'Amux AI 工具接入：Claude Code、Cursor、Cherry Studio 等'
+description: 将 Claude Code、Cursor、Cherry Studio 等工具接入 Amux AI，大多数场景下仅需配置接口地址与 API 密钥。
+updatedAt: '2026-12-08'
+order: 1
+---
+
+主流 AI 开发工具均基于标准协议构建，例如 Claude Code 使用 Anthropic Messages，Codex 使用 OpenAI，Gemini CLI 使用 Google Gemini。Amux AI（amux.ai）原生兼容上述协议，因此接入通常仅需配置**接口地址**与 **API 密钥**。
+
+## 使用 CC Switch 批量配置
+
+[CC Switch](/integrations/cc-switch) 是一款开源桌面应用，支持统一管理 Claude Code、Claude Desktop、Codex、Gemini CLI、OpenCode、OpenClaw、Hermes Agent 与 Pi 的供应商配置。只需添加一次 Amux AI，即可完成全部工具的接入，无需逐个配置环境变量或手动编辑配置文件。
+
+如需同时使用多个工具，或在订阅额度与 API 之间切换，推荐使用 CC Switch。如仅使用单个工具，可直接参考对应工具的集成指南。
+
+## 通用配置说明
+
+**接口地址应根据客户端协议选择**，与目标模型无关：
+
+| 客户端协议 | 接口地址 |
+|---|---|
+| OpenAI Chat Completions / Responses | `{{BASE_URL}}` |
+| Anthropic Messages | `https://{{GATEWAY_HOST}}` |
+| Google Gemini | `https://{{GATEWAY_HOST}}` |
+
+**API 密钥**：使用在控制台创建的 Amux AI 密钥，填入该工具对应的 API 密钥配置项。
+
+**模型名称**：使用规范模型 ID（例如 `anthropic/claude-opus-5`）。支持跨协议调用（如通过 Anthropic 协议调用 OpenAI 模型），详见[协议与模型兼容性](/api-reference#协议与模型兼容性)。
+
+## 常见地址配置错误
+
+若客户端使用 Anthropic 协议，但将接口地址误填为 `{{BASE_URL}}`，请求将发送至 `/v1/v1/messages` 并返回 404。`/v1` 为 OpenAI 路径前缀，而 Anthropic 客户端会自动追加 `/v1/messages`。
+
+如不确定应填写的地址格式，请查阅该工具官方文档中的默认接口地址，仅替换域名部分，保留原有路径结构。
+
+## 按工具查找
+
+| 工具 | 协议 | 文档 |
+|---|---|---|
+| Claude Code | Anthropic | [Claude Code](/integrations/claude-code) |
+| Claude 桌面端 | Anthropic | [Claude Desktop](/integrations/claude-desktop) |
+| Codex CLI / Codex 桌面端 | OpenAI | [Codex](/integrations/codex) |
+| Gemini CLI | Gemini | [Gemini CLI](/integrations/gemini-cli) |
+| OpenCode | OpenAI | [OpenCode](/integrations/opencode) |
+| Pi | 四种任选 | [Pi](/integrations/pi) |
+| OpenClaw | 官方插件 / OpenAI | [OpenClaw](/integrations/openclaw) |
+| Hermes Agent | OpenAI | [Hermes Agent](/integrations/hermes-agent) |
+| DeepSeek Harness | OpenAI | [DeepSeek Harness](/integrations/deepseek-harness) |
+| Cursor | OpenAI | [Cursor](/integrations/cursor) |
+| Cline（VS Code） | OpenAI | [Cline](/integrations/cline) |
+| Cherry Studio | OpenAI | [Cherry Studio](/integrations/cherry-studio) |
+| DeepChat | 内置服务商 / OpenAI | [DeepChat](/integrations/deepchat) |
+| Sider（浏览器插件） | OpenAI | [Sider](/integrations/sider) |
+| Dify | 官方插件 / OpenAI | [Dify](/integrations/dify) |
+
+未列出的工具通常同样兼容。只要客户端支持自定义 `base_url`，按其协议选择上表中对应的接口地址即可。

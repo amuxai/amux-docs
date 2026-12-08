@@ -1,0 +1,29 @@
+---
+title: Create Message
+description: Anthropic Messages compatible inference endpoint for calling any model that supports this protocol.
+updatedAt: '2026-08-31'
+section: Model endpoints
+group: Anthropic compatible
+order: 20
+method: POST
+openapi: 'gateway.yaml#createMessage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:61db4013ffb66138'
+---
+
+Anthropic Messages compatible inference endpoint. Configure the official Anthropic SDK with the Amux AI `base_url` and authenticate using the native `x-api-key: <key>` header.
+
+The parameter reference below documents primary request fields, accepted value ranges, cross-protocol handling, and preconditions. Anthropic-native fields are preserved where possible on direct routes, while billing-tier, region-pinning, or cross-protocol-incompatible fields may be filtered or normalized by the gateway.
+
+<Operation />
+
+## Key differences from OpenAI protocols
+
+- **`max_tokens` is required**: Requests with missing or non-positive `max_tokens` values are rejected by the gateway before routing upstream.
+- **System prompt uses top-level `system`**: Pass system instructions via the top-level `system` parameter rather than inside `messages`.
+- **`input_tokens` excludes cached tokens**: In the Anthropic schema, `input_tokens` counts only uncached input tokens, while cache hits and writes are reported separately in `cache_read_input_tokens` and `cache_creation_input_tokens` (unlike OpenAI `prompt_tokens`, which already includes cached tokens).
+
+## Error handling
+
+Errors follow the standard Anthropic error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

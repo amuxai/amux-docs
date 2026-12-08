@@ -1,0 +1,33 @@
+---
+title: Get task
+description: 'Retrieve x-ai/grok-imagine-video task status, video URLs, metered usage, and settled cost via the unified endpoint.'
+updatedAt: '2026-09-13'
+section: Video
+group: xAI
+subgroup: Grok Imagine Video
+order: 138
+method: GET
+openapi: 'models-grok-imagine-video.yaml#getTaskGrokImagineVideo'
+source:
+  locale: zh-Hans
+  hash: 'sha256:256394a8c1994828'
+---
+
+Retrieve the status, video output URLs, metered usage, and settled cost of an `x-ai/grok-imagine-video` task in the unified task schema.
+
+<Operation />
+
+## Key Response Fields
+
+| Field | Description |
+|---|---|
+| `output.videos[].url` | Direct MP4 download link (video URLs expire periodically; download promptly for long-term storage) |
+| `usage.output_video_seconds` | Actual generated video duration in seconds used for billing |
+| `cost` | Settled charge in USD (`'0'` for failed or expired tasks) |
+| `notes` | Request normalization notes (returned only when normalization occurred) |
+
+`output.images` is always present as an empty array for unified task schema compatibility.
+
+## Comparison with xAI Native Retrieval
+
+This endpoint reads the same task record as the [xAI native retrieval endpoint](/api-reference/videos/grok-imagine-video-retrieve); use this endpoint whenever `usage` and `cost` reconciliation fields are required.

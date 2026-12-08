@@ -1,0 +1,31 @@
+---
+title: Create Embeddings
+description: OpenAI-compatible vector embeddings endpoint supporting OpenAI SDKs and Jina multimodal and task adapter extensions.
+updatedAt: '2026-11-22'
+section: Model endpoints
+group: OpenAI compatible
+order: 15
+method: POST
+openapi: 'gateway.yaml#createEmbedding'
+source:
+  locale: zh-Hans
+  hash: 'sha256:b4a05e765860b45d'
+---
+
+OpenAI-compatible vector embeddings endpoint. Official `openai` Python and TypeScript SDKs work out of the box by setting `base_url` to Amux AI and authenticating with `Authorization: Bearer <key>`.
+
+This page documents the shared `POST /v1/embeddings` protocol schema (also used by Jina AI embedding models). For model-specific context windows, default dimensions, Matryoshka truncation ranges, task adapters, and multimodal input formats, see the per-model guides under the Embeddings section — such as [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small), [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small), [Jina Embeddings v4](/api-reference/embeddings/jina-embeddings-v4), and [Jina Embeddings v3](/api-reference/embeddings/jina-embeddings-v3).
+
+<Operation />
+
+## Protocol overview
+
+- **Synchronous, non-streaming**: Embeddings endpoints do not support streaming; passing `stream: true` returns a `400` error.
+- **Direct extension passthrough**: Beyond standard OpenAI fields (`model`, `input`, `dimensions`, `encoding_format`, `user`), the gateway forwards vendor-specific extensions directly — including Jina's `task`, `embedding_type`, `normalized`, `truncate`, `late_chunking`, `return_multivector`, `return_tokenized_input`, standalone multimodal objects (such as `{ pdf }`), multimodal arrays, and V5 Omni fused groups (`{ content: [...] }`).
+- **Multimodal token billing**: For multimodal embedding requests, `usage.total_tokens` aggregates text (`prompt_tokens`) plus image/PDF (`image_tokens`), audio (`audio_tokens`), and video (`video_tokens`) input tokens. Billing uses `total_tokens` with no output token charges.
+- **Endpoint isolation**: Embedding models cannot be invoked through text chat endpoints such as `/v1/chat/completions` or `/v1/messages`.
+- **Size limits**: Request payloads are capped at 32 MB and responses at 32 MB. For large high-dimensional batches, split inputs into smaller batches or use `base64` encoding.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Upstream validation errors (including FastAPI `422` responses) are normalized to `400 invalid_request` while preserving field-level details; oversized payloads fail immediately without cross-channel retries. See [Errors and retries](/api-reference/errors) for full error definitions.

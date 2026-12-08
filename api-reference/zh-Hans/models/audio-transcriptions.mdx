@@ -1,0 +1,25 @@
+---
+title: Speech to Text
+description: 同步语音识别端点，通过 multipart/form-data 上传音频文件并返回转写文本与时长。
+updatedAt: '2026-11-24'
+section: 模型端点
+group: Amux Audio
+order: 83
+method: POST
+openapi: 'gateway.yaml#toolAsr'
+---
+
+统一的同步语音识别（Speech to Text）端点，按 `model` 字段路由至对应语音转写引擎（当前支持 [DeepSeek ASR](/api-reference/audio/deepseek-asr)），以 `multipart/form-data` 上传音频文件并返回识别文本与实际音频时长。
+
+<Operation />
+
+## 协议特性说明
+
+- **上传格式与体积限制**：使用 `multipart/form-data` 上传 `file` 字段，当前支持 16-bit PCM WAV（8 kHz–48 kHz）与 Ogg Opus；单文件上限 8 MiB，单次音频时长上限 120 秒。
+- **音频方向校验**：该端点仅接受具备音频输入能力（`input_modalities` 包含 `audio`）的 ASR 模型；传入 TTS 模型将直接返回 `400 invalid_request`。
+- **同步非流式**：不支持 `stream: true` 与实时流式转写。
+- **计费口径**：按返回的实际音频时长 `duration_ms` 向上取整至整秒（`ceil(duration_ms / 1000)`）结算；请求失败不计费。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。非 `multipart/form-data` 请求、文件超过 8 MiB、音频格式不受支持或模型类型不匹配均返回 `400 invalid_request`。完整错误类型见[错误与重试](/api-reference/errors)。

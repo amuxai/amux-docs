@@ -1,0 +1,20 @@
+---
+title: 列出可用地址
+description: 返回当前可用的 API 服务地址列表，供客户端配置主备切换。
+updatedAt: '2026-10-29'
+section: 账户与平台
+group: Amux AI 原生
+order: 6
+method: GET
+openapi: 'gateway.yaml#listEndpoints'
+---
+
+返回当前处于服务状态的 API 地址列表。默认主地址排在首位，其余为备用地址。
+
+<Operation />
+
+## 使用说明
+
+- 响应中的 `baseUrl` 已包含 `/v1` 路径前缀，可直接作为 OpenAI SDK 的 `base_url` 使用。Anthropic 与 Google Gemini SDK 请使用不含 `/v1` 的主机域名，详见[概览](/api-reference)。
+- 响应结果缓存时间最长为 60 秒。
+- 适用场景：客户端在默认地址不可达时自动切换至备用地址，或运维脚本动态拉取当前公开接入地址。

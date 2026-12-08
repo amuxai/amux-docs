@@ -1,0 +1,47 @@
+---
+title: Get Balance and Spend Limits
+description: Retrieve the available account balance and the spend limits of an API key and its workspace.
+updatedAt: '2026-11-19'
+section: Account & platform
+group: Amux AI native
+order: 4
+method: GET
+openapi: 'gateway.yaml#getCredits'
+source:
+  locale: zh-Hans
+  hash: 'sha256:2d11b3bbb186b102'
+---
+
+Retrieves the available account balance along with the spend limits of the current API key and its workspace. This endpoint is free of charge.
+
+<Operation />
+
+## Field visibility
+
+Each field is included only when the current API key has permission to view it; otherwise, the field is omitted:
+
+| Field | Returned when |
+|---|---|
+| `balance` | The key belongs to a personal workspace, or is owned by an organization owner, organization admin, or organization finance member |
+| `keyQuota` | Spend limits are configured on the key |
+| `quota` | An organization workspace key is owned by a workspace admin (including organization owners and admins) and the workspace has spend limits or an allocated budget |
+
+Organization-level account balances are isolated from regular members and department-scoped workspace admins and are never returned to their keys. Workspace spend limits and budgets are visible to workspace admins, not regular members.
+
+## Amounts and periods
+
+- All monetary amounts are formatted as USD decimal strings (such as `"48.25"`). Use exact decimal arithmetic to avoid floating-point rounding errors.
+- `balance` represents the available balance after deducting amounts reserved for in-progress tasks and expired promotional credits.
+- `keyQuota` and `quota` report limits across four periods: `total` (lifetime), `day`, `week`, and `month`. Periods without a configured cap return `null` for both `limit` and `remaining`. When an organization allocates a budget to a workspace, `quota.total` reflects the workspace's effective cap and remaining budget.
+
+## Spendable amount
+
+The spendable amount is the maximum amount the current key can spend, defined as the minimum of the following visible values (floored at `0`):
+
+- Available account balance (`balance`)
+- Remaining spend limit on the key (`keyQuota`)
+- Remaining spend limit on the workspace (`quota`)
+
+Only fields visible to the current key (see Field visibility above) participate in this calculation; if none are visible, the spendable amount is treated as unlimited. Member-level spend limits are excluded from this calculation but remain enforced on API requests.
+
+All [relay compatibility](/api-reference/platform/openai-billing) endpoints report this spendable amount as the balance.

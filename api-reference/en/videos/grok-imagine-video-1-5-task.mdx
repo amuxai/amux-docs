@@ -1,0 +1,41 @@
+---
+title: Create video task
+description: 'Submit an asynchronous x-ai/grok-imagine-video-1.5 video task via /v1/tasks with unified media[] and webhook support.'
+updatedAt: '2026-09-13'
+section: Video
+group: xAI
+subgroup: Grok Imagine Video 1.5
+order: 132
+method: POST
+openapi: 'models-grok-imagine-video-1-5.yaml#taskGrokImagineVideo15'
+source:
+  locale: zh-Hans
+  hash: 'sha256:cc38dde787a1a37b'
+---
+
+Submit an asynchronous `x-ai/grok-imagine-video-1.5` video generation task through the unified `POST /v1/tasks` endpoint.
+
+<Operation />
+
+## Schema Comparison with xAI Native Endpoint
+
+This endpoint shares identical model capabilities, parameter domains, and billing rules with the [xAI native generation endpoint](/api-reference/videos/grok-imagine-video-1-5-create), while adding two unified task features:
+
+- **Unified `media[]` array**: Standardized alternative to `image`, `last_frame`, and `reference_images` for multi-provider integrations;
+- **`webhook_url` callbacks**: Delivers terminal task state via HTTP POST without polling.
+
+## Input Media Format Comparison
+
+```json
+// xAI native schema
+{ "image": { "url": "https://…/a.png" } }
+
+// Amux Tasks unified schema
+{ "media": [{ "type": "first_frame", "url": "https://…/a.png" }] }
+```
+
+`media[].type` accepts `first_frame`, `last_frame`, and `reference_image`.
+
+## Parameter Domains and Billing
+
+Resolution tiers, duration limits, and billing formulas are identical to those documented on the [xAI native generation endpoint](/api-reference/videos/grok-imagine-video-1-5-create).

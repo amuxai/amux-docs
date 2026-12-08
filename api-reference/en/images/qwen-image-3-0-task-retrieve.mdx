@@ -1,0 +1,41 @@
+---
+title: Retrieve task
+description: "Retrieve qwen/qwen-image-3.0 task status, generated image URLs, resource usage, and settled cost via /v1/tasks/{id}."
+updatedAt: '2026-09-07'
+section: Images
+group: Alibaba
+subgroup: qwen-image-3.0
+order: 84
+method: GET
+openapi: 'models-qwen-image-3-0.yaml#getTaskQwenImage30'
+source:
+  locale: zh-Hans
+  hash: 'sha256:f1822abbd4308f17'
+---
+
+Retrieve the status and output of a `qwen/qwen-image-3.0` task by task `id`. **Always returns HTTP `200`** regardless of whether generation has finished; inspect `status` to track progress.
+
+<Operation />
+
+## Polling cadence
+
+Image generation typically completes in 35–70 seconds. Wait 20 seconds after submission, then poll every 5–10 seconds.
+
+## Output fields
+
+Generated images are returned under `output.images`, each providing a temporary `url`—download files promptly for long-term storage. `output.videos` is always `[]` and must not be used to infer task modality.
+
+## Usage and cost fields
+
+Because this model is billed per image, all three token fields in `usage` are `0`. Read `cost` for the settled USD charge.
+
+## Retrieval endpoints compared
+
+| Retrieval endpoint | Response format | Recommended use case |
+|---|---|---|
+| [`GET /api/v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-retrieve) | DashScope native | DashScope SDKs that construct the polling URL automatically |
+| [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-task-retrieve) | Amux Tasks unified | **Recommended for new integrations**; includes `usage` and `cost` |
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

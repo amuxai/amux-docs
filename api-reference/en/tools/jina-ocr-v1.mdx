@@ -1,0 +1,40 @@
+---
+title: Jina OCR v1
+description: Endpoint contract, billing model, and request examples for the Jina AI vision OCR model (jina/jina-ocr-v1).
+updatedAt: '2026-11-24'
+section: Tools
+group: Jina AI
+order: 242
+method: POST
+openapi: 'models-jina-ocr-v1.yaml#chatJinaOcrV1'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1b3a31edf7ace8b8'
+---
+
+> **Endpoint notice**: `jina/jina-ocr-v1` is a vision-chat OCR model invoked via the OpenAI-compatible [Chat Completions](/api-reference/models/chat-completions) (`POST /v1/chat/completions`) endpoint using `image_url` and billed per **token** — it does **not** use `POST /v1/tools/ocr`. To upload multi-page PDFs or Office documents with per-page billing, use [DeepSeek OCR](/api-reference/tools/deepseek-ocr).
+
+Jina OCR v1 converts document scans, screenshots, research pages, and forms into clean Markdown text. It works out of the box with OpenAI SDKs, accepts public image URLs or Base64 Data URIs, and supports SSE streaming (`stream: true`).
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-ocr-v1` |
+| Aliases | `jina-ocr-v1` |
+| Endpoint | `POST /v1/chat/completions` (OpenAI-compatible multimodal messages) |
+| Input | `image_url` inside `messages[].content` (public URL or `data:image/...;base64,...`) with an optional text instruction |
+| Billing | Billed per input and output token; see the model detail page for live pricing |
+| Streaming | Supported (`stream: true`) |
+
+<Operation />
+
+## Usage notes
+
+- **Deterministic extraction**: Set `temperature: 0` and specify your desired structure in the text prompt (for example, extracting headings and tables as clean Markdown).
+- **Pairing with Jina Fetch**: For public web pages rather than local images, you can also pass `respond_with: "jina-ocr-v1"` to [Jina Fetch](/api-reference/tools/jina-fetch) (`POST /v1/tools/fetch`) so Jina renders and runs OCR automatically.
+- **Multi-page documents**: `jina/jina-ocr-v1` takes image inputs; if you have PDF, DOCX, or PPTX files, prefer [DeepSeek OCR](/api-reference/tools/deepseek-ocr), which supports direct file uploads up to 100 MiB and 1,000 pages.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Unreachable image URLs, malformed Base64 data URIs, or invalid message structures return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

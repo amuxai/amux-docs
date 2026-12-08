@@ -1,0 +1,93 @@
+---
+title: Create image
+description: "通过火山方舟（Volcengine Ark）原生接口 /api/v3/images/generations 调用 bytedance/seedream-5.5 同步生成图像，支持文生图、多图融合编辑、原生透明背景、最高 99 层图层拆分与富文本 OCR。"
+updatedAt: '2026-11-25'
+section: 图像
+group: Bytedance
+subgroup: seedream-5.5
+order: 96
+method: POST
+openapi: 'models-seedream-5-5.yaml#createSeedreamFiveFive'
+---
+
+调用 `bytedance/seedream-5.5` 同步生成图像。请求与响应均兼容火山方舟（Volcengine Ark）原生格式，将官方 SDK 的 `base_url` 指向平台网关即可直接调用。文生图、多图融合编辑、原生透明背景生成与图层拆分共用本端点。
+
+<Operation />
+
+## 尺寸规范（`size`）
+
+`size` 支持以下两种指定方式（不可混用）：
+
+- **分辨率档位**：`1K`、`1.5K` 或 `2K`（默认 `2K`，不支持 `4K`）；
+- **精确像素值**：`宽x高`，总像素范围 921,600–4,624,220，宽高比范围 1/16–16。
+
+启用图层拆分时，仅支持分辨率档位（`1K`、`1.5K`、`2K`）或 `auto`（默认 `auto`），不支持精确像素值。
+
+## 参考图与空间锚点编辑（`image` / `prompt`）
+
+通过 `image` 字段传入参考图：单张传字符串，多张传字符串数组（最多 10 张，单张大小 ≤ 30 MB）。支持公网可达的 HTTPS URL 及 `data:image/<格式>;base64,…`（格式名须小写）。省略 `image` 即为文生图。
+
+在图生图或多图融合编辑时，`prompt` 支持使用 0–1000 归一化整数坐标标记局部操作区域：
+
+- **矩形框锚点**：`<bbox>x1 y1 x2 y2</bbox>`（指定需要替换、修改或重绘的局部区域）；
+- **单点锚点**：`<point>x y</point>`（指定目标主体或摆放焦点）。
+
+## 原生透明背景（`background`）
+
+`seedream-5.5` 原生支持 RGBA 透明与半透明通道生成（如玻璃器皿、薄纱、光效贴纸、UI 图标等），文生图（不传参考图）与 1–10 张参考图编辑均可使用：
+
+- `auto`（默认）：由模型根据提示词语义自动决定是否生成透明背景；
+- `transparent`：强制生成带 Alpha 通道的透明背景 PNG（未传 `output_format` 时自动采用 `png`，不可与 `output_format: "jpeg"` 同用）；
+- `opaque`：强制输出不透明背景。
+
+`background` 不可与 `layer_decomposition: true` 同时传入。
+
+## 图层拆分与富文本 OCR（`layer_decomposition`）
+
+设置 `layer_decomposition: true` 可将单张输入图像拆分为 **1 张底图 + 最多 99 个独立透明图层**，并通过 `layer_decomposition_options` 控制拆分粒度与文字识别：
+
+- `image` 须传入**恰好 1 张** PNG 或 JPEG 图像，建议分辨率 ≥ 512 × 512；
+- `prompt` 为可选项，用于指定需提取的目标元素；省略时由模型自动识别主体、文字与背景；
+- `layer_decomposition_options.max_images` 控制最大输出图像总数（含底图与全部拆分图层），整数范围 `2`–`100`，默认 `30`；
+- `layer_decomposition_options.text_recognition` 设为 `true`（默认 `false`）时，规整文字图层将在 `data[].text_recognition` 中额外返回富文本 OCR 结果，包含完整文本 `text`、逐行边界框 `lines[].bounding_box` 以及分段排版样式 `lines[].runs[].style`（近似字体族 `similar_font_family`、前景色 `foreground_color`、粗体、斜体、下划线、删除线、投影与半透明标记）；
+- 响应 `data` 数组中，底图的 `z_index` 为 `0`（格式遵循 `output_format`），拆分图层从 `1` 开始递增且固定输出含透明通道的 `png`；
+- `bounding_box.normalized` 为 0–1000 的整数坐标，像素级合成还原时建议优先使用 `bounding_box.absolute`。
+
+图层拆分适用于海报、电商主图、插画、版式设计稿等元素边界清晰的图像；若输入图像过于复杂无法拆分，将返回 `400` 错误且不产生费用。
+
+## 其他参数
+
+| 参数 | 说明 |
+|---|---|
+| `watermark` | 右下角「AI 生成」水印。平台默认关闭（`false`），传入 `true` 开启 |
+| `output_format` | 输出编码格式：`png`（默认）或 `jpeg` |
+| `optimize_prompt_options.mode` | 提示词优化模式：`standard`（默认，构图与细节质量更高）或 `fast`（耗时更短）；两档单价相同 |
+| `response_format` | `url`（默认）或 `b64_json`（仅返回 Base64 字符串，不返回 `url`） |
+
+本模型不支持 `n`、`seed` 与流式输出；常规生成请求每次输出 1 张图像。
+
+## 响应耗时
+
+同步连接将在全部图像生成完成后一次性返回：文生图与图生图通常耗时 15–60 秒，高图层数拆分与 OCR 通常耗时 60–150 秒。如需避免长时间保持 HTTP 连接，请改用异步接口 [Amux Tasks](/api-reference/images/seedream-5-5-task)。
+
+## 计费说明
+
+本模型按**输入参考图张数 + 输出图像张数 × 分辨率档位**计费，不按 Token 计费。输出计费档位按每张生成图像的实际总像素面积确定：总像素 ≤ 2,601,123（约 260 万像素，涵盖 `1K`、`1.5K`）归入低档，超过 2,601,123 像素归入高档（`2K`）。图层拆分模式下，底图与每个拆分图层按各自实际像素面积分别核定档位计费；输入参考图按张计费。
+
+输出计费张数以响应中的 `usage.generated_images` 为准；`output_tokens` 与 `total_tokens` 为按面积折算的参考值，不参与计费。具体单价请参见[模型详情页](/models/bytedance/seedream-5.5)与定价页。
+
+请求受理时按预计上限冻结额度（图层拆分按 `layer_decomposition_options.max_images` 或默认 30 张预授权），完成后按实际用量结算并释放差额；失败请求不产生费用。
+
+## 调用方式对比
+
+| 调用方式 | 端点路径 | 说明 |
+|---|---|---|
+| 火山方舟原生（本页） | `POST /api/v3/images/generations` | 同步调用；返回火山方舟原生响应格式 |
+| OpenAI 兼容 | [`POST /v1/images/generations`](/api-reference/models/create-image) | 同步调用；返回 OpenAI 响应格式并附带 `amux` 扩展元数据 |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/seedream-5-5-task) | 异步调用；立即返回任务 ID，支持 Webhook 回调 |
+
+三种方式共享同一套路由、计费与任务记录，本页所列模型参数在三种方式下均一致生效。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

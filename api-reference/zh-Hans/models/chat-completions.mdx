@@ -1,0 +1,26 @@
+---
+title: Create Chat Completion
+description: OpenAI Chat Completions 兼容端点，支持使用官方 SDK 调用任意兼容该协议的模型。
+updatedAt: '2026-09-01'
+section: 模型端点
+group: OpenAI 兼容
+order: 10
+method: POST
+openapi: 'gateway.yaml#createChatCompletion'
+---
+
+兼容 OpenAI Chat Completions 协议的对话生成端点。使用 OpenAI 官方 SDK 或兼容客户端时，只需将 `base_url` 与 API 密钥配置为 Amux AI 即可调用。
+
+下表列出主要请求参数及其取值范围、跨协议转换行为与前置条件。未单独列出的扩展字段在同协议直连路由上通常按上游默认行为透传；跨协议转换或命中平台过滤规则时可能被移除。
+
+<Operation />
+
+## 模型与协议兼容性
+
+本端点支持调用平台上所有开放 Chat Completions 协议的模型，不限于 OpenAI 模型。各模型支持的协议入口以模型详情页为准。
+
+向不支持本协议的模型发起请求将直接返回错误，不会静默切换至其他协议入口。跨协议参数映射规则见[文本协议转换](/api-reference/protocol-conversion)。
+
+## 错误处理
+
+错误响应遵循 OpenAI 标准错误结构，`type` 枚举值与重试策略见[错误与重试](/api-reference/errors)。

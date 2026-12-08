@@ -1,0 +1,248 @@
+# Gemini generateContent 图像生成接口规范（简体中文）
+#
+# OpenAPI 单个 path + method 仅支持定义一个操作，而 `POST /v1beta/models/{model}:generateContent`
+# 在 gateway.yaml 中已用于文本对话请求，因此图像生成请求单独拆分至本文件。
+# 结构须与 ../en/gateway-image.yaml 完全一致。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Gemini `generateContent` 图像生成接口规范。与对话接口共用同一路径，通过 `responseModalities` 区分输出模态。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    geminiKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+      description: 在控制台创建的 Amux AI API 密钥（Google Gemini SDK 默认鉴权请求头）。
+
+paths:
+  '/v1beta/models/{model}:generateContent':
+    post:
+      operationId: generateContentImage
+      x-amux-sdk: google
+      summary: 生成图像
+      description: >-
+        兼容 Google Gemini `generateContent` 协议，用于调用支持图像输出的模型。与文本生成共用同一端点，通过 `generationConfig.responseModalities` 控制是否返回图像。
+
+        本接口与 `/v1/images/generations`、`/v1/tasks` 遵循统一的计费、参数支持与产物留存规则：
+
+        - **计费规则**：按所选模型及供应商的公布费率结算（按张或按 token 计费），与调用协议无关；
+        - **产物留存**：生成的图像会同步保存至对象存储，并在响应的 `amux.images` 中返回访问链接。产物链接具有时效性，如需长期保存请及时下载；
+        - **参数兼容**：超出当前模型支持范围的参数将被忽略并在 `amux.notes` 中说明，不会直接拒绝请求。
+
+        **不支持流式传输**：图像生成模型不支持 `:streamGenerateContent`（调用将返回 `400`），请使用 `:generateContent`。
+
+      security:
+        - geminiKey: []
+
+      parameters:
+        - name: model
+          in: path
+          required: true
+          description: >-
+            规范模型 ID（路径参数）。`厂商/模型` 中的斜杠 `/` 请勿进行 URL 编码转义。
+          schema: { type: string }
+          example: google/gemini-3-pro-image
+        - name: Content-Type
+          in: header
+          required: true
+          description: 固定为 `application/json`。
+          schema: { type: string, default: application/json }
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents, generationConfig]
+              properties:
+                contents:
+                  type: array
+                  description: >-
+                    输入内容数组，包含文本提示词（`parts[].text`）与可选参考图（`parts[].inline_data`，原始 Base64 编码，不含 `data:` 前缀）。文生图与图生图共用本端点，由是否传入参考图区分。
+                  items:
+                    type: object
+                    description: 单轮对话内容对象。多轮输入按数组顺序排列，图像生成请求通常仅包含单轮输入。
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                        description: 消息角色。`user` 表示用户输入，`model` 表示模型历史输出。单轮请求可省略。
+                      parts:
+                        type: array
+                        description: 当前轮次的内容片段数组，按顺序生效，可同时包含文本与参考图。
+                        items:
+                          type: object
+                          description: 单个内容片段，包含 `text` 或 `inline_data`。
+                          properties:
+                            text:
+                              type: string
+                              description: 文本提示片段。同一轮中的多个 `text` 片段按顺序拼接。
+                            inline_data:
+                              type: object
+                              description: 内联参考图像数据。仅支持内联字节与 Files API 引用，不支持直接传入外部 URL。
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: image/png
+                                  description: 图像 MIME 类型，例如 `image/png`、`image/jpeg`、`image/webp`。
+                                data:
+                                  type: string
+                                  description: 原始 Base64 编码的图像字节（不含 `data:` 前缀）。
+                generationConfig:
+                  type: object
+                  required: [responseModalities]
+                  description: >-
+                    生成配置参数，通过 `responseModalities` 与图像尺寸配置控制图像输出。
+
+                    尺寸配置同时支持 `imageConfig` 与 `responseFormat.image` 两种等价结构；两者同时传入时以 `imageConfig` 中的同名字段为准。
+                  properties:
+                    responseModalities:
+                      type: array
+                      items: { type: string, enum: [TEXT, IMAGE] }
+                      description: >-
+                        输出模态列表。图像生成必填 `["TEXT", "IMAGE"]`；未包含 `"IMAGE"` 时仅返回文本。
+                      example: [TEXT, IMAGE]
+                    imageConfig:
+                      type: object
+                      description: >-
+                        图像尺寸与分辨率配置（推荐写法）。各子字段均为可选，未指定时使用模型默认值。
+                      properties:
+                        aspectRatio:
+                          type: string
+                          description: >-
+                            输出画面宽高比。支持的具体取值因模型而异，请参阅对应模型文档。超出模型支持范围的取值将被忽略并在 `amux.notes` 中说明，同时回退为模型默认值。
+                          example: '16:9'
+                        imageSize:
+                          type: string
+                          enum: ['512', '1K', '2K', '4K']
+                          description: >-
+                            输出分辨率档位。支持的档位因模型而异，请参阅对应模型文档。
+                          example: 2K
+                    responseFormat:
+                      type: object
+                      description: >-
+                        与 `imageConfig` 等价的兼容尺寸配置结构。与 `imageConfig` 同时提供时以 `imageConfig` 为准。
+                      properties:
+                        image:
+                          type: object
+                          description: 图像尺寸配置对象。各子字段均为可选，未指定时使用模型默认值。
+                          properties:
+                            aspectRatio:
+                              type: string
+                              description: >-
+                                输出画面宽高比。支持的具体取值因模型而异，请参阅对应模型文档；超出模型支持范围的取值将被忽略并在 `amux.notes` 中说明。
+                              example: '16:9'
+                            imageSize:
+                              type: string
+                              enum: ['512', '1K', '2K', '4K']
+                              description: >-
+                                输出分辨率档位。支持的档位因模型而异，请参阅对应模型文档。
+                              example: 2K
+                tools:
+                  type: array
+                  description: >-
+                    联网搜索工具配置。传入 `[{ "google_search": {} }]`（同时兼容 SDK 序列化的 `googleSearch`）。仅部分图像模型支持联网搜索；不支持的模型将忽略该参数并在 `amux.notes` 中说明。联网搜索按 `groundingMetadata.webSearchQueries` 去重后的非空检索词条数计费。在 `/v1/images/*` 或 `/v1/tasks` 端点中对应参数为 `web_search: true`。
+                  items: { type: object }
+
+      responses:
+        '200':
+          description: 图像生成成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    description: >-
+                      生成候选列表。图像（`inlineData`）与说明文本（`text`）在 `content.parts` 中交错排列。
+                    items:
+                      type: object
+                      description: 单个候选结果。本接口单次返回一个候选对象。
+                      properties:
+                        content:
+                          type: object
+                          description: 候选输出内容。
+                          properties:
+                            parts:
+                              type: array
+                              description: >-
+                                输出内容数组，图像与文本可能交错出现，解析时请遍历完整数组以获取全部产物。
+                              items:
+                                type: object
+                                description: 单个输出项，`text` 为文本说明，`inlineData` 为生成图像。
+                                properties:
+                                  text:
+                                    type: string
+                                    description: 模型输出的文本说明（可能为空）。
+                                  inlineData:
+                                    type: object
+                                    description: 内联返回的生成图像。
+                                    properties:
+                                      mimeType:
+                                        type: string
+                                        example: image/png
+                                        description: 生成图像的 MIME 类型。
+                                      data:
+                                        type: string
+                                        description: Base64 编码的图像字节（不含 `data:` 前缀）。
+                        groundingMetadata:
+                          type: object
+                          description: 启用联网搜索时返回的检索元数据。按去重后的非空 `webSearchQueries` 条数计费。
+                          properties:
+                            webSearchQueries:
+                              type: array
+                              description: 模型实际执行的搜索查询词列表，去重后的非空条数即为计费次数。
+                              items: { type: string, description: 单条搜索查询词。 }
+                  usageMetadata:
+                    type: object
+                    description: >-
+                      本次调用的 token 用量统计。`candidatesTokensDetails` 将图像输出 token 与文本输出 token 分别列出，按各自单价分项计费。
+                    properties:
+                      promptTokenCount:
+                        type: integer
+                        description: 输入 token 总数（含文本提示词与参考图像）。
+                      candidatesTokenCount:
+                        type: integer
+                        description: 输出 token 总数（含图像输出 token）。
+                      totalTokenCount:
+                        type: integer
+                        description: 输入与输出 token 总数之和。
+                      promptTokensDetails:
+                        type: array
+                        description: 按模态拆分的输入 token 明细。
+                        items:
+                          type: object
+                          description: 单个模态的 token 用量。
+                          properties:
+                            modality:
+                              type: string
+                              example: TEXT
+                              description: 模态类型（`TEXT` 或 `IMAGE`）。
+                            tokenCount:
+                              type: integer
+                              description: 该模态对应的 token 数。
+                      candidatesTokensDetails:
+                        type: array
+                        description: >-
+                          按模态拆分的输出 token 明细。图像与文本输出 token 单价不同，账单按此明细分别计费。
+                        items:
+                          type: object
+                          description: 单个模态的 token 用量。
+                          properties:
+                            modality:
+                              type: string
+                              example: IMAGE
+                              description: 模态类型（`TEXT` 或 `IMAGE`）。
+                            tokenCount:
+                              type: integer
+                              description: 该模态对应的 token 数。

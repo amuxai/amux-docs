@@ -1,0 +1,79 @@
+---
+title: Create image
+description: '通过 /v1/images/generations 调用 minimax/minimax-h3-image-highspeed 同步高速生成图像，兼顾低延迟与最高 4K（20MP）分辨率。'
+updatedAt: '2026-11-23'
+section: 图像
+group: MiniMax
+subgroup: minimax-h3-image-highspeed
+order: 109
+method: POST
+openapi: 'models-minimax-h3-image-highspeed.yaml#createMiniMaxH3ImageHighspeed'
+---
+
+调用 `minimax/minimax-h3-image-highspeed` 执行同步高速文生图。Highspeed 版本在保持与 MiniMax H3 Image 完全一致的参数能力与最高 4K（20MP）分辨率的同时显著降低生成延迟，适合交互式创作与高吞吐实时预览场景。
+
+若优先考虑单张生成成本性价比，可选用标准版 [minimax-h3-image](/api-reference/images/minimax-h3-image-create)。本模型当前不支持流式输出。
+
+<Operation />
+
+## 尺寸与分辨率档位
+
+输出尺寸支持以下两种方式，**二者不可混用**（传入具体像素串 `size` 时不能同时传入 `aspect_ratio`、`area` 或 `image_size`，否则返回 `400`）：
+
+1. **比例 + 面积档位（推荐）**：通过 `aspect_ratio`（`"auto"` 或 `"X:Y"`，X、Y 为 1–300 的整数，比值介于 `1:3` – `3:1`）搭配 `area` / `image_size`（`1K`、`2K` 或 `4K`）指定。
+2. **精确像素尺寸**：通过 `size` 传入 `"宽x高"`（例如 `"2720x1536"`、`"4096x4096"`），需同时满足总像素介于 **655,360 – 20,000,000** 之间且宽高比介于 **1:3 – 3:1** 之间。
+
+> **默认分辨率为 `4K`**：当请求未指定 `size` 与 `area` / `image_size` 时，上游默认按 **`4K`**（约 16.6 MP）生成。若用于常规预览或控制单次成本，建议显式传入 `area: "1K"` 或 `"2K"`。
+
+常用比例对应的参考像素规格如下：
+
+| 宽高比 | `1K`（约 1 MP） | `2K`（约 4 MP） | `4K`（默认，约 16.6 MP） |
+|---|---|---|---|
+| `1:1` | `1024x1024` | `2048x2048` | `4096x4096` |
+| `16:9` / `9:16` | `1344x768` / `768x1344` | `2720x1536` / `1536x2720` | `5440x3072` / `3072x5440` |
+| `4:3` / `3:4` | `1152x864` / `864x1152` | `2304x1728` / `1728x2304` | `4608x3456` / `3456x4608` |
+| `3:2` / `2:3` | `1248x832` / `832x1248` | `2496x1664` / `1664x2496` | `4992x3328` / `3328x4992` |
+| `21:9` / `9:21` | `1568x672` / `672x1568` | `3136x1344` / `1344x3136` | `6272x2688` / `2688x6272` |
+
+## 提示词优化与原生参数别名
+
+网关同时接受 MiniMax 官方原生字段名与平台跨模型标准字段名：
+
+| 能力 | MiniMax 原生字段 | 平台跨模型别名 | 优先级与说明 |
+|---|---|---|---|
+| 面积档位 | `area`（`1K` / `2K` / `4K`） | `image_size` | 同时传入时以 `image_size` 为准 |
+| 提示词优化 | `disable_prompt_enhanced`（默认 `false`） | `prompt_extend`（默认 `true`） | 二者语义相反；同时传入时以 `prompt_extend` 为准 |
+| AIGC 水印 | `aigc_watermark`（默认 `false`） | `watermark`（默认 `false`） | 同时传入时以 `watermark` 为准 |
+
+关闭提示词优化（`disable_prompt_enhanced: true` 或 `prompt_extend: false`）时需满足两项官方限制：
+
+1. **必须显式指定固定尺寸**：须传入具体像素 `size` 或非 `"auto"` 的 `aspect_ratio`，否则网关直接返回 `400`；
+2. **提示词长度限制**：关闭优化后，上游对单次提示词的长度上限为 **4,096 Token**。
+
+## 输出格式、返回形式与批量部分成功
+
+- **`output_format`**：支持 `jpeg`（默认）、`png` 与 `webp`（传入 `jpg` 会自动归一化为 `jpeg`）。
+- **`response_format`**：支持 `url`（默认，返回平台托管链接，链接具有时效性，请及时下载保存）与 `b64_json`（返回 Base64 字符串）。选择 `b64_json` 时受总像素上限限制（`n × 单图像素`）：PNG 不超过 **20,000,000** 像素，JPEG / WebP 不超过 **80,000,000** 像素，超出直接返回 `400`。
+- **批量部分成功**：当 `n > 1` 且批次中个别图像未通过安全审查时，上游返回 `200` 并在响应中包含其余成功项；网关会在 `data` 与 `amux.images` 中保留成功项及其原始索引，并将失败项的序号与原因记录在 `amux.notes` 中。若全部图像均失败，网关返回对应错误状态码且不计费。
+
+## 超时、非幂等与异步建议
+
+上游超时上限为 **600 秒**，且 MiniMax 上游生成操作**非幂等**；同步超时或连接中断时网关**不会**自动重试以免重复扣费。对于 4K 或批量生成任务，建议优先使用异步端点 [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task)。
+
+## Token 计量与官方参考
+
+本模型按 **Token** 结算（输入文本 Token + 输出图像 Token；2K / 4K 档输出图像 Token 约等于 `width × height ÷ 1024`，**1K 档按约 4,096 Token 保底**，与 2K 档相近）。
+
+## 官方价格参考
+
+以下为 MiniMax 海外官方（`platform.minimax.io`）公开的 Highspeed 档位按量基准单价，仅供估算参数量级参考，**并非平台实时收费**；平台实际单价与优惠请以模型详情页和定价页为准。
+
+| 计费项 | MiniMax 官方海外公开价（每百万 Token） |
+|---|---|
+| 输入文本 Token | $2.30 / 1M |
+| 输入图像 Token（编辑场景） | $3.00 / 1M |
+| 输出图像 Token | $7.60 / 1M |
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

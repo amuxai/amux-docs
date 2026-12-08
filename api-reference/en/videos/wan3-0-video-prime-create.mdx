@@ -1,0 +1,67 @@
+---
+title: Create video
+description: 'Create an asynchronous video task with alibaba/wan3.0-video-prime in the Alibaba Model Studio schema; compatible with DashScope SDKs.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: Wan3.0 Video Prime
+order: 85
+method: POST
+openapi: 'models-wan3-0-video-prime.yaml#videoWan30VideoPrime'
+source:
+  locale: zh-Hans
+  hash: 'sha256:983d40d386166bb3'
+---
+
+Submit an asynchronous video generation task with `alibaba/wan3.0-video-prime` using the **Alibaba Model Studio nested schema** (`input.*` / `parameters.*`). Existing DashScope SDK clients can connect directly by pointing `base_url` at the gateway host.
+
+This model is the **high-speed tier** of its generation and accepts the exact same parameter schema as its sibling tier; see the [video synthesis protocol guide](/api-reference/models/create-video-synthesis) for a tier comparison.
+
+<Operation />
+
+## Asynchronous Execution and Retrieval
+
+This endpoint executes asynchronously, returning HTTP `200` (matching Alibaba Model Studio) and an Amux AI task ID in `output.task_id`. Because video generation typically takes several minutes, `Prefer: wait` (capped at 90 seconds) will generally return before completion; use polling or `webhook_url` callbacks instead.
+
+Query task status through either retrieval endpoint (both read the same task record):
+
+- [Retrieve video task (Alibaba Model Studio schema)](/api-reference/videos/wan3-0-video-prime-retrieve)
+- [Retrieve task (Amux Tasks unified schema)](/api-reference/videos/wan3-0-video-prime-task-retrieve) (includes `usage` and `cost`)
+
+## Input Media Constraints
+
+Each item in `input.media` declares its role via `type`. Per-role count, format, and size limits are documented under `input.media[].type` in the parameter reference above.
+
+Requests violating any of the following combination rules return HTTP `400`:
+
+1. **Keyframes and reference media are mutually exclusive**: `first_frame` / `last_frame` cannot be combined with any `reference_*` item;
+2. **`file` and `link` are mutually exclusive**;
+3. **Keyframe count limits**: at most one `first_frame` and one `last_frame`; up to 10 `reference_image` items are supported.
+
+All media URLs must be publicly accessible HTTPS URLs (`oss://` URIs and Base64 image payloads are unsupported; non-HTTPS or private-network URLs return HTTP `400`). Maximum 24 media items per request.
+
+## Parameter Notes
+
+- **Provide `prompt`, `media`, or both**: First-frame image-to-video requests may omit `prompt` entirely; do not pass an empty string when no text prompt is needed. Prompts support Chinese and English up to 20,000 characters (excess characters are truncated automatically).
+- **`duration` domain**: Valid values are `2`–`30` or `-1` (smart duration); `0` and `1` are rejected with HTTP `400`.
+- **`audio` and frame rate**: Enabling or disabling audio does not change the per-second rate. Output frame rate is fixed at 30fps.
+
+## Billing and Quota Reservation
+
+Video generation produces no tokens and is billed at **output resolution tier rate × billed seconds**:
+
+```
+billed seconds = reference video input seconds + actual output video seconds
+```
+
+Keyframes, reference images, and reference audio are not billed separately; only reference video duration is added to billed seconds at the output resolution tier rate.
+
+Quota is reserved at submission against the upper bound and settled against actual usage upon completion:
+
+- **`duration: -1` (smart duration)**: Reserves against a **30-second** upper bound. Accounts with insufficient balance to cover 30 seconds receive HTTP `402`; pass an explicit `duration` to reduce the reservation.
+- **Requests with reference video**: Input and output bounds are reserved independently at submission and settled against actual seconds upon completion, releasing any unused balance.
+- **Failed, canceled, or timed-out tasks**: Not billed, and reserved quota is released in full. Current per-tier rates are listed in the [model catalog](/models).
+
+## Error Handling
+
+Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

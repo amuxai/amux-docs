@@ -1,0 +1,41 @@
+---
+title: DeepSeek ASR
+description: Audio format requirements, language support, billing rules, and request examples for DeepSeek ASR (deepseek/deepseek-asr).
+updatedAt: '2026-11-24'
+section: Audio
+group: DeepSeek
+order: 76
+method: POST
+openapi: 'models-deepseek-asr.yaml#toolAsrDeepSeek'
+source:
+  locale: zh-Hans
+  hash: 'sha256:09bbc92e468eb0ad'
+---
+
+DeepSeek ASR (official `/v1/tools/asr` endpoint) transcribes short audio clips with high accuracy, automatically detecting 20+ languages (including mixed-language speech) and returning both the transcript and millisecond-precision audio duration.
+
+Invoke it through the [Speech to Text](/api-reference/models/audio-transcriptions) (`POST /v1/tools/asr`) endpoint with `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `deepseek/deepseek-asr` |
+| Aliases | `deepseek-asr` |
+| Audio formats | 16-bit PCM WAV (8000 / 16000 / 22050 / 24000 / 32000 / 44100 / 48000 Hz; mono or stereo, left channel only for stereo), Ogg Opus |
+| Auto-detected languages (21) | Chinese, Cantonese, English, Japanese, Korean, German, French, Spanish, Portuguese, Italian, Russian, Arabic, Hindi, Indonesian, Vietnamese, Thai, Turkish, Malay, Filipino, Polish, Hungarian |
+| Input limits | Max 8 MiB file size; max 120 seconds audio duration |
+| Billing | Billed per second of input audio from `duration_ms` (partial seconds rounded up); see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+- **Recommended transcoding**: If your source audio is MP3/M4A or larger than 8 MiB, transcode it with `ffmpeg` to 16 kHz mono 16-bit PCM WAV or Ogg Opus before uploading for optimal accuracy and speed.
+- **Audio longer than 120 seconds**: Split recordings exceeding 120 seconds on silence boundaries client-side and submit segments sequentially or in parallel.
+- **Ceiling-to-second billing**: For example, `duration_ms: 2450` (2.45 s) is billed as `3` seconds; `duration_ms: 0` or failed requests incur no charge.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Missing `file`, unsupported audio codecs, files larger than 8 MiB, or clips exceeding 120 seconds return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

@@ -1,0 +1,89 @@
+---
+title: Create video generation
+description: 兼容 MiniMax 视频生成 v2 接口，支持在单一 content 数组中传入提示词与多模态参考素材。
+updatedAt: '2026-09-06'
+section: 模型端点
+group: MiniMax
+order: 40
+method: POST
+openapi: 'gateway.yaml#createVideoGeneration'
+---
+
+兼容 MiniMax 视频生成 v2 接口。现有 MiniMax 客户端只需将 `base_url` 指向 Amux AI 即可直接调用，请求与响应结构与官方接口保持一致。
+
+<Operation />
+
+## 支持的模型
+
+| 模型 ID | 支持分辨率 | 支持时长 | 支持模式 | 输入素材计费 |
+|---|---|---|---|---|
+| `minimax/minimax-h3` | `768P`、`2K` | 4–15 秒 | 文生视频、首尾帧、多模态参考 | 是 |
+| `minimax/minimax-h3-max` | `480P`、`768P` | **5**–15 秒 | 文生视频、首尾帧（不支持多模态参考） | 否 |
+
+各模型的详细参数约束与计费单价请参阅专属文档：
+[MiniMax H3](/api-reference/videos/minimax-h3-create) ·
+[MiniMax H3 Max](/api-reference/videos/minimax-h3-max-create)。
+
+> **注意**：`minimax-h3-max` 不支持传入参考图、参考视频或参考音频（传入将在提交时返回错误），且最短支持时长为 **5 秒**（而非 4 秒）。
+
+## 请求结构说明（与百炼协议对比）
+
+从百炼兼容端点 [`POST /api/v1/services/aigc/video-generation/video-synthesis`](/api-reference/models/create-video-synthesis) 迁移时，请注意以下三项结构差异：
+
+### 1. 文本提示词必填
+
+即使已提供首帧图像，`content` 数组中仍必须包含至少一条非空的 `text` 提示词项。
+
+### 2. `type` 与 `role` 字段区分
+
+| 维度 | 百炼协议 | MiniMax v2 协议（本端点） |
+|---|---|---|
+| 素材位置 | `input.media[]` | `content[]`（与文本提示词同级） |
+| 素材用途字段 | `type` | **`role`** |
+| `type` 字段含义 | 素材用途 | **媒体编码类型**（`text`、`image_url`、`video_url`、`audio_url`） |
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "人物缓步走向镜头" },
+    { "type": "image_url", "role": "first_frame", "url": "https://…/a.png" },
+    { "type": "video_url", "role": "reference_video", "url": "https://…/b.mp4" }
+  ]
+}
+```
+
+媒体项中的 **`role` 为必填字段**，省略将直接返回 `400` 错误。
+
+### 3. 支持首尾帧与参考素材组合（仅 `minimax-h3`）
+
+在 `minimax-h3` 上，首尾帧可与多模态参考素材组合传入，各角色数量上限如下：
+
+| 素材角色 `role` | 数量与时长上限 |
+|---|---|
+| `first_frame` / `last_frame` | 各最多 1 张 |
+| `reference_image` | 最多 9 张 |
+| `reference_video` | 最多 3 段（单段 2–15 秒，总时长 ≤ 15 秒） |
+| `reference_audio` | 最多 3 段 |
+
+## 提示词指代素材方式
+
+MiniMax 模型不使用 `[Image 1]` 等占位符语法；如需在提示词中指定参考某项输入素材，请直接使用自然语言描述（例如「人物动作参考第一段视频」）。
+
+## 计费规则
+
+除输出视频时长外，`minimax-h3` 对输入参考视频与参考图单独计费：
+
+| 计费维度 | `minimax-h3` | `minimax-h3-max` |
+|---|---|---|
+| 生成视频 | 输出视频秒数 × 输出分辨率档位单价 | 输出视频秒数 × 输出分辨率档位单价 |
+| 参考视频 | **输入视频时长（秒）× 输出分辨率档位单价** | 不适用（不支持参考视频） |
+| 参考图 | 按输入张数计费 | 不计费 |
+| 参考音频 | 不额外计费 | 不额外计费 |
+
+注意：参考视频的单价档位取决于本次请求的**输出分辨率档位**，与输入视频自身的分辨率无关。
+
+提交任务时按用量上界预留额度（15 秒输出视频；若包含参考视频则额外加计 15 秒输入视频；参考图按实际传入张数预留），完成后按上游实际返回的用量结算并释放差额。
+
+## 任务 ID
+
+提交成功后返回的 `task_id` 为 Amux AI 任务 ID，可同时用于统一查询端点 [`GET /v1/tasks/{id}`](/api-reference/models/get-task) 与 [MiniMax 兼容查询端点](/api-reference/models/get-video-generation-task)。

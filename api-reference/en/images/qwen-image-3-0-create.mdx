@@ -1,0 +1,51 @@
+---
+title: Create image
+description: "Generate or edit images synchronously with qwen/qwen-image-3.0 using the native Alibaba Model Studio (DashScope) schema."
+updatedAt: '2026-09-07'
+section: Images
+group: Alibaba
+subgroup: qwen-image-3.0
+order: 80
+method: POST
+openapi: 'models-qwen-image-3-0.yaml#imageQwenImage30'
+source:
+  locale: zh-Hans
+  hash: 'sha256:cad581953249a111'
+---
+
+Generate images synchronously with `qwen/qwen-image-3.0` using the **native nested Alibaba Model Studio (DashScope) schema** (`input.*` / `parameters.*`). Existing DashScope clients only need `base_url` pointed to the gateway.
+
+This endpoint is **synchronous**: the HTTP connection remains open until image generation completes (typically 35–70 seconds).
+
+<Operation />
+
+## Text-to-image and image-to-image
+
+Both text-to-image generation and image-to-image editing use this endpoint: omit `image` items in `content` for text-to-image, or include `image` items for image-to-image editing with the same parameters.
+
+Up to **3 reference images** are supported as public HTTPS URLs or inline `data:image/png;base64,...` data URLs, billed per input image.
+
+## Calling methods compared
+
+| Method | Endpoint | Delivery | Recommended use case |
+|---|---|---|---|
+| DashScope native (sync) | [`POST …/multimodal-generation/generation`](/api-reference/images/qwen-image-3-0-create) | Synchronous (35–70 s) | Existing DashScope synchronous clients with sufficient timeout budgets |
+| DashScope native (async) | [`POST …/image-generation/generation`](/api-reference/images/qwen-image-3-0-create-async) | Returns `task_id` | Existing DashScope asynchronous clients avoiding long-held connections |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/qwen-image-3-0-task) | Returns `id` + optional webhook | **Recommended for new integrations**; vendor-neutral |
+
+All three methods share the same routing, pricing, pre-authorization, and task persistence, differing only in request format and delivery mode.
+
+### Synchronous timeout considerations
+
+If any reverse proxy, API gateway, or HTTP client along a synchronous request path times out before generation finishes (35–70 seconds), the connection closes before the response arrives while completed generation is still billed. Use an asynchronous endpoint for latency-tolerant production workloads.
+
+## Billing
+
+Billed **per image**, not per token (all three token fields in `usage` are `0`). Billable items are **input reference images** and **output images**; prompt text is not billed. For unit prices, see the model page and pricing page.
+
+- **Flat output rate**: Output images from `qwen/qwen-image-3.0` are priced uniformly across resolutions; `size` changes image dimensions without affecting the per-image output rate.
+- **Pre-authorization & settlement**: An upper-bound hold is reserved upon acceptance (`402` if workspace balance is insufficient) and settled against actual usage upon completion, releasing any unused difference. Failed and expired tasks are not charged.
+
+## Errors
+
+Error responses follow the native Alibaba Model Studio schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

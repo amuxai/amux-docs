@@ -1,0 +1,113 @@
+---
+title: Create Seedream image
+description: Generate images synchronously in the Volcengine Ark v3 schema, supporting text-to-image, multi-image editing, native RGBA transparency, 99-layer decomposition, and rich-text OCR.
+updatedAt: '2026-11-25'
+section: Model endpoints
+group: Bytedance
+order: 52
+method: POST
+openapi: 'gateway.yaml#createSeedreamImage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:f8f86e1b40c8b4a8'
+---
+
+Synchronous image generation endpoint compatible with the native Volcengine Ark v3 API (`/api/v3/images/generations`). Existing Volcengine Ark SDKs and clients can integrate directly by pointing `base_url` to Amux AI.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Dimensions | Max reference images | Native RGBA transparency | Layer decomposition & OCR | Prompt optimization | Pricing model |
+|---|---|---|---|---|---|---|
+| `bytedance/seedream-5.5` | `1K` / `1.5K` / `2K` or `WxH` | Up to 10 | Text-to-image & image-to-image (`auto` / `transparent` / `opaque`) | Up to 99 layers + rich-text OCR | `standard` / `fast` | Per image, two resolution tiers |
+| `bytedance/seedream-5.0-pro` | `1K` / `1.5K` / `2K` or `WxH` | Up to 10 | Single alpha input image only | Up to 16 layers | `standard` / `fast` | Per image, two resolution tiers |
+| `bytedance/seedream-5.0-flash` | `1K` / `1.5K` / `2K` or `WxH` | Up to 10 | Single alpha input image only | Up to 16 layers | `standard` only | Per image, flat rate |
+
+See the model pages for complete parameter specifications and examples: [seedream-5.5](/api-reference/images/seedream-5-5-create), [seedream-5.0-pro](/api-reference/images/seedream-5-0-pro-create), [seedream-5.0-flash](/api-reference/images/seedream-5-0-flash-create).
+
+## Comparison with `/v1/images/generations`
+
+Both endpoints serve the Seedream models and support Volcengine Ark parameters (`size`, `watermark`, `background`, `layer_decomposition`, `layer_decomposition_options`, `optimize_prompt_options`). Only the outer request/response envelope differs:
+
+| Aspect | `/v1/images/generations` | This endpoint (`/api/v3/images/generations`) |
+|---|---|---|
+| Request and response schema | OpenAI Images compatible | Volcengine Ark v3 native |
+| `model` in response | Amux AI canonical model ID | Upstream model ID |
+| `amux` metadata block | Included (`cost` and task ID) | Omitted |
+| Target clients | OpenAI ecosystem SDKs | Volcengine Ark SDKs |
+
+## Watermark behavior
+
+Watermarks default to disabled (`watermark: false`) on Amux AI. Pass `watermark: true` to include a watermark in the bottom-right corner.
+
+## Parameter validation rules
+
+The following invalid combinations fail synchronously with `400` at submission without creating a task or reserving credits:
+
+1. Enabling `layer_decomposition: true` without providing exactly 1 reference `image`, combining it with `background`, pairing it with an explicit pixel `size` (tier presets or `auto` only), or setting `layer_decomposition_options.max_images` outside the integer range `2`–`100`.
+2. Providing more than 10 reference images.
+3. Combining `background: "transparent"` with `output_format: "jpeg"`, or using `background: "transparent"` on `seedream-5.0` models without providing exactly 1 reference `image` (`seedream-5.5` supports transparent backgrounds for both text-to-image and multi-reference image-to-image).
+
+## Layer decomposition and rich-text OCR response
+
+When `layer_decomposition: true` is enabled, `data[0]` contains the composite base image (`z_index: 0`), followed by individual extracted transparent PNG layers (`z_index` incrementing from `1`). Enabling `layer_decomposition_options.text_recognition: true` on `bytedance/seedream-5.5` additionally populates `text_recognition` on regular text layers:
+
+```json
+{
+  "data": [
+    { "url": "https://…/task_x-0.png", "size": "2048x2048", "output_format": "png", "z_index": 0 },
+    {
+      "url": "https://…/task_x-1.png",
+      "size": "836x336",
+      "output_format": "png",
+      "z_index": 1,
+      "bounding_box": { "absolute": [0, 0, 836, 336], "normalized": [0, 0, 1000, 268] },
+      "name": "Headline text",
+      "description": "Large white promotional headline text",
+      "text_recognition": {
+        "text": "SUMMER",
+        "lines": [
+          {
+            "bounding_box": { "absolute": [0, 0, 836, 336], "normalized": [0, 0, 1000, 268] },
+            "runs": [
+              {
+                "text": "SUMMER",
+                "style": {
+                  "similar_font_family": "TikTok Sans",
+                  "foreground_color": "#FFFFFF",
+                  "bold": true,
+                  "italic": false,
+                  "shadow": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "usage": { "generated_images": 2, "input_images": 1 }
+}
+```
+
+- The base image honors `output_format`; extracted layers are always returned as transparent `png` files.
+- `bounding_box.normalized` uses `0`–`1000` integer coordinates; use `bounding_box.absolute` for exact pixel placement onto the base image.
+- Both the base image and every extracted layer count toward billed images, totaled in `usage.generated_images`.
+
+## Response format and retention
+
+`response_format` defaults to `url`, returning hosted download URLs; setting `b64_json` returns inline base64 strings and omits `url`. Hosted output URLs have a limited retention period — download any outputs requiring permanent storage promptly.
+
+## Billing
+
+Seedream requests are billed per generated image and per input reference image rather than per token. `seedream-5.0-flash` uses a single per-image rate across dimensions, while `seedream-5.5` and `seedream-5.0-pro` bill across two tiers based on each output image's pixel count:
+
+| Output pixel count | Pricing tier |
+|---|---|
+| ≤ 2,601,123 pixels (`1K`, `1.5K`, ~2.60 MP) | Standard tier |
+| > 2,601,123 pixels (`2K`) | High-resolution tier |
+
+Submitting a request reserves credits up to the upper-bound cost (`max_images` or 30 images by default on `seedream-5.5` when layer decomposition is enabled; 17 images on `seedream-5.0` models) and settles against actual generated count upon completion, releasing any difference. Insufficient balance returns `402`; failed requests incur no charge.
+
+`output_tokens` and `total_tokens` in the response are area-derived reference metrics from upstream and do not affect billing. Because the native Ark response omits cost fields, submit tasks via [`POST /v1/tasks`](/api-reference/models/create-task) if you need to read `cost` programmatically.

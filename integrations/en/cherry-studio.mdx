@@ -1,0 +1,79 @@
+---
+title: Cherry Studio
+seoTitle: 'Add a Custom Provider in Cherry Studio: Every Model via Amux AI'
+description: Add an OpenAI-type provider in Cherry Studio pointing to Amux AI to automatically fetch all available models.
+updatedAt: '2026-11-12'
+group: Best practices
+order: 80
+icon: cherrystudio
+source:
+  locale: zh-Hans
+  hash: 'sha256:da6b58da0b3d1667'
+---
+
+To connect Cherry Studio to Amux AI, open **Settings → Model Provider**, add an OpenAI-type provider with the API host `{{BASE_URL}}`, enter your Amux AI key, and click **Manage**. All available models are fetched automatically without entering model IDs manually.
+
+Cherry Studio is a desktop multi-model chat client.
+
+## 1. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 2. Add the provider
+
+Go to **Settings → Model Provider** and click **Add**:
+
+| Field | Value |
+|---|---|
+| Provider name | `Amux` (display label only; any name works) |
+| Provider type | **OpenAI** |
+| API key | Your Amux AI key |
+| API host | `{{BASE_URL}}` |
+
+Ensure there is no leading or trailing whitespace when pasting the key. Whitespace is the most common cause of failure at this step and typically surfaces as an "invalid key" error.
+
+## 3. Fetch the model list
+
+Save the provider and click **Manage** to fetch available models. Cherry Studio queries `/v1/models` and populates every model accessible to your key along with pricing and context-length metadata.
+
+## 4. Verification
+
+Select a model from the list, start a new conversation, and send a test message.
+
+## Choosing models
+
+Each entry uses a canonical model ID (for example, `anthropic/claude-opus-5`) and is **not limited to OpenAI models**. Claude, Gemini, and other supported models can also be called over the OpenAI protocol. For parameter differences in cross-protocol requests, see [protocol conversion compatibility](/api-reference/protocol-conversion).
+
+A model may be served by multiple providers at different rates. Cherry Studio does not differentiate between them, and requests are routed according to your configured routing strategy. To pin a specific provider, manually add a suffixed model ID (for example, `anthropic/claude-opus-5:anthropic`). See the [API reference](/api-reference#model-identifiers).
+
+## FAQ
+
+### Which models are available after connecting?
+
+All models accessible to your API key appear in the list—including Claude, GPT, Gemini, DeepSeek, and Qwen—identified by their canonical IDs.
+
+### Do I need separate accounts with each model vendor?
+
+No. A single Amux AI key grants access to all supported models, billed from your Amux AI credit balance at the rates listed on the model page.
+
+### How do newly added models appear in the list?
+
+The model list is a point-in-time snapshot. When new models are added, click **Manage** in the provider settings to refresh the list.
+
+## Troubleshooting
+
+### Model list fails to load
+
+Verify the **API host** field first. Cherry Studio appends request paths to this value, so it must be `{{BASE_URL}}` including `/v1`. Then verify your API key and network connectivity.
+
+### "Invalid key" error
+
+This is most often caused by extra whitespace or newline characters copied with the key. Re-copy the key, trim any leading or trailing spaces, and confirm the key is enabled in the console with sufficient workspace balance.
+
+### A single model fails while others succeed
+
+Verify that your workspace has sufficient balance and confirm the model is still available. Because the local list is a snapshot and does not auto-refresh when models are retired, click **Manage** to refresh it.
+
+### Separating spend by project
+
+Create a separate Amux AI key for each project and add each key as an independent provider in Cherry Studio. Usage is tracked per key and cannot be split retroactively.

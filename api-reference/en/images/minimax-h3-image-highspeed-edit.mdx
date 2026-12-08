@@ -1,0 +1,64 @@
+---
+title: Create image edit
+description: 'Edit and fuse 1–16 reference images at high speed with minimax/minimax-h3-image-highspeed via /v1/images/edits.'
+updatedAt: '2026-11-23'
+section: Images
+group: MiniMax
+subgroup: minimax-h3-image-highspeed
+order: 110
+method: POST
+openapi: 'models-minimax-h3-image-highspeed.yaml#createMiniMaxH3ImageHighspeedEdit'
+source:
+  locale: zh-Hans
+  hash: 'sha256:998bd3713d378556'
+---
+
+Edit, restyle, or fuse 1–16 reference images synchronously with `minimax/minimax-h3-image-highspeed`.
+
+This endpoint accepts two request encodings:
+
+1. **`application/json` (native MiniMax format, shown in the parameter table below)**: Pass `images: [{ "image_url": "..." }]` with public HTTPS image URLs or base64 data URLs.
+2. **`multipart/form-data` (OpenAI SDK compatible)**: Upload local binary files under `image` or `image[]` and pass remaining parameters as text form fields.
+
+Streaming output and mask-based inpainting (`mask`) are not supported on this model.
+
+<Operation />
+
+## Reference image requirements
+
+Reference images are **required** in both JSON and multipart modes and are subject to the following limits (exceeding any limit returns `400`):
+
+| Constraint | `application/json` (`images`) | `multipart/form-data` (`image` / `image[]`) |
+|---|---|---|
+| Count | **1 – 16 images** | **1 – 16 images** |
+| Format | Public `https://` URL or base64 data URL (`data:image/jpeg;base64,...` / `png` / `webp`) | Binary image files |
+| Size limit | Total encoded reference images ≤ **60 MiB** (within upstream's 64 MiB request cap) | ≤ **25 MiB** per file; ≤ **60 MiB** total encoded |
+
+> Public HTTPS URLs are validated for public reachability (private/reserved addresses are rejected) and fetched directly by upstream without counting against the request payload limit, making them ideal for high-resolution multi-image edits.
+
+## Prompt enhancement requirement
+
+MiniMax's image editing endpoint **always applies prompt enhancement**. Passing `disable_prompt_enhanced: true` or `prompt_extend: false` on an edit request is rejected with HTTP `400`.
+
+## Dimensions, output format, and aliases
+
+Dimension and format rules match [Create image](/api-reference/images/minimax-h3-image-highspeed-create):
+
+- Accepts either exact pixel `size` (655,360–20,000,000 pixels, aspect ratio 1:3–3:1) or `aspect_ratio` + `area` / `image_size` (`1K` / `2K` / `4K`, default **`4K`**); the two forms cannot be combined.
+- Supports `output_format` (`jpeg` default / `png` / `webp`), `response_format` (`url` default / `b64_json`), and `aigc_watermark` / `watermark` (default `false`).
+
+## Token metering and billing
+
+Image edits settle at Highspeed rates across three token categories:
+
+- **Input text tokens**: Editing instructions plus prompt-enhanced expansion tokens.
+- **Input image tokens**: Visual tokens billed for the submitted reference images (reserved at an upper bound per reference image on acceptance and settled against actual upstream usage upon completion).
+- **Output image tokens**: Approximately `width × height ÷ 1024` per succeeded output image at 2K / 4K, with a **~4,096-token floor per image at 1K** (comparable to 2K).
+
+## Asynchronous editing
+
+For 4K multi-image or batch edits, submit the same JSON or `multipart/form-data` payload to [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task).
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

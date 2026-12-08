@@ -1,0 +1,148 @@
+# Anthropic-format model list specification (English)
+#
+# `GET /v1/models` selects the response format based on authentication headers.
+# Because OpenAPI permits only one operation per path + method, the Anthropic response
+# format is documented in this separate specification.
+# Structure must match ../zh-Hans/models-anthropic.yaml identically.
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model list specification in Anthropic response format. Shares the `/v1/models` path with the OpenAI format, distinguished by request headers.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+    description: Production
+
+components:
+  securitySchemes:
+    anthropicKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: >-
+        Amux AI API key created in the console (sent natively by Anthropic SDKs). Using `Authorization: Bearer` instead returns the OpenAI response format.
+
+  schemas:
+    Error:
+      type: object
+      description: Standard Anthropic error response object.
+      properties:
+        type: { type: string, example: error, description: Always `error`. }
+        error:
+          type: object
+          description: Error details.
+          properties:
+            type: { type: string, example: authentication_error, description: Error type identifier. }
+            message: { type: string, example: invalid x-api-key, description: Human-readable error message. }
+
+paths:
+  /v1/models:
+    get:
+      operationId: listAnthropicModels
+      summary: List models
+      description: Returns all currently available models in Anthropic's response format.
+
+      security:
+        - anthropicKey: []
+
+      parameters:
+        - name: anthropic-version
+          in: header
+          required: true
+          description: >-
+            Anthropic API version header. Required alongside `x-api-key` to select the Anthropic response format; sending `x-api-key` alone returns the OpenAI format.
+          schema: { type: string, default: '2023-06-01' }
+
+      responses:
+        '200':
+          description: Returns all currently available models. Results are returned unpaginated in a single response with `has_more` set to `false`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    description: List of model objects.
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          example: claude-opus-5
+                          description: 'Model identifier for API requests: the bare model name without vendor prefix, or the canonical ID when no bare name is assigned. Both forms are accepted in requests.'
+                        canonical_id:
+                          type: string
+                          example: anthropic/claude-opus-5
+                          description: 'Canonical model ID (`vendor/model`). Amux AI extension field.'
+                        type:
+                          type: string
+                          example: model
+                          description: Object type. Always `model`.
+                        display_name:
+                          type: string
+                          example: Claude Opus 5
+                          description: Human-readable display name.
+                        created_at:
+                          type: string
+                          example: '2026-01-01T00:00:00.000Z'
+                          description: Timestamp when the model was listed, in RFC 3339 format.
+                        max_input_tokens:
+                          type: integer
+                          example: 200000
+                          description: Maximum input context window in tokens.
+                        max_tokens:
+                          type: integer
+                          example: 64000
+                          description: Maximum output tokens per request.
+                        capabilities:
+                          type: object
+                          description: >-
+                            Model capability flags formatted as `{ supported: boolean }`, covering `thinking`, `image_input`, and `structured_outputs`.
+                        model_type:
+                          type: string
+                          example: chat
+                          description: 'Model category, e.g. `chat`, `image`, `video`, `audio`, `embedding`, `rerank`, `decision`. Amux AI extension field.'
+                        status:
+                          type: string
+                          enum: [active, deprecated]
+                          example: active
+                          description: 'Model lifecycle status (`active` or `deprecated`). Amux AI extension field.'
+                        protocols:
+                          type: array
+                          items: { type: string, example: anthropic_messages, description: 'Protocol identifier, e.g. `anthropic_messages`, `openai_chat`.' }
+                          description: Entry protocols that can invoke this model across currently reachable providers. Amux AI extension field.
+                        aliases:
+                          type: array
+                          items: { type: string }
+                          description: Additional model identifiers accepted in requests besides `id`, including the canonical ID. Amux AI extension field.
+                        pricing:
+                          type: object
+                          description: >-
+                            Discounted starting price per billing component, including unit and currency. Amux AI extension field.
+                        providers:
+                          type: array
+                          items: { type: object }
+                          description: >-
+                            Providers serving this model, including per-provider context limits (`context_length`, `max_output`), supported `protocols`, pricing, and supported parameters. Amux AI extension field.
+                  first_id:
+                    type: string
+                    example: claude-opus-5
+                    description: ID of the first model in `data`.
+                  last_id:
+                    type: string
+                    example: gpt-5.6
+                    description: ID of the last model in `data`.
+                  has_more:
+                    type: boolean
+                    default: false
+                    description: Whether additional pages exist. Always `false`.
+
+        '401':
+          description: Missing or invalid API key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

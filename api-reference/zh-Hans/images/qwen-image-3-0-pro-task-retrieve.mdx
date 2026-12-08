@@ -1,0 +1,38 @@
+---
+title: Retrieve task
+description: "通过统一任务接口查询 qwen/qwen-image-3.0-pro 任务状态、输出图像、资源用量与实际扣费。"
+updatedAt: '2026-09-07'
+section: 图像
+group: Alibaba
+subgroup: qwen-image-3.0-pro
+order: 89
+method: GET
+openapi: 'models-qwen-image-3-0-pro.yaml#getTaskQwenImage30Pro'
+---
+
+根据提交任务时返回的 `id` 查询 `qwen/qwen-image-3.0-pro` 任务状态与结果。**无论任务是否完成均返回 HTTP `200`**，请通过响应中的 `status` 字段判断任务进度。
+
+<Operation />
+
+## 轮询建议
+
+图像生成通常耗时 35–70 秒。建议在提交任务 20 秒后开始查询，轮询间隔设为 5–10 秒。
+
+## 输出结果字段
+
+生成的图像列表位于 `output.images`，每项包含具有时效性的文件访问地址 `url`，如需长期保存请及时下载。`output.videos` 字段恒为空数组，不可用于判断任务模态。
+
+## 用量与计费字段
+
+本模型按图像张数计费，`usage` 中的三个 Token 字段恒为 `0`，实际结算金额记录在 `cost` 字段中。
+
+## 查询端点对比
+
+| 查询端点 | 响应格式 | 适用场景 |
+|---|---|---|
+| [`GET /api/v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-retrieve) | 百炼原生格式 | 供自动拼接查询路径的 DashScope 客户端使用 |
+| [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-task-retrieve) | Amux Tasks 统一格式 | **推荐新接入使用**，包含 `usage` 与 `cost` |
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

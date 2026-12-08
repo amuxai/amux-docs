@@ -1,0 +1,38 @@
+---
+title: Retrieve video task
+description: '按 Sand.ai 原生 v2 响应格式查询 sandai/magi-2 任务状态与成片下载链接。'
+updatedAt: '2026-12-02'
+section: 视频
+group: Sand.ai
+subgroup: MAGI-2
+order: 146
+method: GET
+openapi: 'models-magi-2.yaml#videoTaskMagi2'
+---
+
+按 **Sand.ai 原生 v2 查询格式**（`GET /v2/generations/{id}`）查询 `sandai/magi-2` 任务状态与输出视频地址，响应始终返回官方 5 个顶层字段 `{ id, status, output, error, createdAt }` 并附带 `Cache-Control: no-store`。
+
+<Operation />
+
+## 与统一任务查询端点的关系
+
+本端点与[统一任务查询端点](/api-reference/videos/magi-2-task-retrieve)（`GET /v1/tasks/{id}`）读取同一任务实例，无论任务是通过 `/v2/generations`、`/api/v3/contents/generations/tasks` 还是 `/v1/tasks` 创建，均可用同一个任务 ID 查询。
+
+由于 Sand.ai 原生 v2 响应结构不含用量与扣费字段，如需程序化获取实际输出秒数与结算费用（`cost`），请调用[统一任务查询端点](/api-reference/videos/magi-2-task-retrieve)。
+
+## 任务状态与计费
+
+任务进行中与进入终态后均返回 HTTP `200`，通过 `status` 字段判断任务生命周期：
+
+| `status` | 含义 | 计费说明 |
+|---|---|---|
+| `queued` | 排队中 | 额度已预留 |
+| `processing` | 生成或审核中 | 额度已预留 |
+| `succeeded` | 生成完成，成片地址位于 `output.videoUrl` | 按实际输出秒数结算 |
+| `failed` | 生成失败或执行超时，错误详情位于 `error` | 不计费，预留额度全额释放 |
+| `canceled` | 任务已取消（单 `l`，与 Sand.ai 原生协议一致） | 视取消时机结算或释放 |
+
+## 轮询建议与成片下载
+
+- **轮询节奏**：建议提交后等待 15–20 秒开始首次轮询，之后每 10–15 秒查询一次，直至进入 `succeeded`、`failed` 或 `canceled` 终态。
+- **直接访问成片**：任务完成后，网关已自动将成片转存至 Amux AI 托管存储并返回签名直链 `output.videoUrl`（过期时间见 `output.urlExpiresAt`），播放器或下载客户端可直接访问该 URL，无需附带额外上游鉴权请求头。链接具有时效性，如需长期保存请及时下载。

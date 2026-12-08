@@ -1,0 +1,52 @@
+---
+title: Create task
+description: '通过统一异步任务入口提交 bytedance/seedance-2.0-mini 视频生成任务。'
+updatedAt: '2026-11-22'
+section: 视频
+group: Bytedance
+subgroup: Seedance 2.0 Mini
+order: 128
+method: POST
+openapi: 'models-seedance-2-0-mini.yaml#taskSeedance20Mini'
+---
+
+通过统一异步任务入口 `/v1/tasks` 提交 `bytedance/seedance-2.0-mini` 视频生成任务，文本提示词、输入素材与生成参数均平铺在顶层。
+
+<Operation />
+
+## 与火山方舟原生格式的对应关系
+
+两条入口的计费与预扣规则完全一致，仅请求与响应结构不同：
+
+| 项目 | [火山方舟原生格式](/api-reference/videos/seedance-2-0-mini-create) | 统一接口格式 |
+|---|---|---|
+| 提示词与素材 | `content[]` 数组 | `prompt` + `media[]` |
+| 素材用途字段 | `role` | `media[].type` |
+| 素材地址结构 | 嵌套 `<type>.url` | 平铺 `media[].url` |
+| 宽高比参数 | `ratio` | `aspect_ratio` |
+| 联网搜索 | `tools: [{ type: "web_search" }]` | 布尔 `web_search` |
+| 终端用户标识 | `safety_identifier` | `user` |
+| 终态回调地址 | `callback_url` | `webhook_url` |
+| 查询返回费用 `cost` | 无 | 有 |
+
+## 参数取值范围
+
+| 参数 | 取值说明 |
+|---|---|
+| `resolution` | `480p` / `720p`（不支持 `1080p` 与 `4k`） |
+| `duration` | `-1` 或 4–15 的整数 |
+| `aspect_ratio` | `adaptive` 或 6 种固定宽高比（首帧场景亦支持固定比例） |
+| 素材上限 | 首帧 1、尾帧 1、参考图 9、参考视频 3 段、参考音频 3 段（视频与音频单段 2–15 秒，各自总时长 ≤ 15 秒） |
+| 仅传参考音频 | 不支持（至少需包含 1 张参考图或 1 段参考视频） |
+| `output_format` | 不支持 |
+| `omni_reference_task_type` | 不支持 |
+
+`prompt` 为可选项，仅传入 `media` 时亦可提交任务。
+
+## 计费说明
+
+结算依据为 `usage.output_video_tokens`，`cost` 按该用量乘对应档位单价计算。参考图与参考音频不计费；**包含参考视频输入的请求整单适用更低的 token 单价**。
+
+## 查询任务结果
+
+提交成功后立即返回任务 `id`，请调用[统一查询接口](/api-reference/videos/seedance-2-0-mini-task-retrieve)异步轮询状态，或配置 `webhook_url` 接收终态回调通知。

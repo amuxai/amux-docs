@@ -1,0 +1,52 @@
+---
+title: Edit xAI video
+description: Edit an existing video from a text prompt in the native xAI schema (supported on x-ai/grok-imagine-video).
+updatedAt: '2026-09-13'
+section: Model endpoints
+group: xAI
+order: 62
+method: POST
+openapi: 'gateway.yaml#createXaiVideoEdit'
+source:
+  locale: zh-Hans
+  hash: 'sha256:08a35d4f7f582008'
+---
+
+Compatible with the native xAI video editing API, modifying an existing video clip according to a text prompt.
+
+<Operation />
+
+## Model availability
+
+Video editing is supported exclusively on `x-ai/grok-imagine-video`. `x-ai/grok-imagine-video-1.5` does not support video editing or extension and returns `400` on this endpoint.
+
+## Parameter comparison with video generation
+
+| Parameter | Video generation | Video editing (this endpoint) |
+|---|---|---|
+| `prompt` | Optional when media is supplied | **Required** (describes the target edit) |
+| `video` | Not accepted | **Required** (source video clip) |
+| `duration` | 1–15s | Not accepted (output length equals source length) |
+| `aspect_ratio` / `resolution` / `audio` | Accepted | Not accepted (all inherited from source video) |
+
+> **Source video length limit**: The input `video` may be at most **8.7 seconds** long; longer clips are rejected upstream.
+
+## Billing
+
+```
+total_cost = output_seconds × resolution_tier_rate
+           + source_video_seconds × input_video_per_second_rate
+```
+
+Edited output duration always matches the source video duration. The output resolution tier follows the source video (a `1080p` source is billed at the model's `720p` tier).
+
+## Official price reference
+
+The table below shows **xAI's public list prices** for order-of-magnitude estimation only and **does not represent Amux AI billing rates**. Refer to the model detail and pricing pages for actual Amux AI rates:
+
+| Resolution tier | Output video (per second) | Input video (per second) |
+|---|---|---|
+| 480p | $0.05 | $0.01 |
+| 720p | $0.07 | $0.01 |
+
+At public list rates, editing a 5-second `480p` clip is approximately `5 × 0.05 + 5 × 0.01 = 0.30` USD.

@@ -1,0 +1,32 @@
+---
+title: Get Sand.ai video task
+description: Retrieve the status and output video URL of an asynchronous task in the Sand.ai native v2 five-field schema.
+updatedAt: '2026-12-02'
+section: Model endpoints
+group: Sand.ai
+order: 66
+method: GET
+openapi: 'gateway.yaml#getSandaiVideoTask'
+source:
+  locale: zh-Hans
+  hash: 'sha256:cce4c716738f9482'
+---
+
+Compatible with the Sand.ai native v2 task retrieval endpoint (`GET /v2/generations/{id}`), always returning all five top-level fields `{ id, status, output, error, createdAt }` with `Cache-Control: no-store`.
+
+<Operation />
+
+## Task status
+
+| `status` | Meaning |
+|---|---|
+| `queued` | Task is queued and waiting to execute |
+| `processing` | Model is generating or running content moderation; continue polling |
+| `succeeded` | Completed; output video link is in `output.videoUrl` |
+| `failed` | Terminal failure; details are in `error` (expired tasks also map to `failed`) |
+| `canceled` | Task was canceled (single `l`, matching Sand.ai native v2) |
+
+## Output and usage
+
+- `output` is non-null only when `status` is `succeeded`, containing `videoUrl` (a direct MP4 link hosted and signed by Amux AI, readable without extra authorization headers) and `urlExpiresAt`; otherwise `output` is `null`.
+- The native v2 response schema does not include usage or billing fields. To inspect settled output seconds and cost programmatically, query [`GET /v1/tasks/{id}`](/api-reference/models/get-task). See the [MAGI-2 dedicated retrieval reference](/api-reference/videos/magi-2-retrieve) for additional details.

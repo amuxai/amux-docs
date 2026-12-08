@@ -1,0 +1,80 @@
+---
+title: DeepSeek Harness
+description: 在 DeepSeek Harness 的 settings.yaml 中配置 baseURL 与密钥环境变量即可接入 Amux AI。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 60
+icon: deepseek
+---
+
+DeepSeek Harness（命令行工具 `dsh`）使用 OpenAI 兼容协议，只需在配置文件中指定接口地址与密钥环境变量即可接入 Amux AI。
+
+## 一、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+将密钥导出为环境变量：
+
+```bash
+export AMUX_API_KEY=<你的 Amux 密钥>
+```
+
+建议写入 `~/.zshrc` 或 `~/.bashrc` 以持久化生效。
+
+## 二、配置
+
+编辑 `~/.dsh/settings.yaml`（如已设置 `DSH_HOME`，则编辑 `$DSH_HOME/settings.yaml`）：
+
+<ToolSnippet id="deepseek-harness" models={[]} />
+
+| 字段 | 说明 |
+|---|---|
+| `apiKeyEnv` | 填写**环境变量名称**，而非密钥值本身。若误填密钥值，客户端会将其作为变量名查找，导致空值并触发鉴权失败 |
+| `baseURL` | **必须包含 `/v1`** |
+
+## 三、启动
+
+```bash
+source ~/.zshrc
+dsh web
+```
+
+在模型选择器中选择目标模型，发送一条测试消息以确认连通性。
+
+## 选择模型
+
+模型名称需使用规范模型 ID。虽然工具名为 DeepSeek Harness，但**不限于 DeepSeek 模型**，`anthropic/claude-opus-5`、`openai/gpt-5.6` 等支持 OpenAI 协议的模型均可使用。
+
+如需锁定特定供应商或指定路由策略，可在模型 ID 后添加冒号及后缀，详见 [API 参考](/api-reference#模型标识)。
+
+## 故障排查
+
+### 鉴权失败
+
+请先确认 `apiKeyEnv` 填写的是环境变量名称而非密钥值本身，并检查变量是否已导出：
+
+```bash
+echo $AMUX_API_KEY
+```
+
+若输出正常，请确认密钥在控制台中处于启用状态且工作区余额充足。
+
+### 配置未生效
+
+执行 `source ~/.zshrc` 后重新打开终端，并确认配置文件路径为 `~/.dsh/settings.yaml`（若设置了 `DSH_HOME`，请确认修改的是 `$DSH_HOME/settings.yaml`）。
+
+### 使用代理时无法连接
+
+Node.js 默认不读取系统代理环境变量，需显式开启：
+
+```bash
+export NODE_USE_ENV_PROXY=1
+export HTTPS_PROXY=http://127.0.0.1:7890
+dsh web
+```
+
+请将端口号替换为实际代理端口。
+
+### 模型不可用
+
+请确认模型 ID 包含厂商前缀（例如 `deepseek/deepseek-v3.2`，而非 `deepseek-v3.2`），并确认目标模型支持 OpenAI 协议（以模型详情页为准）。

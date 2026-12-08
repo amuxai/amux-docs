@@ -1,0 +1,69 @@
+---
+title: Create image edit
+description: OpenAI Images edits 兼容图像编辑端点，支持上传参考图与蒙版，兼容官方 SDK 直接调用。
+updatedAt: '2026-09-01'
+section: 模型端点
+group: OpenAI 兼容
+order: 14
+method: POST
+openapi: 'gateway.yaml#createImageEdit'
+---
+
+兼容 OpenAI Images Edits 协议的图像编辑端点。请求采用 `multipart/form-data` 编码：参考图与蒙版作为文件上传，其余参数作为表单字段传入。
+
+<Operation />
+
+## 支持的模型与参数差异
+
+本端点当前支持十个模型：`gpt-image-2.6-flare`、`gpt-image-2.6-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2`、`gpt-image-1.5`、`x-ai/grok-imagine-image-2.0`、`x-ai/grok-imagine-image-quality`、`minimax/minimax-h3-image` 与 `minimax/minimax-h3-image-highspeed`。
+
+除[文生图端点](/api-reference/models/create-image)列出的差异外，各模型在编辑场景下还存在以下差异（下文「蒙版参数要求」仅适用于支持蒙版的 GPT-Image 系列；MiniMax H3 Image 系列除 `multipart/form-data` 外，还额外支持与 MiniMax 官方一致的 `application/json` 形态，通过 `images: [{ "image_url": "..." }]` 传入公网 URL 或 Base64 Data URL）：
+
+| 能力 / 参数 | gpt-image-2.6（flare / sunburst） | gpt-image-2.5（flare / sunburst） | gpt-image-2 | gpt-image-1.5 | grok-imagine-image-2.0 | grok-imagine-image-quality | minimax-h3-image（标准 / highspeed） |
+|---|---|---|---|---|---|---|---|
+| 请求编码 | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `application/json`（`images`）与 `multipart/form-data` |
+| `input_fidelity` | 不支持 | 不支持 | 不支持（默认高保真） | `high` / `low`（默认 `low`） | 不支持 | 不支持 | 不支持 |
+| `mask` 蒙版 | 支持（`adobe` 渠道不支持） | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
+| `markup` 涂鸦标注 | 支持（与 `mask` 互斥；`adobe` 渠道不支持） | 不支持 | 不支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| 参考图上限 | 最多 16 张 | 最多 16 张 | 最多 16 张 | 最多 16 张 | 最多 5 张 | 最多 3 张 | 最多 16 张 |
+
+> **兼容性说明**：GPT-Image-2.5 / 2.6 上游接口会直接拒绝 `input_fidelity` 字段。为便于从 `gpt-image-1.5` 平滑迁移，网关会在转发前自动移除不支持该字段的模型请求中的 `input_fidelity`，并记录于响应的 `amux.notes` 中。
+
+各模型的详细参数说明请参阅对应模型文档：
+[gpt-image-2.6-flare](/api-reference/images/gpt-image-2-6-flare-edit) ·
+[gpt-image-2.6-sunburst](/api-reference/images/gpt-image-2-6-sunburst-edit) ·
+[gpt-image-2.5-flare](/api-reference/images/gpt-image-2-5-flare-edit) ·
+[gpt-image-2.5-sunburst](/api-reference/images/gpt-image-2-5-sunburst-edit) ·
+[gpt-image-2](/api-reference/images/gpt-image-2-edit) ·
+[gpt-image-1.5](/api-reference/images/gpt-image-1-5-edit) ·
+[grok-imagine-image-2.0](/api-reference/images/grok-imagine-image-2-0-edit) ·
+[grok-imagine-image-quality](/api-reference/images/grok-imagine-image-quality-edit) ·
+[minimax-h3-image](/api-reference/images/minimax-h3-image-edit) ·
+[minimax-h3-image-highspeed](/api-reference/images/minimax-h3-image-highspeed-edit)。
+
+## Multipart 表单编码说明
+
+- 参考图作为文件字段上传，字段名支持 `image` 或 `image[]`（OpenAI 官方 SDK 单图使用 `image`，多图使用 `image[]`），最多支持 16 张，单张文件大小 ≤ 25 MB。
+- 其余控制参数通过普通表单文本字段传入（例如开启流式时传入字符串 `stream=true`）。
+
+## 蒙版参数要求
+
+使用 `mask` 进行局部重绘时需同时满足以下条件：
+
+1. **文件格式**：必须为包含 Alpha 透明通道的 PNG 图像，透明区域表示待重绘区域。
+2. **尺寸与体积**：宽高像素必须与原图完全一致，且文件体积小于 4 MB。
+3. **多图作用范围**：传入多张参考图时，蒙版仅作用于第一张参考图。
+
+`mask` 仅在同时传入参考图 `image` 时生效；若未提供参考图而单独上传 `mask`，网关会移除 `mask` 并在 `amux.notes` 中记录说明。
+
+## 计费说明
+
+除输出图像费用外，参考图按输入图像用量计入账单。提交请求时按单张参考图用量上界预留额度，生成完成后按上游返回的实际用量结算并释放差额。
+
+## 异步任务调用
+
+如需以异步方式执行图像编辑，可将相同的 `multipart/form-data` 参数提交至统一异步端点 [`POST /v1/tasks`](/api-reference/models/create-task)。
+
+## 错误处理
+
+错误响应遵循 OpenAI 标准错误结构，`type` 枚举值与重试策略见[错误与重试](/api-reference/errors)。

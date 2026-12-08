@@ -1,0 +1,63 @@
+---
+title: Retrieve task
+description: '通过统一任务接口查询 minimax/minimax-h3-image-highspeed 任务状态、输出图像链接、Token 用量与实际扣费。'
+updatedAt: '2026-11-23'
+section: 图像
+group: MiniMax
+subgroup: minimax-h3-image-highspeed
+order: 112
+method: GET
+openapi: 'models-minimax-h3-image-highspeed.yaml#getTaskMiniMaxH3ImageHighspeed'
+---
+
+根据任务 ID 查询 `minimax/minimax-h3-image-highspeed` 异步任务的执行状态、输出图像与结算账单。无论任务是否完成均返回 HTTP `200`，请通过 `status` 字段判断任务当前所处阶段。
+
+<Operation />
+
+## 轮询建议
+
+Highspeed 版本响应延迟显著低于标准版，建议提交任务后每 2–5 秒轮询一次；若希望单次请求直接等待结果，亦可在提交时携带 `Prefer: wait=60`，或通过 `webhook_url` 接收终态推送。
+
+## 成功响应示例
+
+```json
+{
+  "id": "task_01M8H3IMGHS000000000000001",
+  "status": "succeeded",
+  "model": "minimax/minimax-h3-image-highspeed",
+  "created_at": "2026-11-23T08:00:00Z",
+  "output": {
+    "images": [
+      {
+        "index": 0,
+        "url": "https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg"
+      }
+    ],
+    "videos": []
+  },
+  "usage": {
+    "input_tokens": 3500,
+    "output_tokens": 4080,
+    "total_tokens": 7580
+  },
+  "cost": "0.039058"
+}
+```
+
+## 输出产物与部分成功说明
+
+- 生成的图像位于 `output.images`；`output.videos` 字段恒为空数组，不可用于判断任务模态。
+- 托管图像链接 `url` 具有时效性，过期后将返回 `404`，如需长期保存请及时下载。
+- 当批量请求（`n > 1`）出现个别图像审核失败而其余成功时，任务状态仍为 `succeeded`，`output.images` 保留成功项及其原始 `index`，失败项原因会记录在顶层 `notes` 数组中。
+
+## 用量与费用
+
+进入终态后响应将携带 `usage` 与 `cost`：
+
+- `usage.input_tokens` 为输入文本 Token（含提示词优化扩写部分）与编辑参考图输入 Token 之和；
+- `usage.output_tokens` 为输出图像 Token 数；
+- `cost` 为本次任务的实际结算美元金额（按 Highspeed 档位的输入文本、输入图像、输出图像三项单价分别核算汇总）；失败或超时（`expired`）任务的 `cost` 为 `"0"`，预扣额度自动全额释放。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

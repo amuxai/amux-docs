@@ -1,0 +1,29 @@
+---
+title: Verify Key
+description: Return the identity and configured limits associated with an API key.
+updatedAt: '2026-10-29'
+section: Account & platform
+group: Amux AI native
+order: 5
+method: GET
+openapi: 'gateway.yaml#getMe'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1fcefcd14d1ab751'
+---
+
+Returns the identity and access limits associated with the current API key. This endpoint is free of charge and can be used during integration to verify API key validity and base URL configuration.
+
+<Operation />
+
+## Limit fields
+
+`limits` includes only constraints configured directly on the API key; unconfigured fields are omitted:
+
+| Field | Description |
+|---|---|
+| `rpm` | Maximum requests per minute |
+| `allowedModels` | Model allowlist for the key |
+| `spend` | Spend caps per period, represented as integer strings in nano-USD (10⁻⁹ USD); for example, `"20000000000"` equals 20 USD |
+
+Workspace-level model allowlists and spend limits are not included in this response. During request execution, both key-level and workspace-level limits apply, with the stricter limit taking precedence. To check remaining balances and quotas, call [Get Balance and Spend Limits](/api-reference/platform/credits).

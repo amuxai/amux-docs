@@ -1,0 +1,40 @@
+---
+title: Get xAI video task
+description: 兼容 xAI 视频任务查询接口，返回异步视频任务的状态、时长与产物地址。
+updatedAt: '2026-09-13'
+section: 模型端点
+group: xAI
+order: 61
+method: GET
+openapi: 'gateway.yaml#getXaiVideoTask'
+---
+
+兼容 xAI 原生视频任务查询接口，根据提交任务时返回的 `request_id` 查询任务状态与输出视频地址。
+
+<Operation />
+
+## 查询接口说明
+
+本端点用于兼容 xAI 官方客户端与 SDK 默认拼接的查询路径，与统一查询端点 [`GET /v1/tasks/{id}`](/api-reference/models/get-task) 查询同一任务实例，仅外层响应结构不同。
+
+## 状态说明
+
+| `status` | 含义 |
+|---|---|
+| `pending` | 任务排队或生成中，请继续轮询 |
+| `done` | 生成完成，输出视频地址位于 `video.url` |
+| `failed` | 任务终止，失败原因见 `error` 字段 |
+
+> **超时状态映射**：任务执行超时时，本端点统一归入终态 `failed` 返回（不单独返回 `expired` 枚举值），客户端按标准失败终态停止轮询即可。
+
+## 输出时长字段
+
+响应中的 `video.duration` 表示实际生成的输出视频秒数（视频延长模式下为新增片段秒数）。在图生视频场景下，该数值可能与请求时传入的 `duration` 不同，实际计费以该字段值为准。
+
+## 产物地址
+
+`video.url` 为可直接下载的输出视频链接（任务进入 `done` 状态时文件已就绪）。产物链接具有时效性，系统会定期清理过期文件，如需长期保存请及时下载至自有存储。
+
+## 用量与费用查询
+
+本端点的响应结构不包含用量与费用字段。如需通过 API 获取任务的 `usage` 与实际扣费金额 `cost`，请调用统一查询端点 [`GET /v1/tasks/{id}`](/api-reference/models/get-task) 或在控制台账单日志中查看。

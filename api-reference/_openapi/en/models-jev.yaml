@@ -1,0 +1,237 @@
+# Dedicated specification for typesafe/jev (English)
+#
+# Shares the `/v1/systemone` path with `gateway.yaml#createSystemOneEvaluation`.
+# Structure must match ../zh-Hans/models-jev.yaml identically.
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Dedicated API specification for `typesafe/jev`.
+servers:
+- url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    SystemOneQuestion:
+      title: Question
+      description: Structured evaluation question. `type` selects one of the three question schemas (`noul`, `choice`, or `score`); all three require `type` and `instructions` and define type-specific `criteria`.
+      oneOf:
+      - $ref: '#/components/schemas/NoulQuestion'
+      - $ref: '#/components/schemas/ChoiceQuestion'
+      - $ref: '#/components/schemas/ScoreQuestion'
+    NoulQuestion:
+      title: noul
+      type: object
+      description: Boolean probability question. Returns the probability (`0`–`1`) that the statement holds.
+      required:
+      - type
+      - instructions
+      properties:
+        type:
+          type: string
+          enum:
+          - noul
+          description: Question type. Always `noul`.
+        instructions:
+          oneOf: &id001
+          - type: string
+          - type: object
+          - type: array
+          description: Boolean statement to evaluate. Accepts a string, JSON object, or array; object fields and `state` fields can be referenced by name in backticks (e.g. `` `field` ``).
+          example: Does this message convey urgency?
+        criteria:
+          type: object
+          description: Optional rubric defining positive (near `1`) and negative (near `0`) conditions, including boundary cases.
+          properties:
+            'true':
+              oneOf: *id001
+              description: Condition under which the statement evaluates to true (near `1`).
+              example: Explicitly time-sensitive
+            'false':
+              oneOf: *id001
+              description: Condition under which the statement evaluates to false (near `0`).
+              example: No urgency expressed
+    ChoiceQuestion:
+      title: choice
+      type: object
+      description: Single-choice classification question. Selects one option from the defined set and returns the top option, per-option probabilities, and `confidence`.
+      required:
+      - type
+      - instructions
+      - criteria
+      properties:
+        type:
+          type: string
+          enum:
+          - choice
+          description: Question type. Always `choice`.
+        instructions:
+          oneOf: *id001
+          description: Classification or decision instruction. Accepts a string, JSON object, or array.
+          example: Which team should handle this?
+        criteria:
+          type: object
+          description: Map of option names to rubric descriptions (set to `null` when an option requires no additional description). Supports up to 255 options. Option names are returned verbatim as keys in `probabilities`.
+          additionalProperties: true
+          example:
+            billing: Payments, invoicing, refunds
+            technical: Bugs, outages, integrations
+    ScoreQuestion:
+      title: score
+      type: object
+      description: Ordered scale rating question. Evaluates `state` against an ordered rubric and returns a probability-weighted continuous score and `confidence`.
+      required:
+      - type
+      - instructions
+      - criteria
+      properties:
+        type:
+          type: string
+          enum:
+          - score
+          description: Question type. Always `score`.
+        instructions:
+          oneOf: *id001
+          description: Dimension to rate. Accepts a string, JSON object, or array.
+          example: How frustrated is the customer?
+        criteria:
+          type: array
+          items:
+            type: string
+          description: Ordered level descriptions from lowest to highest (`0` is the lowest level). Must contain 2 to 10 levels.
+          example:
+          - Calm
+          - Frustrated
+          - Very angry
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error details.
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: Error type identifier.
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: Human-readable error message.
+paths:
+  /v1/systemone:
+    post:
+      operationId: decisionJev
+      summary: Evaluate questions with Jev
+      description: |
+        Evaluates structured questions with `typesafe/jev` using the System One protocol. Compatible with the official TypeSafeAI SDKs when `base_url` is pointed to this gateway.
+
+        Only `model`, `state`, and `questions` are forwarded; any other top-level fields are stripped and listed in `amux.droppedParams` and the `x-amux-dropped-params` response header.
+      security:
+      - bearer: []
+      parameters:
+      - name: Content-Type
+        in: header
+        required: true
+        description: Always `application/json`.
+        schema:
+          type: string
+          default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - model
+              - state
+              - questions
+              properties:
+                model:
+                  type: string
+                  example: typesafe/jev
+                  description: 'Model identifier: canonical ID `typesafe/jev`, or one of its aliases (`jev-latest`, the official SDK default; `jev-preview`; `jev-1.13.0`). Pin `jev-1.13.0` when using calibrated confidence thresholds.'
+                state:
+                  oneOf: *id001
+                  description: 'Context data to evaluate: a string, JSON object, or JSON array (such as chat transcripts, business records, or application state). Use descriptive object keys and reference them in `questions` with backticks (e.g. `` `message` ``). Text only; image, audio, and video inputs are not supported.'
+                questions:
+                  type: object
+                  x-key-name: ‹question id›
+                  description: Map of caller-defined question IDs to question definitions. Answers are returned under the same keys. Question IDs are not passed to the model and do not affect inference. All questions in a request are evaluated in parallel against `state`.
+                  additionalProperties:
+                    $ref: '#/components/schemas/SystemOneQuestion'
+              example:
+                model: typesafe/jev
+                state:
+                  message: Hi, my Stripe integration has been failing for 3 days. Please help ASAP.
+                questions:
+                  department:
+                    type: choice
+                    instructions: Which team should handle `message`?
+                    criteria:
+                      billing: Payment or subscription issues
+                      technical: Bugs or integration problems
+                      sales: null
+                  frustration:
+                    type: score
+                    instructions: How frustrated does the customer appear?
+                    criteria:
+                    - Calm
+                    - Frustrated but civil
+                    - Very angry
+                  is_urgent:
+                    type: noul
+                    instructions: '`message` conveys urgency or time-sensitivity'
+      responses:
+        '200':
+          description: Evaluation succeeded. Returns one structured answer per question keyed by the request question IDs.
+          content:
+            application/json:
+              example:
+                model: jev-1.13.0
+                answers:
+                  department:
+                    type: choice
+                    choice: technical
+                    confidence: 0.95
+                    probabilities:
+                      billing: 0.03
+                      sales: 0.0
+                      technical: 0.97
+                  frustration:
+                    type: score
+                    score: 1.0
+                    confidence: 1.0
+                    legend:
+                      '0': Calm
+                      '1': Frustrated but civil
+                      '2': Very angry
+                    probabilities:
+                      '0': 0.0
+                      '1': 1.0
+                      '2': 0.0
+                  is_urgent:
+                    type: noul
+                    noul: 1.0
+                usage:
+                  input_tokens: 407
+                  output_tokens: 73
+        '400':
+          description: Malformed request body, question schema validation error (the message identifies the invalid field), or input exceeding context length limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

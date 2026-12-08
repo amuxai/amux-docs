@@ -1,0 +1,121 @@
+---
+title: Dify
+seoTitle: 'Connect Dify to Amux AI: Official Plugin & OpenAI-Compatible'
+description: Connect Dify to Amux AI with the official Dify Marketplace plugin (recommended) or the OpenAI-API-compatible plugin for LLMs, text embeddings, and rerankers.
+updatedAt: '2026-12-07'
+group: Best practices
+order: 90
+icon: dify
+source:
+  locale: zh-Hans
+  hash: 'sha256:69babe9f217bcfb4'
+---
+
+There are two ways to connect Dify to Amux AI. The **recommended** method is installing the official **Amux AI** plugin from the [Dify Marketplace](https://marketplace.dify.ai/plugin/amuxai/amuxai): paste your API key once to unlock all predefined LLMs, text embeddings, and rerankers. If you run a Dify version before 1.0.0 or operate in an air-gapped environment without Marketplace access, you can also add LLMs manually through the **OpenAI-API-compatible** plugin using `{{BASE_URL}}`.
+
+Dify is an open-source LLM application development platform supporting Chatflows, Workflows, Agents, and Knowledge Bases (RAG).
+
+## 1. Create an Amux AI key
+
+Create an API key (starts with `amux-`) on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 2. Option A: Official Amux AI plugin (recommended)
+
+The official plugin is published on the Dify Marketplace (source repository: [amuxai/dify-plugin-amuxai](https://github.com/amuxai/dify-plugin-amuxai)) and offers several advantages over a generic OpenAI-compatible wrapper:
+
+- **No base URL configuration & unbilled key verification**: Saving credentials validates your key against `GET /v1/me` without consuming tokens.
+- **Predefined models out of the box**: Ships active models across frontier LLMs, Jina text embeddings, and Jina rerankers with pre-configured context windows, max output caps, tool calling, vision, structured output, and streamed reasoning (`<think>`) metadata.
+- **Native RAG stack under one key**: Dedicated embedding batching with minimal Jina-compatible payloads and direct `/v1/rerank` support that preserves calibrated relevance scores—covering Agents and Knowledge Base retrieval with a single API key.
+- **Custom models & per-request routing suffixes**: Add newly released models by model ID without waiting for a plugin release.
+
+### 1. Install the plugin
+
+Open [Dify Marketplace — Amux AI](https://marketplace.dify.ai/plugin/amuxai/amuxai), or go to **Plugins → Explore Marketplace** in your Dify console, search for **Amux AI**, and click **Install** (requires Dify 1.0.0 or later).
+
+### 2. Configure your API key
+
+1. Go to **Settings → Model Providers**, locate **Amux AI**, and click **Setup**.
+2. Paste your Amux AI API key and click **Save**.
+
+Once saved, all predefined LLMs, text embedding models, and rerankers are immediately available across Dify apps and Knowledge Bases.
+
+### 3. Recommended RAG pairing for Knowledge Bases
+
+Select Amux AI's predefined Jina models directly in your Dify Knowledge Base settings:
+
+- **Text Embedding**: `jina/jina-embeddings-v5-text-small`, `jina/jina-embeddings-v5-text-nano`, or `jina/jina-embeddings-v4`
+- **Rerank**: `jina/jina-reranker-v3.5` or `jina/jina-reranker-v3`
+
+### 4. Custom models and per-request routing suffixes
+
+To call a newly launched model before the next plugin release or override routing per model entry, click **Add Model** on the Amux AI provider card:
+
+- **Model ID**: Enter a canonical model ID from the [model catalog](/models) (for example, `anthropic/claude-sonnet-5-5`) or a bare alias.
+- **Context size & capabilities**: Match the [model catalog](/models) values or keep the defaults for context size, upper bound for max tokens, tool calling, and vision support.
+- **Routing suffixes**: Once **allow request override** is enabled on your API key in the console, append a strategy suffix—or append a provider pin directly—to the model ID, for example:
+  - `anthropic/claude-sonnet-5-5:@price` (lowest price)
+  - `anthropic/claude-sonnet-5-5:@latency` (lowest time to first token)
+  - `anthropic/claude-sonnet-5-5:@reliability` (highest success rate)
+  - `anthropic/claude-sonnet-5-5:anthropic` (pin a specific upstream provider)
+
+See [Routing and failover](/docs/routing) and the [API reference](/api-reference#model-identifiers) for suffix rules and precedence.
+
+## 3. Option B: Direct setup with OpenAI-API-compatible
+
+Use the generic **OpenAI-API-compatible** plugin if you run a Dify version before 1.0.0, work in an offline environment without Marketplace plugins, or only want to register specific LLMs manually.
+
+> On Dify 1.0.0 and later, model providers are distributed as plugins. If **OpenAI-API-compatible** is not listed yet, install it from the Dify Marketplace first.
+
+### 1. Add an LLM
+
+Go to **Settings → Model Providers → OpenAI-API-compatible**, click **Add Model**, and enter the following values:
+
+| Field | Value |
+|---|---|
+| Model Type | **LLM** |
+| Model Name | Canonical model ID, e.g. `anthropic/claude-sonnet-5-5` or `openai/gpt-5.4` |
+| API Key | Your Amux AI key |
+| API endpoint URL | `{{BASE_URL}}` |
+| Completion mode | **Chat** |
+| Model context size | Context window from the [model catalog](/models) (for example, `200000`) |
+| Upper bound for max tokens | Max output tokens for the model (for example, `16384`) |
+| Function calling | Select **Tool Call** for tool-capable models |
+| Stream function calling | Select **Supported** for models that support streaming tool calls |
+| Vision Support | Select **Supported** for multimodal models |
+
+**Must include `/v1`**: The OpenAI-API-compatible plugin appends `/chat/completions` directly to the endpoint URL; omitting `/v1` returns 404.
+
+Model selection is **not limited to OpenAI models**—Claude, Gemini, DeepSeek, Qwen, and other supported models work over the same OpenAI endpoint. For cross-protocol parameter differences, see [protocol conversion compatibility](/api-reference/protocol-conversion).
+
+### 2. Note on Knowledge Base models (Text Embedding & Rerank)
+
+The generic `OpenAI-API-compatible` plugin sends OpenAI-specific fields (such as `encoding_format` and `user`) in single-chunk embedding requests, and may pass a null `top_n` or apply extra score normalization on rerank requests, reducing compatibility and indexing throughput with Jina-compatible endpoints.
+
+To use Amux AI's **Text Embedding** and **Rerank** models reliably in Dify Knowledge Bases, use the **official Amux AI plugin** above. For direct HTTP integration, see the [Rerank API reference](/api-reference/models/rerank).
+
+## 4. Verification
+
+1. Create a blank Chatbot or Chatflow in Dify, select your configured Amux AI model, and send a test message to verify streaming output.
+2. For Agents or tool-enabled workflows, run a prompt that invokes a tool (such as web search or a custom tool) to verify the tool-calling pipeline end to end.
+
+## 5. Troubleshooting
+
+### Key validation fails or returns an authentication error
+
+Confirm the API key starts with `amux-`, has no leading or trailing spaces or newlines, is enabled in the console, and belongs to a workspace with sufficient balance. When using `OpenAI-API-compatible`, also verify that **API endpoint URL** includes `/v1` (`{{BASE_URL}}`).
+
+### Errors when using routing suffixes such as `:@price`
+
+Amux AI keys lock sorting strategies by default and reject disallowed strategy suffixes rather than ignoring them silently. Enable **allow request override** on the key in the console before using `:@price`, `:@latency`, or other strategy suffixes. Strategy suffixes and provider pins (such as `:anthropic`) cannot be combined—see [Routing and failover](/docs/routing).
+
+### Authorization error on specific models
+
+Check whether your API key has a model allowlist configured in the Amux AI console. Requests to models outside that allowlist are rejected by the gateway.
+
+### Tool calling or image input does not work with OpenAI-API-compatible
+
+The generic plugin cannot auto-detect model capabilities. Enable **Tool Call** and **Vision Support** manually in the model form, or switch to the official Amux AI plugin where capabilities are pre-configured.
+
+### Splitting spend by app or environment
+
+Create a separate Amux AI key for each Dify app or environment (such as staging and production). Usage is aggregated per key and cannot be split retroactively.

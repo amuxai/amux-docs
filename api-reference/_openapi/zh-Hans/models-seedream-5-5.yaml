@@ -1,0 +1,760 @@
+# Doubao Seedream 5.5 模型专属接口规范（简体中文）
+#
+# 与 ../en/ 同名文件的结构必须逐键一致（仅文案不同），由 CI 校验。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Doubao Seedream 5.5 模型专属接口规范。端点路径兼容火山方舟（Volcengine Ark），支持文生图、多图融合编辑、原生 RGBA 透明底图、最高 99 层图层拆分及富文本 OCR。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Amux AI API 密钥。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象。提交任务与查询任务返回相同的结构。
+      properties:
+        id:
+          type: string
+          example: task_01M5CWPZEAJ6FRGPDM1G7G1V29
+          description: |
+            任务唯一标识符，用于查询任务结果及检索日志。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`queued` 与 `running` 为进行中状态；`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且结果不可获取；该状态不产生费用，预授权冻结额度已自动释放。
+        model:
+          type: string
+          example: bytedance/seedream-5.5
+          description: |
+            本次任务使用的模型 ID，原样回显请求中传入的值。
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-11-25T09:00:00Z'
+          description: |
+            任务提交时间（RFC 3339 格式）。
+        output:
+          type: object
+          description: |
+            任务输出结果，仅当 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                生成的图像列表。图像任务请读取此字段；启用图层拆分时，第一项为底图，其后每项对应一个独立透明图层。
+              items:
+                type: object
+                description: |
+                  单张输出图像。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      图像在本次结果中的序号，从 0 开始。
+                  url:
+                    type: string
+                    example: https://cdn.amux.ai/gen/20261125/task_01M5CWPZEAJ6FRGPDM1G7G1V29-0.png
+                    description: |
+                      图像文件访问地址（底图格式遵循 `output_format`，图层固定为 PNG）。链接具有时效性，如需长期保存请及时下载。
+                  layer:
+                    type: object
+                    description: |
+                      图层元数据，仅在图层拆分模式下返回，常规图像生成不包含此字段。
+                    properties:
+                      zIndex:
+                        type: integer
+                        description: |
+                          图层叠放顺序。底图为 `0`，拆分图层从 `1` 开始递增。
+                      role:
+                        type: string
+                        enum: [background, layer]
+                        description: |
+                          图像角色类型：底图（`background`）或拆分图层（`layer`）。
+                      bboxAbsolute:
+                        type: array
+                        items: { type: integer }
+                        description: |
+                          图层在底图画布上的像素边界框 `[x1, y1, x2, y2]`，仅拆分图层返回。
+                      bboxNormalized:
+                        type: array
+                        items: { type: integer }
+                        description: |
+                          归一化边界框 `[x1, y1, x2, y2]`，取值为 **0–1000 的整数**（换算像素坐标时先除以 1000 再乘以画布宽高），仅拆分图层返回。
+                      name:
+                        type: string
+                        description: |
+                          识别出的图层名称（可能为中文）。
+                      description:
+                        type: string
+                        description: |
+                          图层内容描述（可能为中文）。
+                      textRecognition:
+                        type: object
+                        description: |
+                          规整文字图层的富文本 OCR 结果，仅开启 `layer_decomposition_options.text_recognition: true` 时在规整文字图层上返回。
+                        properties:
+                          text:
+                            type: string
+                            description: |
+                              当前图层识别出的完整纯文本内容。
+                          lines:
+                            type: array
+                            description: |
+                              按阅读顺序排列的文本行列表。
+                            items:
+                              type: object
+                              description: |
+                                单行文本位置与样式分段。
+                              properties:
+                                bboxAbsolute:
+                                  type: array
+                                  items: { type: integer }
+                                  description: |
+                                    底图像素坐标系下的行边界框 `[x1, y1, x2, y2]`。
+                                bboxNormalized:
+                                  type: array
+                                  items: { type: integer }
+                                  description: |
+                                    归一化至 0–1000 整数范围的行边界框 `[x1, y1, x2, y2]`。
+                                runs:
+                                  type: array
+                                  description: |
+                                    行内连续文本样式分段列表。
+                                  items:
+                                    type: object
+                                    description: |
+                                      共享同一视觉样式的文本片段。
+                                    properties:
+                                      text:
+                                        type: string
+                                        description: |
+                                          文本片段内容。
+                                      style:
+                                        type: object
+                                        description: |
+                                          视觉估算的文本排版样式属性。
+                                        properties:
+                                          similarFontFamily:
+                                            type: string
+                                            description: |
+                                              视觉匹配到的近似字体族名称（置信度不足时返回 `"unknown"`）。
+                                          foregroundColor:
+                                            type: string
+                                            description: |
+                                              识别出的文本颜色，大写十六进制 `#RRGGBB` 格式（不含透明度）。
+                                          bold:
+                                            type: boolean
+                                            description: |
+                                              是否为粗体。
+                                          italic:
+                                            type: boolean
+                                            description: |
+                                              字形是否向右倾斜（斜体）。
+                                          underline:
+                                            type: boolean
+                                            description: |
+                                              是否带有下划线。
+                                          strikethrough:
+                                            type: boolean
+                                            description: |
+                                              是否带有删除线。
+                                          shadow:
+                                            type: boolean
+                                            description: |
+                                              是否带有投影或外发光效果。
+                                          translucent:
+                                            type: boolean
+                                            description: |
+                                              文本自身是否呈半透明效果。
+            videos:
+              type: array
+              description: |
+                视频输出列表。本模型不生成视频，此数组恒为空，仅为兼容统一任务结构保留。
+              items:
+                type: object
+                description: |
+                  单个视频结果项（本模型恒为空数组）。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在终态下返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                输入 Token 数量。本模型按图像张数计费，此字段恒为 `0`。
+            output_tokens:
+              type: integer
+              description: |
+                输出 Token 数量。本模型按图像张数计费，此字段恒为 `0`。
+            total_tokens:
+              type: integer
+              description: |
+                总 Token 数量。本模型恒为 `0`。
+        cost:
+          type: string
+          example: '0.035'
+          description: |
+            本次任务实际扣费金额（美元）。任务失败或过期时为 `0`。
+        notes:
+          type: array
+          items: { type: string }
+          example:
+            - 'dropped seed: this model has no seed parameter'
+          description: |
+            参数处理提示，仅当请求中包含被忽略的不适用参数时返回。
+        error:
+          type: object
+          description: |
+            错误信息，仅当 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因说明。
+            code:
+              type: string
+              description: |
+                错误类型码。
+
+    ImageResult:
+      type: object
+      description: |
+        同步图像生成响应，兼容火山方舟（Volcengine Ark）原生格式（不包含 `amux` 扩展段）。
+      example:
+        model: doubao-seedream-5-5-261028
+        created: 1795593600
+        data:
+          - size: 2048x2048
+            url: https://cdn.amux.ai/gen/20261125/task_01M5CWPZEAJ6FRGPDM1G7G1V29-0.png
+            output_format: png
+        usage:
+          generated_images: 1
+          output_tokens: 16384
+          total_tokens: 16384
+      properties:
+        model:
+          type: string
+          example: doubao-seedream-5-5-261028
+          description: |
+            实际响应本次请求的火山方舟原生模型版本 ID。
+        created:
+          type: integer
+          description: |
+            响应生成的 Unix 时间戳（秒）。
+        data:
+          type: array
+          description: |
+            输出图像数组。常规生成包含 1 项；图层拆分模式下，第一项为底图（`z_index: 0`），其后每项对应一个独立透明图层（最多 99 层）。
+          items:
+            type: object
+            description: |
+              单张输出图像或图层结果。
+            properties:
+              url:
+                type: string
+                description: |
+                  图像文件访问地址（当 `response_format` 为默认的 `url` 时返回）。链接具有时效性，如需长期保存请及时下载。
+              b64_json:
+                type: string
+                description: |
+                  Base64 编码的图像数据（仅当 `response_format` 设为 `b64_json` 时返回，此时不返回 `url`）。
+              size:
+                type: string
+                example: 2048x2048
+                description: |
+                  图像实际像素尺寸。底图为完整画布尺寸，图层为其裁剪区域尺寸。
+              output_format:
+                type: string
+                enum: [jpeg, png]
+                description: |
+                  图像实际编码格式。底图遵循请求参数，拆分图层固定为 `png`。
+              z_index:
+                type: integer
+                description: |
+                  图层叠放顺序，仅图层拆分模式下返回。底图为 `0`，图层从 `1` 开始递增。
+              bounding_box:
+                type: object
+                description: |
+                  图层在底图画布上的位置信息，仅拆分图层返回（底图无此字段）。
+                properties:
+                  absolute:
+                    type: array
+                    items: { type: integer }
+                    description: |
+                      底图像素坐标 `[x1, y1, x2, y2]`，合成还原时建议优先使用该坐标。
+                  normalized:
+                    type: array
+                    items: { type: integer }
+                    description: |
+                      归一化坐标 `[x1, y1, x2, y2]`，取值为 **0–1000 的整数**（非 0–1 浮点数，换算时需先除以 1000）。
+              name:
+                type: string
+                description: |
+                  识别出的主体、文字或背景图层标签名称（可能为中文）。
+              description:
+                type: string
+                description: |
+                  图层内容的文字描述（可能为中文）。
+              text_recognition:
+                type: object
+                description: |
+                  规整文字图层的富文本 OCR 识别结果（仅开启 `layer_decomposition_options.text_recognition: true` 时在规整文字图层上返回）。
+                properties:
+                  text:
+                    type: string
+                    description: |
+                      当前图层识别出的完整纯文本内容。
+                  lines:
+                    type: array
+                    description: |
+                      按阅读顺序排列的文本行列表。
+                    items:
+                      type: object
+                      description: |
+                        单行文本位置与样式分段。
+                      properties:
+                        bounding_box:
+                          type: object
+                          description: |
+                            当前文本行在底图画布上的边界框坐标。
+                          properties:
+                            absolute:
+                              type: array
+                              items: { type: integer }
+                              description: |
+                                底图像素坐标系下的 `[x1, y1, x2, y2]`。
+                            normalized:
+                              type: array
+                              items: { type: integer }
+                              description: |
+                                归一化至 0–1000 整数范围的 `[x1, y1, x2, y2]`。
+                        runs:
+                          type: array
+                          description: |
+                            当前行内的文本样式分段列表。
+                          items:
+                            type: object
+                            description: |
+                              共享同一视觉样式的连续文本片段。
+                            properties:
+                              text:
+                                type: string
+                                description: |
+                                  文本片段内容。
+                              style:
+                                type: object
+                                description: |
+                                  视觉估算的文本排版样式属性。
+                                properties:
+                                  similar_font_family:
+                                    type: string
+                                    description: |
+                                      视觉匹配到的近似字体族名称（置信度不足或艺术变形字体返回 `"unknown"`）。
+                                  foreground_color:
+                                    type: string
+                                    description: |
+                                      文本前景色，大写十六进制 `#RRGGBB` 格式（不含透明度）。
+                                  bold:
+                                    type: boolean
+                                    description: |
+                                      是否为粗体。
+                                  italic:
+                                    type: boolean
+                                    description: |
+                                      字形是否向右倾斜（斜体）。
+                                  underline:
+                                    type: boolean
+                                    description: |
+                                      是否带有下划线。
+                                  strikethrough:
+                                    type: boolean
+                                    description: |
+                                      是否带有删除线。
+                                  shadow:
+                                    type: boolean
+                                    description: |
+                                      是否带有投影或外发光效果。
+                                  translucent:
+                                    type: boolean
+                                    description: |
+                                      文本自身是否呈半透明效果。
+        usage:
+          type: object
+          description: |
+            资源用量统计。本模型按图像张数 × 分辨率档位计费，不按 Token 计费。
+          properties:
+            generated_images:
+              type: integer
+              description: |
+                实际生成的图像总张数（图层拆分含底图与全部图层），作为输出计费依据。
+            input_images:
+              type: integer
+              description: |
+                输入参考图张数；未传参考图时不返回。
+            output_tokens:
+              type: integer
+              description: |
+                按输出像素面积折算的参考值（`宽 × 高 / 256`），不参与计费。
+            total_tokens:
+              type: integer
+              description: |
+                按输出像素面积折算的参考总值，不参与计费。
+
+    Error:
+      type: object
+      description: |
+        错误响应体。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情。
+          properties:
+            message:
+              type: string
+              description: |
+                错误描述信息。
+            type:
+              type: string
+              description: |
+                错误类型标识，重试策略请参见「错误与重试」。
+
+paths:
+  /api/v3/images/generations:
+    post:
+      operationId: createSeedreamFiveFive
+      summary: 生成图像（火山方舟原生格式）
+      description: |
+        调用 `bytedance/seedream-5.5` 同步生成图像。请求与响应均兼容火山方舟（Volcengine Ark）原生格式，官方 SDK 将 `base_url` 指向平台网关即可直接调用。连接将在图像生成完成后一次性返回结果。
+
+        ## 计费规则
+
+        本模型按**输入参考图张数 + 输出图像张数 × 分辨率档位**计费，文本提示词不计费。输出档位按每张生成图像的实际像素面积核定（≤ 170 万像素归入 `1K`，≤ 2,601,123 像素归入 `1.5K`，超过该阈值归入 `2K`，`1K` 与 `1.5K` 同价）。图层拆分模式下，底图与每个拆分图层按各自像素面积分别核定档位并按张计费，单价与常规生成一致。具体单价请参见模型详情页与定价页。
+
+        请求受理时按预计上限冻结额度（图层拆分按 `layer_decomposition_options.max_images` 或默认 30 张预授权；可用余额不足返回 `402`），完成后按实际用量结算并释放差额；失败请求不产生费用。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              example:
+                model: bytedance/seedream-5.5
+                prompt: 设计一张电商促销横版海报，奶油色背景，精致化妆品瓶身，上方清晰艺术字标题 'SUMMER SALE'
+                size: 2K
+                output_format: png
+                watermark: false
+              required: [model]
+              properties:
+                model:
+                  type: string
+                  example: bytedance/seedream-5.5
+                  description: |
+                    平台模型 ID，可追加 `:provider` 后缀指定服务供应商。
+                prompt:
+                  type: string
+                  description: |
+                    文本提示词。常规生成与图生图场景必填；**图层拆分模式下可选**（省略时由模型自动识别主体、文字与背景）。支持使用 `<bbox>x1 y1 x2 y2</bbox>` 或 `<point>x y</point>`（0–1000 归一化整数坐标）指定局部精准编辑区域。
+                image:
+                  description: |
+                    参考图（可选）。不传为文生图，传入则为图生图或多图融合编辑。单张可传字符串，多张传字符串数组（**最多 10 张**，单张大小 ≤ 30 MB）。
+
+                    每项支持公网可达的 HTTPS URL 或 `data:image/<格式>;base64,…`（格式名小写）；传入内网地址或非 HTTPS 链接将返回 `400` 错误。
+                  oneOf:
+                    - type: string
+                      description: |
+                        单张参考图的 HTTPS URL 或 Data URL。
+                    - type: array
+                      maxItems: 10
+                      items: { type: string }
+                      description: |
+                        多张参考图列表，按数组顺序传入模型。
+                size:
+                  type: string
+                  example: 2K
+                  description: |
+                    输出图像尺寸。常规图像生成支持档位 `1K`、`1.5K`、`2K`（默认 `2K`，不支持 `4K`）或像素值 `宽x高`（总像素 921,600–4,624,220，宽高比 1/16–16）。
+
+                    图层拆分模式仅支持 `1K`、`1.5K`、`2K` 或 `auto`（默认 `auto`），不支持精确像素值。
+                output_format:
+                  type: string
+                  enum: [png, jpeg]
+                  default: png
+                  description: |
+                    输出图像编码格式，默认 `png`。请求透明背景（`background: "transparent"`）时须为 `png`；图层拆分模式下仅作用于底图，拆分图层固定为 `png`。
+                background:
+                  type: string
+                  enum: [auto, transparent, opaque]
+                  default: auto
+                  description: |
+                    背景透明度模式：`auto`（默认，由模型根据提示词自动判断）、`transparent`（原生生成带 Alpha 通道的 RGBA 透明或半透明图像，支持文生图与 1–10 张参考图编辑，不可与 `output_format: jpeg` 同用）、`opaque`（强制不透明背景）。开启 `layer_decomposition: true` 时不可同时传入此参数。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出图像右下角添加「AI 生成」水印。平台默认关闭（`false`），传入 `true` 开启。
+                layer_decomposition:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否启用图层拆分（将单张输入图像拆分为 **1 张底图 + 最多 99 个独立透明图层**）。启用时 `image` 须传入**恰好 1 张**图像（PNG 或 JPEG，建议尺寸 ≥ 512×512），`prompt` 可省略，且不可同时传入 `background`。
+                layer_decomposition_options:
+                  type: object
+                  description: |
+                    图层拆分子配置，仅当 `layer_decomposition: true` 时生效。
+                  properties:
+                    max_images:
+                      type: integer
+                      minimum: 2
+                      maximum: 100
+                      default: 30
+                      description: |
+                        允许返回的最大输出图像总数（含底图与全部拆分图层），取值范围 `2`–`100`，默认 `30`。数值越大拆分粒度越细，同时决定提交时的预授权张数。
+                    text_recognition:
+                      type: boolean
+                      default: false
+                      description: |
+                        是否开启规整文字图层富文本 OCR 识别。设为 `true` 时，在规整文字图层的 `data[].text_recognition` 中返回文本内容、行边界框与字体样式属性。
+                optimize_prompt_options:
+                  type: object
+                  description: |
+                    提示词自动优化配置，省略时默认采用 `standard`。
+                  properties:
+                    mode:
+                      type: string
+                      enum: [standard, fast]
+                      default: standard
+                      description: |
+                        提示词优化模式。`standard` 构图与细节质量更高、耗时略长；`fast` 响应更快、优化幅度较小。两档模式单价相同。
+                response_format:
+                  type: string
+                  enum: [url, b64_json]
+                  default: url
+                  description: |
+                    图像返回格式。设为 `b64_json` 时，`data[]` 中仅返回 Base64 字符串而不含 `url`；两种格式下生成记录均可在控制台日志与 Playground 中查看。
+
+      responses:
+        '200':
+          description: |
+            图像生成完成。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: |
+            请求参数不合法（如图层拆分未传或传入多张参考图、图层拆分同时传入 `background` 或像素值 `size`、`max_images` 超出 `2`–`100`、参考图超过 10 张、`transparent` 搭配 `jpeg`，或参考图 URL 不可访问）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次请求的预授权金额。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: |
+            图像生成执行失败。不产生费用，预授权冻结额度已释放。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskSeedreamFiveFive
+      summary: 创建图像任务（Amux Tasks）
+      description: |
+        通过平台统一异步任务入口提交 `bytedance/seedream-5.5` 图像任务，立即返回任务 `id`，图像在后台异步生成。业务参数（`size`、`watermark`、`background`、`output_format`、`layer_decomposition`、`layer_decomposition_options`、`optimize_prompt_options`）与火山方舟原生端点完全一致。
+
+        支持 `application/json`（通过 `image` 字段传入 HTTPS URL 或 Data URL）及 `multipart/form-data`（通过 `image` 文件字段上传参考图；表单模式下布尔值传字符串 `"true"`，图层拆分子选项可传 JSON 字符串 `layer_decomposition_options` 或扁平字段 `layer_max_images` / `layer_text_recognition`，提示词优化模式传扁平字段 `optimize_prompt_mode`）。
+
+        关于任务生命周期、Webhook 签名验签、幂等键（`Idempotency-Key`）及 `Prefer: wait` 同步等待机制，请参见[创建任务](/api-reference/models/create-task)。
+
+        ## 计费规则
+
+        与同步端点一致：按**输入参考图张数 + 输出图像张数 × 分辨率档位**计费；图层拆分模式下底图与每个图层分别按张计费。查询任务时 `cost` 字段显示实际扣费金额。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              example:
+                model: bytedance/seedream-5.5
+                image: https://example.com/poster.png
+                layer_decomposition: true
+                layer_decomposition_options:
+                  max_images: 30
+                  text_recognition: true
+                webhook_url: https://hooks.example.com/amux
+              required: [model]
+              properties:
+                model:
+                  type: string
+                  example: bytedance/seedream-5.5
+                  description: |
+                    平台模型 ID，可追加 `:provider` 后缀指定服务供应商。
+                prompt:
+                  type: string
+                  description: |
+                    文本提示词。图层拆分模式下可选，其余场景必填。
+                image:
+                  description: |
+                    参考图（单张字符串或最多 10 张的字符串数组）。图层拆分模式要求恰好传入 1 张。
+                  oneOf:
+                    - type: string
+                      description: |
+                        单张参考图的 HTTPS URL 或 Data URL。
+                    - type: array
+                      maxItems: 10
+                      items: { type: string }
+                      description: |
+                        多张参考图列表，按数组顺序传入模型。
+                size:
+                  type: string
+                  example: 2K
+                  description: |
+                    输出尺寸。常规生成支持 `1K`、`1.5K`、`2K` 或 `宽x高`；图层拆分支持 `1K`、`1.5K`、`2K` 或 `auto`，不支持像素值。
+                output_format:
+                  type: string
+                  enum: [png, jpeg]
+                  default: png
+                  description: |
+                    输出编码格式，默认 `png`。拆分图层固定为 `png`。
+                background:
+                  type: string
+                  enum: [auto, transparent, opaque]
+                  default: auto
+                  description: |
+                    背景透明度模式（`auto` / `transparent` / `opaque`）。`transparent` 原生支持文生图与图生图，不可与 `jpeg` 或 `layer_decomposition: true` 同用。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    右下角「AI 生成」水印。平台默认关闭（`false`），传入 `true` 开启。
+                layer_decomposition:
+                  type: boolean
+                  default: false
+                  description: |
+                    启用图层拆分（最多 1 底图 + 99 图层）。要求传入恰好 1 张参考图，`prompt` 可省略。
+                layer_decomposition_options:
+                  type: object
+                  description: |
+                    图层拆分子配置（仅 `layer_decomposition: true` 时生效）。使用 `multipart/form-data` 提交时亦可改用扁平字段 `layer_max_images` 与 `layer_text_recognition`。
+                  properties:
+                    max_images:
+                      type: integer
+                      minimum: 2
+                      maximum: 100
+                      default: 30
+                      description: |
+                        最大输出图像总数（含底图），范围 `2`–`100`，默认 `30`。
+                    text_recognition:
+                      type: boolean
+                      default: false
+                      description: |
+                        是否开启规整文字图层的富文本 OCR 识别，默认 `false`。
+                optimize_prompt_options:
+                  type: object
+                  description: |
+                    提示词优化配置，省略时默认 `standard`。使用 `multipart/form-data` 提交时请改用扁平文本字段 `optimize_prompt_mode`。
+                  properties:
+                    mode:
+                      type: string
+                      enum: [standard, fast]
+                      default: standard
+                      description: |
+                        `standard` 构图质量更高、耗时略长；`fast` 响应更快、优化幅度较小。两档模式单价相同。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后的 Webhook 回调地址，推送 `{event, sent_at, task}` 信封并附带 `Amux-Signature` 签名头及退避重试。仅支持公网 HTTPS 地址，提交时校验。
+
+      responses:
+        '202':
+          description: |
+            任务已创建，请使用 `id` 轮询结果或等待 Webhook 回调。携带 `Prefer: wait` 在等待期内到达终态或命中幂等键重放时返回 `200`。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            请求参数不合法。参数超出模型取值范围时，错误信息将说明有效范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次请求的预授权金额。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskSeedreamFiveFive
+      summary: 查询图像任务结果（Amux Tasks）
+      description: |
+        根据任务 ID 查询图像任务状态与结果。无论任务是否完成均返回 HTTP `200`，请通过 `status` 字段判断执行进度；到达 `succeeded`、`failed`、`expired` 或 `canceled` 后状态不再变更。
+
+        ## 输出与图层信息
+
+        图像结果位于 `output.images`；启用图层拆分时，第一项为底图，其后每项对应一个独立透明图层并附带 `layer` 对象（含 `zIndex`、`role`、`bboxAbsolute`、`bboxNormalized`、`name`、`description` 以及开启 OCR 时的 `textRecognition`）；常规生成无 `layer` 字段。
+
+        图像文件访问地址具有时效性，如需长期保存请及时下载。
+
+        ## 用量与费用
+
+        本模型按图像张数计费，`usage` 中的三个 Token 字段恒为 `0`，实际扣费金额见 `cost`。
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            提交任务时返回的任务 ID。
+
+      responses:
+        '200':
+          description: |
+            返回任务当前状态；`status` 为 `succeeded` 时包含 `output`。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: |
+            任务不存在，或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

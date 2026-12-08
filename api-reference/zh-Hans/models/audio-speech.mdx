@@ -1,0 +1,25 @@
+---
+title: Text to Speech
+description: 同步文本转语音端点，将输入文本合成为 WAV 或 PCM 二进制音频流。
+updatedAt: '2026-11-24'
+section: 模型端点
+group: Amux Audio
+order: 82
+method: POST
+openapi: 'gateway.yaml#toolTts'
+---
+
+统一的同步文本转语音（Text to Speech）端点，按 `model` 字段路由至对应语音合成引擎（当前支持 [DeepSeek TTS](/api-reference/audio/deepseek-tts)），提交 JSON 请求体并直接返回二进制音频字节流（`audio/wav` 或 `audio/pcm`）。
+
+<Operation />
+
+## 协议特性说明
+
+- **仅支持 HTTP REST 全文合成**：请求提交完整待合成文本，待合成完成后直接返回二进制音频。暂不支持 WebSocket 流式合成。
+- **请求体与字符上限**：JSON 请求体不超过 64 KiB，单次文本上限 10,000 计费字符（ASCII 字符计 1，非 ASCII 字符计 2）。
+- **音频方向校验**：该端点仅接受具备音频输出能力（`output_modalities` 包含 `audio`）的 TTS 模型；传入 ASR 模型将直接返回 `400 invalid_request`。
+- **计费口径**：确认收到非空音频字节后，按计费字符数结算；请求失败或返回空音频时不计费。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。缺少必填字段、文本超出字符或体积限制，或目标模型不支持 TTS 均返回 `400 invalid_request`。完整错误类型见[错误与重试](/api-reference/errors)。

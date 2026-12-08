@@ -1,0 +1,29 @@
+---
+title: Create Chat Completion
+description: OpenAI Chat Completions compatible endpoint for calling any model that supports this protocol.
+updatedAt: '2026-09-01'
+section: Model endpoints
+group: OpenAI compatible
+order: 10
+method: POST
+openapi: 'gateway.yaml#createChatCompletion'
+source:
+  locale: zh-Hans
+  hash: 'sha256:be441ca13d8656bd'
+---
+
+OpenAI Chat Completions compatible inference endpoint. Configure your OpenAI SDK or compatible client with the Amux AI `base_url` and API key to integrate directly.
+
+The parameter reference below documents primary request fields, accepted value ranges, cross-protocol behavior, and usage requirements. Unlisted vendor-specific fields are generally forwarded as-is on direct same-protocol routes, and may be omitted during cross-protocol conversion or gateway parameter filtering.
+
+<Operation />
+
+## Model and protocol compatibility
+
+This endpoint serves any model on Amux AI that supports the Chat Completions protocol, across all vendors. Refer to each model detail page for supported protocols.
+
+Requests to models that do not support this protocol fail with an explicit error and are never silently rerouted to another endpoint. See [Text protocol conversion](/api-reference/protocol-conversion) for cross-protocol parameter mapping rules.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

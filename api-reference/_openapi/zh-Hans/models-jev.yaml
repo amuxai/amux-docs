@@ -1,0 +1,237 @@
+# typesafe/jev 模型专属接口规范（简体中文）
+#
+# 与协议级规范（`gateway.yaml#createSystemOneEvaluation`）共用同一路径。
+# 结构须与 ../en/models-jev.yaml 完全一致。
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: '`typesafe/jev` 模型专属接口规范。'
+servers:
+- url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 在控制台创建的 Amux AI API 密钥。
+  schemas:
+    SystemOneQuestion:
+      title: Question
+      description: 结构化评估问题。通过 `type` 指定问题类型（`noul`、`choice` 或 `score`）；三类问题均包含 `type` 与 `instructions`，并各自通过 `criteria` 定义判定标准。
+      oneOf:
+      - $ref: '#/components/schemas/NoulQuestion'
+      - $ref: '#/components/schemas/ChoiceQuestion'
+      - $ref: '#/components/schemas/ScoreQuestion'
+    NoulQuestion:
+      title: noul
+      type: object
+      description: 布尔概率评估问题。返回陈述成立的概率值（取值范围 `0`–`1`）。
+      required:
+      - type
+      - instructions
+      properties:
+        type:
+          type: string
+          enum:
+          - noul
+          description: 问题类型，固定为 `noul`。
+        instructions:
+          oneOf: &id001
+          - type: string
+          - type: object
+          - type: array
+          description: 待评估的布尔陈述。支持字符串、JSON 对象或数组；传入对象时，可在问题文本中通过反引号（如 `` `field` ``）引用同级或 `state` 中的字段名。
+          example: Does this message convey urgency?
+        criteria:
+          type: object
+          description: 可选判定准则，分别定义正向（接近 `1`）与负向（接近 `0`）的判定标准及边界条件。
+          properties:
+            'true':
+              oneOf: *id001
+              description: 判定为成立（接近 `1`）的条件说明。
+              example: Explicitly time-sensitive
+            'false':
+              oneOf: *id001
+              description: 判定为不成立（接近 `0`）的条件说明。
+              example: No urgency expressed
+    ChoiceQuestion:
+      title: choice
+      type: object
+      description: 单项选择评估问题。从给定候选项中选择唯一最佳项，返回选中项、各候选项的概率分布及 `confidence` 置信度。
+      required:
+      - type
+      - instructions
+      - criteria
+      properties:
+        type:
+          type: string
+          enum:
+          - choice
+          description: 问题类型，固定为 `choice`。
+        instructions:
+          oneOf: *id001
+          description: 分类或决策指令。支持字符串、JSON 对象或数组。
+          example: Which team should handle this?
+        criteria:
+          type: object
+          description: 候选项映射表（键为选项名，值为该选项的判定说明；无需额外说明时可设为 `null`）。最多支持 255 个选项，选项名将原样作为响应 `probabilities` 的键返回。
+          additionalProperties: true
+          example:
+            billing: Payments, invoicing, refunds
+            technical: Bugs, outages, integrations
+    ScoreQuestion:
+      title: score
+      type: object
+      description: 有序量表评分问题。按从低到高排列的等级标准对 `state` 评分，返回概率加权后的连续分值与置信度。
+      required:
+      - type
+      - instructions
+      - criteria
+      properties:
+        type:
+          type: string
+          enum:
+          - score
+          description: 问题类型，固定为 `score`。
+        instructions:
+          oneOf: *id001
+          description: 评分维度说明。支持字符串、JSON 对象或数组。
+          example: How frustrated is the customer?
+        criteria:
+          type: array
+          items:
+            type: string
+          description: 按从低到高顺序排列的量表等级说明（索引 `0` 对应最低等级）。支持 2–10 个等级。
+          example:
+          - Calm
+          - Frustrated
+          - Very angry
+    Error:
+      type: object
+      description: 标准错误响应对象。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: 错误类型标识。
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: 错误描述信息。
+paths:
+  /v1/systemone:
+    post:
+      operationId: decisionJev
+      summary: 使用 Jev 执行结构化评估
+      description: |
+        通过 System One 协议调用 `typesafe/jev` 决策评估模型。兼容 TypeSafeAI 官方 SDK，将客户端 `base_url` 配置为当前网关地址即可直接调用。
+
+        请求体仅转发 `model`、`state` 与 `questions` 三个顶层字段；其余未知顶层字段将被忽略，并记录于响应的 `amux.droppedParams` 及 `x-amux-dropped-params` 响应头中。
+      security:
+      - bearer: []
+      parameters:
+      - name: Content-Type
+        in: header
+        required: true
+        description: 固定为 `application/json`。
+        schema:
+          type: string
+          default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - model
+              - state
+              - questions
+              properties:
+                model:
+                  type: string
+                  example: typesafe/jev
+                  description: 模型标识。支持规范 ID `typesafe/jev` 或模型别名 `jev-latest`（官方 SDK 默认值）、`jev-preview`、`jev-1.13.0`。如需固定置信度阈值行为，建议指定具体版本号 `jev-1.13.0`。
+                state:
+                  oneOf: *id001
+                  description: 待评估的上下文数据，支持字符串、JSON 对象或数组（如对话记录、业务单据或应用状态）。建议使用语义清晰的字段名，并在 `questions` 中使用反引号（如 `` `message` ``）引用对应字段。仅支持文本数据，不支持图像、音频或视频。
+                questions:
+                  type: object
+                  x-key-name: ‹question id›
+                  description: 待评估问题映射表。键为调用方自定义的问题标识（不参与模型推理），响应中的 `answers` 按相同键名返回对应评估结果。同一请求中的多个问题针对同一 `state` 并行评估。
+                  additionalProperties:
+                    $ref: '#/components/schemas/SystemOneQuestion'
+              example:
+                model: typesafe/jev
+                state:
+                  message: Hi, my Stripe integration has been failing for 3 days. Please help ASAP.
+                questions:
+                  department:
+                    type: choice
+                    instructions: Which team should handle `message`?
+                    criteria:
+                      billing: Payment or subscription issues
+                      technical: Bugs or integration problems
+                      sales: null
+                  frustration:
+                    type: score
+                    instructions: How frustrated does the customer appear?
+                    criteria:
+                    - Calm
+                    - Frustrated but civil
+                    - Very angry
+                  is_urgent:
+                    type: noul
+                    instructions: '`message` conveys urgency or time-sensitivity'
+      responses:
+        '200':
+          description: 评估成功，按请求中的问题键名返回对应的结构化评估结果。
+          content:
+            application/json:
+              example:
+                model: jev-1.13.0
+                answers:
+                  department:
+                    type: choice
+                    choice: technical
+                    confidence: 0.95
+                    probabilities:
+                      billing: 0.03
+                      sales: 0.0
+                      technical: 0.97
+                  frustration:
+                    type: score
+                    score: 1.0
+                    confidence: 1.0
+                    legend:
+                      '0': Calm
+                      '1': Frustrated but civil
+                      '2': Very angry
+                    probabilities:
+                      '0': 0.0
+                      '1': 1.0
+                      '2': 0.0
+                  is_urgent:
+                    type: noul
+                    noul: 1.0
+                usage:
+                  input_tokens: 407
+                  output_tokens: 73
+        '400':
+          description: 请求体格式错误、问题定义未通过参数校验（错误信息包含具体字段路径），或输入超出上下文长度上限。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: 账户可用余额不足。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

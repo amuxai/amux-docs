@@ -1,0 +1,46 @@
+---
+title: Create task
+description: 'Submit an asynchronous minimax/minimax-h3-max video task through the unified /v1/tasks endpoint.'
+updatedAt: '2026-09-07'
+section: Video
+group: MiniMax
+subgroup: MiniMax H3 Max
+order: 107
+method: POST
+openapi: 'models-minimax-h3-max.yaml#taskMinimaxH3Max'
+source:
+  locale: zh-Hans
+  hash: 'sha256:862abd73166616eb'
+---
+
+Submit an asynchronous `minimax/minimax-h3-max` video generation task via the unified `POST /v1/tasks` endpoint using flat top-level fields for prompts, media, and parameters.
+
+<Operation />
+
+## Schema Comparison with MiniMax Native Endpoint
+
+This endpoint shares identical routing, billing, and quota reservation behavior with the [MiniMax native endpoint](/api-reference/videos/minimax-h3-max-create), differing only in wire format:
+
+| Aspect | [MiniMax native endpoint](/api-reference/videos/minimax-h3-max-create) | Unified endpoint (`/v1/tasks`) |
+|---|---|---|
+| Prompt and media | Combined in `content[]` | Top-level `prompt` + `media[]` |
+| Media role field | `role` | `media[].type` |
+| Media URL layout | Nested `image_url.url` | Flat `media[].url` |
+| Aspect ratio field | `ratio` | `aspect_ratio` |
+| Retrieval includes `cost` | No | **Yes** |
+
+## Parameter Domains
+
+| Parameter | Accepted values |
+|---|---|
+| `resolution` | `480P` / `768P` |
+| `duration` | Integer from `5` to `15` |
+| `aspect_ratio` | `adaptive` (requires media) / `21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16` |
+| `media[].type` | At most 1 `first_frame` and 1 `last_frame` (reference media is not supported) |
+
+`prompt` is required; when `aspect_ratio` is omitted on a text-only request, the gateway defaults to `'16:9'` and records a note in `notes`.
+
+## Billing and Asynchronous Retrieval
+
+- **Billing**: **This model bills only for generated video output** (output resolution tier rate × actual output seconds); input keyframe images are not charged (for example, `cost: "0.25"` corresponds to 5 seconds at 480P).
+- **Retrieval**: Submission returns a task `id` immediately; poll the [unified retrieval endpoint](/api-reference/videos/minimax-h3-max-task-retrieve) or configure `webhook_url` for asynchronous delivery.

@@ -1,0 +1,29 @@
+name: Documentation Issue
+description: Report a typo, outdated parameter, broken example, or missing guide in Amux AI docs
+title: "[Docs] "
+labels: ["documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page URL
+      placeholder: https://amux.ai/docs/...
+    validations:
+      required: false
+
+  - type: input
+    id: file
+    attributes:
+      label: File Path (optional)
+      placeholder: docs/en/quickstart.mdx
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What is wrong or missing?
+      description: Describe the error, outdated snippet, or unclear section.
+      placeholder: Expected vs. actual behavior, parameter name, or suggested wording...
+    validations:
+      required: true

@@ -1,0 +1,48 @@
+---
+title: Create image
+description: "通过阿里云百炼（DashScope）原生同步接口调用 qwen/qwen-image-3.0 生成或编辑图像。"
+updatedAt: '2026-09-07'
+section: 图像
+group: Alibaba
+subgroup: qwen-image-3.0
+order: 80
+method: POST
+openapi: 'models-qwen-image-3-0.yaml#imageQwenImage30'
+---
+
+调用 `qwen/qwen-image-3.0` 同步生成图像。请求体与响应体均兼容**阿里云百炼（DashScope）原生嵌套结构**（`input.*` / `parameters.*`），现有 DashScope 客户端仅需将 `base_url` 指向平台网关即可直接调用。
+
+本端点为**同步接口**，连接将保持打开直至图像生成完成（通常耗时 35–70 秒）。
+
+<Operation />
+
+## 文生图与图生图
+
+本接口同时支持文生图与图生图（图像编辑）：`content` 数组中不传入 `image` 为文生图，传入 `image` 即为图生图，其余参数完全一致。
+
+参考图**最多支持 3 张**，支持公网 HTTPS URL 或 `data:image/png;base64,...` 格式的内联 Data URL，并按实际传入张数计费。
+
+## 调用方式对比
+
+| 调用方式 | 端点路径 | 交付模式 | 适用场景 |
+|---|---|---|---|
+| 百炼原生同步 | [`POST …/multimodal-generation/generation`](/api-reference/images/qwen-image-3-0-create) | 同步等待（约 35–70 秒） | 复用现有 DashScope 同步代码，且链路超时配置充足 |
+| 百炼原生异步 | [`POST …/image-generation/generation`](/api-reference/images/qwen-image-3-0-create-async) | 异步返回 `task_id` | 复用现有 DashScope 异步代码，避免长时间占用连接 |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/qwen-image-3-0-task) | 异步返回 `id` + 可选 Webhook 回调 | **推荐新接入使用**，协议与厂商解耦 |
+
+以上三种方式共享相同的路由、计费、预授权与任务记录机制，仅请求结构与结果交付方式不同。
+
+### 同步超时说明
+
+同步调用期间，若反向代理、API 网关或客户端默认超时时间短于生成耗时（35–70 秒），连接将在收到响应前断开，而已完成的计算仍会正常计费。对稳定性要求较高的生产场景建议使用异步接口。
+
+## 计费说明
+
+本模型按**图像张数**计费，不按 Token 计费（`usage` 中三个 Token 字段恒为 `0`）。计费项包括**输入参考图**与**输出图像**，文本提示词不计费。具体单价请参见模型详情页与定价页。
+
+- **输出统一单价**：`qwen/qwen-image-3.0` 的输出图像不按分辨率分档计价，`size` 参数仅改变输出图像尺寸，不影响单张输出费用。
+- **预授权与结算**：请求受理时按预计上限冻结额度（可用余额不足返回 `402`），完成后按实际用量结算并释放差额；失败或过期任务不产生费用。
+
+## 错误处理
+
+错误响应结构与阿里云百炼原生格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

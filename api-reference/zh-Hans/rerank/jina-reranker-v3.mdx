@@ -1,0 +1,36 @@
+---
+title: Jina Reranker v3
+description: Jina AI 重排模型 Jina Reranker v3（jina/jina-reranker-v3）的规格参数、排序响应结构与调用示例。
+updatedAt: '2026-11-22'
+section: 重排
+group: Jina AI
+order: 202
+method: POST
+openapi: 'models-jina-reranker-v3.yaml#rerankJinaV3'
+---
+
+Jina Reranker v3 是基于 Qwen3-0.6B 的 0.6B 参数多语言 Listwise 重排模型，采用 "last but not late"（LBNL）交互机制与 256 维投影头，可在 134,144 token 长上下文内单次对多达 64 篇候选文档并行打分（BEIR 61.94 nDCG@10）。
+
+该模型通过 [Rerank Documents](/api-reference/models/rerank)（`POST /v1/rerank`）端点调用，支持通过 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-reranker-v3` |
+| 可用别名 | `jina-reranker-v3` |
+| 上下文上限 | 134,144 token |
+| 支持输入 | 仅文本（`query` 字符串与 `documents` 字符串或 `{ text }` 数组） |
+| 返回结构 | 按 `relevance_score` 降序排列的 `results[]`（含原始 `index` 与可选 `document` / `embedding`） |
+| 计费方式 | 按查询与全部候选文档合计输入 token（`usage.total_tokens`）计费，无输出 token 费用；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+为存量 `jina-reranker-v3` 集成提供无缝兼容。省略 `max_doc_length` 时单篇文档默认上限为 2,048 token（可设 1–8192）；支持 `return_embeddings: true` 返回 256 维文档向量。新项目建议优先使用同协议升级版 [Jina Reranker v3.5](/api-reference/rerank/jina-reranker-v3-5)。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构（`{ "error": { "type", "message", … } }`）。缺少 `query` 或 `documents`、`top_n` 非正整数或上游校验失败均返回 `400 invalid_request`；单次请求体超过 32 MB 直接拒绝且不重试。完整错误码见[错误与重试](/api-reference/errors)。

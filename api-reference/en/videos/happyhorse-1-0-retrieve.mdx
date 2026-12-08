@@ -1,0 +1,44 @@
+---
+title: Retrieve video task
+description: 'Retrieve the status and video URL of an alibaba/happyhorse-1.0 task in the Alibaba Model Studio schema.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: HappyHorse 1.0
+order: 96
+method: GET
+openapi: 'models-happyhorse-1-0.yaml#videoTaskHappyhorse10'
+source:
+  locale: zh-Hans
+  hash: 'sha256:4a8ce2861b2f061f'
+---
+
+Query the status and output of an `alibaba/happyhorse-1.0` video task in the **Alibaba Model Studio response schema**, compatible with default DashScope SDK polling paths.
+
+<Operation />
+
+## Relationship to the Unified Retrieval Endpoint
+
+This endpoint queries the same task record as the [unified task retrieval endpoint](/api-reference/videos/happyhorse-1-0-task-retrieve), formatted in the Alibaba Model Studio schema. Unless DashScope SDK compatibility is required, prefer the unified endpoint to obtain `usage` and `cost` alongside task output.
+
+The `id` path parameter accepts only the Amux AI task ID returned at submission.
+
+## Task Status and Billing
+
+| `task_status` | Meaning | Billing |
+|---|---|---|
+| `PENDING` / `RUNNING` | Queued / generating | Quota reserved |
+| `SUCCEEDED` | Completed; video URL available at `output.video_url` | Settled by actual output seconds |
+| `FAILED` | Task failed | Not billed; reservation released |
+| `CANCELED` | Task canceled | Not billed; reservation released |
+| `UNKNOWN` | Reserved enum value | See note below |
+
+Task records persist permanently on the gateway and do not transition to `UNKNOWN` after 24 hours. Because generation typically takes several minutes, a 15-second polling interval is recommended.
+
+## Video URL Retention
+
+`output.video_url` provides a direct download link for the generated video. Video URLs expire periodically; download the file promptly for long-term storage.
+
+## Error Handling
+
+HTTP `404` is returned when the task ID does not exist or belongs to another workspace. Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

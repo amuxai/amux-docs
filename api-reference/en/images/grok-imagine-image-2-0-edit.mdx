@@ -1,0 +1,90 @@
+---
+title: Create image edit
+description: "Edit images with reference images using x-ai/grok-imagine-image-2.0 via the OpenAI Images Edits compatible endpoint."
+updatedAt: '2026-09-09'
+section: Images
+group: xAI
+subgroup: grok-imagine-image-2.0
+order: 91
+method: POST
+openapi: 'models-grok-imagine-image-2-0.yaml#createGrokImagineImage20Edit'
+---
+
+Edit images using reference images with `x-ai/grok-imagine-image-2.0`. Requests use `multipart/form-data`, uploading reference images as binary file parts and passing other parameters as form fields.
+
+Neither streaming nor inpainting masks (`mask`) are supported on this model.
+
+<Operation />
+
+## Reference images
+
+Reference images are **required** and may use either the `image` or `image[]` field name (compatible with OpenAI SDK single-file and multi-file form encoding).
+
+Files must be uploaded directly as binary parts (image URLs are not accepted) and must satisfy all three limits below (exceeding any limit returns HTTP `400`):
+
+1. **Maximum count**: **5 images**;
+2. **Per-image size**: up to **25 MiB**;
+3. **Total encoded payload**: up to **48 MB**.
+
+Input reference images are billed per image, independent of the output count `n`.
+
+## Dimensions and output format
+
+Specify output dimensions using `aspect_ratio` and `image_size`. Exact pixel strings (`size`) are not supported and are ignored with an explanation in `amux.notes`.
+
+| `image_size` | Pixels at `1:1` | Output format |
+|---|---|---|
+| `1K` (default) | 1024 × 1024 | JPEG |
+| `2K` | 2048 × 2048 | PNG |
+
+`4K` is not supported. Output encoding is determined automatically by `image_size` (refer to the file extension in the returned URL) and cannot be overridden with `output_format` or `output_compression`.
+
+## Aspect ratio (`aspect_ratio`)
+
+Defaults to `1:1` and supports 16 values:
+
+| Ratio | Pixels at `1K` | | Ratio | Pixels at `1K` |
+|---|---|---|---|---|
+| `1:1` | 1024 × 1024 | | `2:1` | 1408 × 704 |
+| `4:3` | 1152 × 864 | | `1:2` | 704 × 1408 |
+| `3:4` | 864 × 1152 | | `21:9` | 1568 × 672 |
+| `3:2` | 1248 × 832 | | `5:2` | 1600 × 640 |
+| `2:3` | 832 × 1248 | | `19.5:9` | 1248 × 576 |
+| `16:9` | 1280 × 720 | | `9:19.5` | 576 × 1248 |
+| `9:16` | 720 × 1280 | | `20:9` | 1280 × 576 |
+| `auto` | Automatic | | `9:20` | 576 × 1280 |
+
+Aspect ratio changes image proportions only and does not affect the pricing tier. Values outside the supported set are ignored and noted in `amux.notes`.
+
+## Rendering quality (`quality`)
+
+Accepts `low` (default), `medium`, or `auto` (`high` is not supported). `auto` resolves to `low`; when omitted, `low` is used for both generation and billing.
+
+`quality` and `image_size` jointly determine the per-image output pricing tier. See the model page and pricing page for current rates.
+
+## Output URL expiration
+
+Both `data[].url` and `amux.images[].url` return directly accessible image file URLs. Links expire periodically (returning `404` after expiration); download files promptly for long-term storage.
+
+## Unsupported parameters
+
+The following parameters are not applicable to this model. Except for `style`, passing them does not raise an error; they are ignored and documented in `amux.notes`:
+
+| Parameter | Details |
+|---|---|
+| `size` | Exact pixel strings are unsupported; use `aspect_ratio` and `image_size` |
+| `mask` | Mask-based inpainting is not supported |
+| `background` | Transparent backgrounds cannot be requested |
+| `output_format` / `output_compression` | Output format follows `image_size` and cannot be overridden |
+| `input_fidelity` | Input fidelity control is not supported |
+| `stream` / `partial_images` | Streaming image generation is not supported |
+| `seed` | Not part of the OpenAI Images protocol |
+| `style` | Not currently exposed; discarded silently during request parsing without an `amux.notes` entry |
+
+## Asynchronous editing
+
+Submit the same `multipart/form-data` fields to [`POST /v1/tasks`](/api-reference/images/grok-imagine-image-2-0-task) to run edits asynchronously in the background.
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

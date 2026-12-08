@@ -1,0 +1,61 @@
+---
+title: Create task
+description: 'Submit an asynchronous alibaba/wan3.0-video video task through the unified /v1/tasks endpoint.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: Wan3.0 Video
+order: 82
+method: POST
+openapi: 'models-wan3-0-video.yaml#taskWan30Video'
+source:
+  locale: zh-Hans
+  hash: 'sha256:eecc683460254e12'
+---
+
+Submit an asynchronous `alibaba/wan3.0-video` video generation task via the unified `POST /v1/tasks` endpoint, returning a task `id` immediately.
+
+This model is the **standard tier** of its generation and accepts the exact same parameter schema as its sibling tier; see the [video synthesis protocol guide](/api-reference/models/create-video-synthesis) for a tier comparison.
+
+<Operation />
+
+## Schema Comparison with Alibaba Model Studio Endpoint
+
+This endpoint shares identical routing, billing, quota reservation, and rate-limiting behavior with the [Alibaba Model Studio endpoint](/api-reference/videos/wan3-0-video-create), differing only in two request fields:
+
+| Aspect | [Alibaba Model Studio endpoint](/api-reference/videos/wan3-0-video-create) | Unified endpoint (`/v1/tasks`) |
+|---|---|---|
+| Request structure | Nested (`input.prompt` / `parameters.duration`) | **Flat top-level fields** (`prompt` / `duration`) |
+| Aspect ratio field | `ratio` | **`aspect_ratio`** |
+
+Use `aspect_ratio` on `/v1/tasks` (`ratio` has no effect here). This vendor-neutral schema allows a single client implementation across multiple video model providers.
+
+## Input Media Constraints
+
+Each item in `media` declares its role via `type`. Per-role count, format, and size constraints are listed under `media[].type` in the parameter reference above. Violating any of the following rules returns HTTP `400`:
+
+1. **Keyframes and reference media are mutually exclusive**: `first_frame` / `last_frame` cannot be combined with any `reference_*` item;
+2. **`file` and `link` are mutually exclusive**;
+3. **Keyframe count limits**: at most one `first_frame` and one `last_frame`; up to 10 `reference_image` items are supported.
+
+All media URLs must be publicly accessible HTTPS URLs (`oss://` URIs and Base64 payloads are unsupported; maximum 24 items per request).
+
+## Parameter Notes
+
+- **Provide `prompt`, `media`, or both**: First-frame image-to-video requests may omit `prompt`. Prompts support Chinese and English up to 20,000 characters (excess characters are truncated automatically).
+- **`duration` domain**: Valid values are `2`–`30` or `-1` (smart duration); `0` and `1` are invalid.
+- **`audio` and frame rate**: Audio generation does not change the per-second rate. Output frame rate is fixed at 30fps.
+
+## Billing and Quota Reservation
+
+Tasks are billed at **output resolution tier rate × billed seconds** (actual output seconds, plus input seconds when reference video is supplied).
+
+Quota is reserved against the upper bound at submission and settled against actual usage upon completion. Setting `duration: -1` reserves against a **30-second** upper bound; specify an explicit `duration` to reduce the reserved amount. Failed and timed-out tasks are not billed. Per-tier rates are listed in the [model catalog](/models).
+
+## Webhooks, Idempotency, and `Prefer: wait`
+
+Webhook payload format, `Amux-Signature` verification, idempotency keys, and `Prefer: wait` behavior are documented in [Create task](/api-reference/models/create-task). `webhook_url` must be a publicly accessible HTTPS URL and is validated synchronously at submission.
+
+## Error Handling
+
+Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

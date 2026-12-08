@@ -1,0 +1,62 @@
+---
+title: Cline
+seoTitle: 'Use Cline with Any Model via an OpenAI-Compatible API'
+description: "Configure Cline in VS Code with the OpenAI Compatible provider pointing to Amux AI."
+updatedAt: '2026-08-26'
+group: Best practices
+order: 75
+icon: cline
+source:
+  locale: zh-Hans
+  hash: 'sha256:d0ae7f5318350ef9'
+---
+
+Cline is a coding agent extension for VS Code with a built-in **OpenAI Compatible** provider. Because it communicates directly over the standard OpenAI-compatible protocol, it is not subject to [Cursor's known limitations](/integrations/cursor#known-limitations).
+
+## 1. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 2. Configure Cline
+
+1. Open Cline from the VS Code sidebar and click the settings icon (⚙️).
+2. Set **API Provider** to **OpenAI Compatible**.
+3. Enter the following values:
+
+| Field | Value |
+|---|---|
+| Base URL | `{{BASE_URL}}` |
+| OpenAI Compatible API Key | Your Amux AI key |
+| Model ID | Canonical model ID, e.g. `anthropic/claude-opus-5` |
+
+4. Click **Done** in the top right to save.
+
+## 3. Verification
+
+Run a simple task that exercises tool execution (for example, "Read the README and summarize it"). A plain-text prompt does not verify the agent's tool-calling pipeline.
+
+## Choosing models
+
+**Enter the canonical Model ID manually**—the **OpenAI Compatible** provider does not automatically fetch a model list.
+
+Because Cline relies heavily on tool calling, select a model with strong tool-use capabilities (see the capabilities section on each model's details page). Models with limited tool-calling support may fail to complete agent workflows reliably.
+
+To pin a specific provider or routing strategy, enter the full suffixed model ID (for example, `anthropic/claude-opus-5:@reliability`). See the [API reference](/api-reference#model-identifiers). For long-running agent tasks, `:@reliability` is recommended to reduce mid-task failures.
+
+## Troubleshooting
+
+### Authentication failure
+
+Verify that your key is entered in the **OpenAI Compatible API Key** field—Cline stores keys separately per provider. Also confirm the key was copied completely without extra whitespace, is enabled in the console, and belongs to a workspace with sufficient balance.
+
+### "Model does not exist"
+
+Check the Model ID spelling and ensure it includes the vendor prefix (`anthropic/claude-opus-5`, not `claude-opus-5`).
+
+### Repeated tool-call failures
+
+This is typically caused by insufficient tool-calling support in the selected model. Switch to a model with stronger tool-calling capabilities as indicated on its details page.
+
+### Context length exceeded
+
+Cline includes relevant workspace files in the prompt context. Switch to a model with a larger context window (listed on the model details page).

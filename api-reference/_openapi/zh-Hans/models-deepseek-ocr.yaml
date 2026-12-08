@@ -1,0 +1,144 @@
+# deepseek/deepseek-ocr 模型专属接口规范（简体中文）
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: '`deepseek/deepseek-ocr` 模型专属接口规范。'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 在控制台创建的 Amux AI API 密钥。
+  schemas:
+    Error:
+      type: object
+      description: 标准错误响应对象。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: 错误类型标识。
+            message:
+              type: string
+              example: Invalid request payload.
+              description: 错误描述信息。
+paths:
+  /v1/tools/ocr:
+    post:
+      operationId: toolOcrDeepSeek
+      summary: 使用 DeepSeek OCR 识别文档与图片
+      description: 通过 `POST /v1/tools/ocr` 调用 DeepSeek OCR（官方端点 `/v1/tools/ocr`），以 `multipart/form-data` 上传 PDF、Office 文档或常见图片，提取纯文本或保留表格与公式的版面 Markdown。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+                - purpose
+                - file
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-ocr
+                  description: '模型标识，支持规范 ID `deepseek/deepseek-ocr` 或裸名别名 `deepseek-ocr`。'
+                purpose:
+                  type: string
+                  enum:
+                    - text_recognition
+                    - rich_layout_recognition
+                  example: text_recognition
+                  description: '识别模式：`text_recognition` 对 Word/PPT 直接提取文本（不含图片），其余文件逐页识别；`rich_layout_recognition` 对所有格式逐页识别并保留标题、表格、公式与版面结构。'
+                file:
+                  type: string
+                  format: binary
+                  description: '待识别文件。支持 PDF、DOC、DOCX、PPT、PPTX 及 PNG、JPEG、WebP、GIF、BMP、TIFF 图片；单文件上限 100 MiB，最多 1,000 页。'
+      responses:
+        '200':
+          description: 文档识别成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: ocr-0196a1b2c3d4
+                    description: 本次 OCR 请求的唯一标识。
+                  object:
+                    type: string
+                    example: ocr.result
+                    description: 对象类型，固定为 `ocr.result`。
+                  created:
+                    type: integer
+                    example: 1763900000
+                    description: Unix 秒级时间戳。
+                  model:
+                    type: string
+                    example: deepseek/deepseek-ocr
+                    description: 实际执行的规范模型 ID。
+                  purpose:
+                    type: string
+                    example: text_recognition
+                    description: 实际使用的识别模式。
+                  page_count:
+                    type: integer
+                    example: 2
+                    description: 识别页数；平台严格按该数值结算（0 页不计费）。
+                  pages:
+                    type: array
+                    description: 逐页识别结果列表。
+                    items:
+                      type: object
+                      properties:
+                        index:
+                          type: integer
+                          example: 0
+                          description: 页码索引（从 0 开始）。
+                        text:
+                          type: string
+                          example: '# Quarterly Financial Summary'
+                          description: 该页识别出的文本或 Markdown。
+                        finish_reason:
+                          type: string
+                          example: stop
+                          description: 该页识别结束原因（如 `stop`、`length`）。
+                  usage:
+                    type: object
+                    description: 参考 token 计数（仅供参考，不参与 OCR 计费）。
+                    properties:
+                      input_tokens:
+                        type: integer
+                        example: 512
+                        description: 参考输入 token 数。
+                      output_tokens:
+                        type: integer
+                        example: 128
+                        description: 参考输出 token 数。
+                      total_tokens:
+                        type: integer
+                        example: 640
+                        description: 参考总 token 数。
+        '400':
+          description: 参数缺失、`purpose` 非法或文件超出 100 MiB 限制。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: 工作区可用余额不足。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

@@ -1,0 +1,148 @@
+---
+title: OpenClaw
+seoTitle: 'OpenClaw 接入 Amux AI：ClawHub 官方插件与手动配置指南'
+description: 通过 ClawHub 安装官方 Amux AI 插件（推荐），或在 openclaw.json 中配置 OpenAI 兼容供应商，将 OpenClaw 接入 Amux AI。
+updatedAt: '2026-12-08'
+group: 最佳实践
+order: 50
+icon: openclaw
+---
+
+OpenClaw 是一款运行在本地的个人 AI 助手，提供终端 TUI、网页面板与聊天软件等多种交互入口。接入 Amux AI 有两种方式：**推荐**直接从 [ClawHub](https://clawhub.ai/plugins/@amuxai/openclaw-amuxai-provider)（或 [npm](https://www.npmjs.com/package/@amuxai/openclaw-amuxai-provider)）安装官方 **Amux AI** 插件，一条命令即可获得实时模型发现、`/v1/credits` 余额限额监控与记忆向量检索能力；若使用旧版本 OpenClaw（低于 `2026.10.10`）或偏好手动管理配置文件，也可通过 [CC Switch](/integrations/cc-switch) 或直接编辑 `openclaw.json` 接入。
+
+## 一、前提条件
+
+### 1. 安装 OpenClaw
+
+```bash
+npm i -g openclaw@latest
+```
+
+### 2. 创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥（以 `amux-` 开头）。创建后仍可在该页面随时查看，无需重新生成。
+
+## 二、方式一：使用官方 ClawHub 插件（推荐）
+
+官方插件 `@amuxai/openclaw-amuxai-provider` 已同步上架 [ClawHub](https://clawhub.ai/plugins/@amuxai/openclaw-amuxai-provider) 与 [npm](https://www.npmjs.com/package/@amuxai/openclaw-amuxai-provider)（开源仓库：[amuxai/openclaw-amuxai-provider](https://github.com/amuxai/openclaw-amuxai-provider)，要求 OpenClaw `>= 2026.10.10`），相比手动填写 JSON 具备以下优势：
+
+- **一键安装，免填 Base URL**：默认对接 `{{BASE_URL}}`，零运行时依赖、懒加载启动，支持交互式引导与 `AMUX_API_KEY` 环境变量。
+- **实时模型发现与离线兜底**：自动拉取 `/v1/models` 全部活跃对话模型及真实计价、上下文窗口、推理与视觉能力标记，并自动启用 `prompt_cache_key` 提示词缓存与多轮渠道路由亲和；断网时自动降级内置旗舰目录。
+- **原生余额与限额监控**：零 Token 消耗对接 `GET /v1/credits`，在 OpenClaw `/usage` 与控制面板实时显示账户美元余额及密钥/工作区日、周、月消费限额。
+- **内置记忆检索 Embeddings**：开箱支持 Amux AI 的 Jina 系列向量模型，一把密钥同时覆盖对话与 Memory Search。
+
+### 1. 安装插件
+
+```bash
+# 通过 ClawHub 官方插件市场安装（推荐）
+openclaw plugins install @amuxai/openclaw-amuxai-provider
+
+# 或显式通过 npm 安装
+openclaw plugins install npm:@amuxai/openclaw-amuxai-provider
+```
+
+### 2. 配置 API 密钥
+
+可以通过引导向导、CLI 参数或环境变量任选一种方式完成配置：
+
+```bash
+# 方式 A：非交互式命令行配置
+openclaw onboard --auth-choice amuxai-api-key --amuxai-api-key "<YOUR_AMUX_API_KEY>"
+
+# 方式 B：交互式向导（在列表中选择 Amux AI）
+openclaw onboard
+```
+
+也可以直接在运行 OpenClaw 网关的环境中导出环境变量 `AMUX_API_KEY`。
+
+### 3. 启动或重启网关
+
+```bash
+openclaw gateway install
+openclaw gateway start
+```
+
+如网关已在运行，安装插件或更新密钥后执行重启使其生效：
+
+```bash
+openclaw gateway restart
+```
+
+### 4. 选择模型与指定上游供应商
+
+在对话中使用 `/model` 命令切换任意 Amux AI 模型，格式为 `amuxai/<规范模型 ID>`：
+
+```text
+/model amuxai/anthropic/claude-sonnet-5-5
+/model amuxai/openai/gpt-6.2-astra
+/model amuxai/google/gemini-3.6-flash
+/model amuxai/deepseek/deepseek-v4-pro
+```
+
+- **锁定特定上游供应商**：在规范模型 ID 后追加 `:<供应商>` 即可，例如 `/model amuxai/anthropic/claude-sonnet-5-5:anthropic`，插件会自动继承基础模型的上下文长度与能力元数据。
+- **配置路由策略（价格 / 延迟 / 吞吐 / 稳定性）**：OpenClaw 核心会优先将 `/model` 末尾的 `@<名称>` 解析为认证配置（Auth Profile）标识，因此建议直接在控制台的 API 密钥设置页为该密钥选定默认路由策略，无需在 `/model` 中追加 `:@price` 等后缀。策略说明详见[路由与故障转移](/docs/routing)。
+
+### 5. 可选：启用记忆检索（Memory Search）Embeddings
+
+在 `~/.openclaw/openclaw.json` 中配置记忆检索使用 Amux AI 的 Jina 向量模型：
+
+```json
+{
+  "memory": {
+    "search": {
+      "provider": "amuxai",
+      "model": "jina/jina-embeddings-v5-text-small"
+    }
+  }
+}
+```
+
+保存后执行 `openclaw gateway restart` 生效。
+
+## 三、方式二：使用 CC Switch 或手动编辑 `openclaw.json`
+
+### 使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 OpenClaw。添加供应商并填入 Base URL `{{BASE_URL}}` 即可，无需手动编辑 JSON。切换配置后请重启 OpenClaw 网关进程。
+
+### 手动编辑 `openclaw.json`
+
+如果使用较旧版本的 OpenClaw 或不希望安装插件，可直接编辑 `~/.openclaw/openclaw.json`，在 `models.providers` 下新增 OpenAI 兼容供应商配置：
+
+<ToolSnippet id="openclaw" models={[]} />
+
+| 字段 | 说明 |
+|---|---|
+| `baseUrl` | **必须包含 `/v1`** |
+| `api` | 接口协议类型，填写 `openai-completions` |
+| 供应商名称（手动示例为 `amux`） | 切换模型时用作前缀标识（官方插件使用固定前缀 `amuxai`） |
+
+修改保存后重启网关：
+
+```bash
+openclaw gateway restart
+```
+
+随后在终端 TUI 或网页面板中通过 `/model amux/anthropic/claude-opus-5` 切换模型并发送测试消息验证连通性。跨协议调用的参数差异详见[协议转换参数兼容性](/api-reference/protocol-conversion)。
+
+## 四、故障排查
+
+### 修改配置或安装插件后未生效
+
+通常是因为未重启网关进程。执行 `openclaw gateway restart` 后重试；所有客户端入口共用同一个网关进程，仅保存配置文件不会触发完整重载。
+
+### 鉴权失败
+
+请确认密钥复制完整（无首尾空格或换行符）、在控制台中处于启用状态且工作区余额充足。手动配置 `openclaw.json` 时请同时确认 `baseUrl` 包含 `/v1`——**缺少 `/v1` 同样可能触发鉴权类报错**。
+
+### 切换模型时提示未找到
+
+模型标识必须包含完整的供应商前缀与规范模型 ID（由三段组成，例如官方插件下的 `amuxai/anthropic/claude-sonnet-5-5`，或手动配置下的 `amux/anthropic/claude-opus-5`），缺一不可。
+
+### 在 `/model` 中使用 `:@price` 报 Auth Profile 错误
+
+OpenClaw 将模型名末尾的 `@<名称>` 保留为 Auth Profile 选择器。如需按价格、延迟或稳定性路由，请在控制台对应 API 密钥上直接配置默认路由策略；锁定指定上游供应商（无 `@` 符号，如 `:anthropic`）可直接在 `/model` 中使用。
+
+### JSON 语法错误
+
+`openclaw.json` 中出现多余逗号等语法错误会导致整份配置失效，OpenClaw 可能会静默回退至默认供应商。建议使用 JSON 校验工具检查文件格式。

@@ -1,0 +1,36 @@
+---
+title: DeepSeek Search
+description: DeepSeek 联网搜索（deepseek/deepseek-search）的规格参数、结果结构、计费规则与调用示例。
+updatedAt: '2026-11-22'
+section: 工具
+group: DeepSeek
+order: 245
+method: POST
+openapi: 'models-deepseek-search.yaml#toolSearchDeepSeek'
+---
+
+DeepSeek Search（官方端点 `/v1/tools/search`）提供低延迟的实时联网搜索，支持原始问题上下文语义重排（`ori_question`）、地域定位（`localization`）以及可选网页正文同步抓取（`need_content`）。
+
+该工具通过 [Web Search](/api-reference/models/tools-search)（`POST /v1/tools/search`）端点调用，使用 `Authorization: Bearer <key>` 鉴权。
+
+## 工具规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `deepseek/deepseek-search` |
+| 可用别名 | `deepseek-search` |
+| 支持能力 | 实时联网搜索、最多 50 条结果、语义重排得分（`rerank_score`）、站点权威度（`authority`）、可选网页全文（`need_content`） |
+| 计费方式 | 按成功请求次数计费；请求失败或返回空结果列表时不计费；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+- 默认 `need_content: false`，仅返回标题、URL、语义摘要与重排得分，延迟更低；需要一并获取网页全文时传入 `need_content: true`。
+- 搭配多轮对话或 Agent 检索时，将用户原始提问传入 `ori_question`（最多 128 字符）有助于提升语义重排相关性。
+- 若需对单条高价值链接进一步抓取完整正文，可搭配 [DeepSeek Fetch](/api-reference/tools/deepseek-fetch) 使用。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。缺少 `query` 或 `count` 超出 1–50 范围返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

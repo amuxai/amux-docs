@@ -1,0 +1,38 @@
+---
+title: Generate Content
+description: Google Gemini generateContent 兼容推理端点，支持使用官方 SDK 调用任意兼容该协议的模型。
+updatedAt: '2026-08-31'
+section: 模型端点
+group: Gemini 兼容
+order: 30
+method: POST
+openapi: 'gateway.yaml#generateContent'
+---
+
+兼容 Google Gemini `generateContent` 协议的推理端点。使用 Google GenAI 官方 SDK 时，将请求地址指向 Amux AI 并通过 `x-goog-api-key: <key>` 请求头或 URL 查询参数 `?key=<key>` 鉴权即可调用。
+
+下表列出主要请求参数及其取值范围、跨协议转换行为与前置约束。Gemini 原生字段在同协议直连路由上将尽可能保留；涉及计费档位或跨协议不兼容的字段可能会被网关过滤或规范化。
+
+<Operation />
+
+## 路径格式与版本说明
+
+Gemini 协议将模型标识与操作名称编码在请求路径中：
+
+```
+POST /v1beta/models/anthropic/claude-opus-5:generateContent
+```
+
+- **API 版本段**：同时支持 `v1beta` 与 `v1`（Google 官方文档与 SDK 默认使用 `v1beta`）。
+- **流式调用路径**：将路径末尾的 `:generateContent` 替换为 `:streamGenerateContent`。配合查询参数 `alt=sse` 可获取标准 SSE 事件流（官方 SDK 会自动附加该参数；省略 `alt` 时返回分块 JSON 数组）。
+- **模型标识斜杠**：带厂商前缀的模型 ID（如 `anthropic/claude-opus-5`）中的 `/` 请保持原样，**切勿进行 URL 百分号编码**。
+
+## 与其他协议的主要差异
+
+- **系统提示词位于顶层 `systemInstruction`**：不作为 `contents` 数组的元素传入。
+- **模型角色名称为 `model`**：对话历史中助手一侧的 `role` 固定为 `model`（而非 `assistant`）。
+- **`candidatesTokenCount` 不含推理 token**：响应中推理消耗单独计入 `thoughtsTokenCount`，平台账单中的输出 token 为两者之和。
+
+## 错误处理
+
+错误响应遵循 Google Gemini（Google RPC）标准错误结构，`status` 取值与重试策略见[错误与重试](/api-reference/errors)。

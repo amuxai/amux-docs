@@ -1,0 +1,40 @@
+---
+title: Jina Embeddings v3
+description: Specifications, Matryoshka dimensions, and API examples for Jina Embeddings v3 (jina/jina-embeddings-v3).
+updatedAt: '2026-11-22'
+section: Embeddings
+group: Jina AI
+order: 165
+method: POST
+openapi: 'models-jina-embeddings-v3.yaml#embedJinaV3'
+source:
+  locale: zh-Hans
+  hash: 'sha256:fe324abdbc7b2538'
+---
+
+Jina Embeddings v3 is a widely adopted 570M-parameter multilingual text embedding model supporting 89 languages, an 8K context window, 1024 default dimensions (Matryoshka down to 32), 5 task-specific LoRA adapters, and native `late_chunking`.
+
+Invoke this model via [Create Embeddings](/api-reference/models/embeddings) (`POST /v1/embeddings`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-embeddings-v3` |
+| Aliases | `jina-embeddings-v3` |
+| Context window | 8,192 tokens (8K) |
+| Output dimensions | Default 1024 (API range 1–1024, Matryoshka recommended 32–1024) |
+| Supported inputs | Text only (string, `{ text }` object, or list; OpenAI SDK compatible) |
+| Task adapters | `retrieval.query`, `retrieval.passage`, `text-matching`, `classification`, `separation` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) only with no output token charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Provides drop-in compatibility for existing `jina-embeddings-v3` vector indices (uses `separation` for clustering). For new indices, consider [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small) for 32K context and fifth-generation quality.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Context overflows or schema validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected immediately without cross-channel retries. See [Errors and retries](/api-reference/errors).

@@ -1,0 +1,75 @@
+---
+title: Generate image
+description: 'Generate images with google/gemini-nano-banana-2.1 on the native Gemini generateContent endpoint using official Google SDKs.'
+updatedAt: '2026-10-08'
+section: Images
+group: Google
+subgroup: gemini-nano-banana-2.1
+order: 57
+method: POST
+openapi: 'models-gemini-nano-banana-2-1.yaml#createGeminiNanoBananaTwoOne'
+source:
+  locale: zh-Hans
+  hash: 'sha256:939f02cd969dcefe'
+---
+
+Image generation with `google/gemini-nano-banana-2.1` via Gemini's native `generateContent` endpoint. Shares the same URL structure as chat generation, allowing official Google SDKs to work unchanged once their base URL points to the gateway.
+
+Successor to Nano Banana 2 with improved visual quality, prompt adherence, multi-turn character consistency, and text rendering. Output resolutions start at `1K` (no `512` tier).
+
+<Operation />
+
+## Enabling image output
+
+Set `generationConfig.responseModalities` to `["TEXT", "IMAGE"]`. Without `IMAGE`, this endpoint returns text only.
+
+## Supported parameter ranges
+
+**Aspect ratios** (14):
+
+`1:1` · `2:3` / `3:2` · `3:4` / `4:3` · `4:5` / `5:4` · `9:16` / `16:9` · `21:9` · `1:4` / `4:1` · `1:8` / `8:1`
+
+**Resolution tiers**: `1K` · `2K` · `4K` (defaults to `1K` when omitted)
+
+Values outside the supported sets are ignored, recorded in `amux.notes`, and replaced with model defaults. This native endpoint, the [OpenAI-compatible image endpoint](/api-reference/models/create-image), and [Amux Tasks](/api-reference/images/gemini-nano-banana-2-1-task) share the same image pipeline and parameter validation rules.
+
+On cross-protocol paths, an OpenAI-style pixel string in `size` (such as `1024x1024`) is mapped to a supported aspect ratio and resolution tier above, with any lossy conversion recorded in `amux.notes`. On native Gemini calls, specify `aspectRatio` and `imageSize` directly.
+
+## Multimodal reference inputs
+
+Reference-based generation and text-to-image share this endpoint via `contents[].parts`. Beyond images, this model accepts **video clips and PDF documents** (for example, matching the visual style of a video or generating visuals from a PDF specification):
+
+- **Inline bytes (`inline_data`)**: pass raw Base64 without a `data:` prefix in `data` and specify the media type in `mime_type` (such as `image/png`, `video/mp4`, or `application/pdf`). Total inline payload per request is capped at 100 MB, and any single PDF is capped at 50 MB.
+- **URI reference (`file_data`)**: pass a Files API URI or publicly reachable HTTPS URL (up to 15 MB per public URL) in `file_uri` for upstream fetching—recommended for larger files.
+
+Up to **14 reference images** are accepted per request (at most 10 object references and 4 character references). Media types other than image, video, and PDF are forwarded unchanged with a diagnostic note in `amux.notes`.
+
+## Reasoning depth (`thinkingLevel`)
+
+The model performs internal reasoning prior to rendering, supporting `minimal`, `medium` (default), and `high`. Configure `generationConfig.thinkingConfig.thinkingLevel` on the native endpoint (forwarded unchanged): deeper reasoning improves complex composition and typography accuracy while increasing latency and thinking token usage.
+
+## Billing
+
+Depending on the serving provider, output is metered either per token or per image; refer to the [model page](/models/google/gemini-nano-banana-2.1) and [pay-as-you-go pricing](/pricing/pay-as-you-go) for current rates. Billing is consistent across this endpoint, `/v1/images/*`, and `/v1/tasks`.
+
+When billed per token, **image output tokens and text output tokens are priced separately**: `usageMetadata.candidatesTokensDetails` reports per-modality counts, and each modality is billed as a distinct line item. Thinking tokens are billed at the text output rate, and video or PDF reference inputs are billed at the text input rate.
+
+Output image token consumption depends on resolution: 1,120 tokens at `1K`, 1,680 at `2K`, and 3,780 at `4K`.
+
+## Grounding with Google Search
+
+Pass `tools: [{ "google_search": {} }]` to let the model query Google Search before generating an image. The camelCase `googleSearch` emitted by official SDKs is also accepted; when calling through the [OpenAI-compatible image endpoint](/api-reference/models/create-image) or `/v1/tasks`, pass `web_search: true`.
+
+Grounding is billed **per search query**: a single call may issue multiple queries, metered by the deduplicated count of non-empty entries in `candidates[].groundingMetadata.webSearchQueries`.
+
+## Streaming and batching
+
+Streaming image generation (`:streamGenerateContent`) is not supported for this model and is rejected; send non-streaming requests instead. Each request produces one image, with no batch count parameter.
+
+## Alternative endpoints
+
+You can also call this model via the [OpenAI-compatible image endpoint](/api-reference/models/create-image) and [Amux Tasks](/api-reference/images/gemini-nano-banana-2-1-task). All parameter constraints documented on this page apply across those endpoints as well.
+
+## Errors
+
+Error responses follow Gemini's native error schema. See [Errors and retries](/api-reference/errors) for `status` codes and retry guidance.

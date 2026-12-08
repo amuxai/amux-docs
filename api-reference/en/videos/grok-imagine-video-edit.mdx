@@ -1,0 +1,57 @@
+---
+title: Edit video
+description: 'Edit an existing video from a text prompt with x-ai/grok-imagine-video (exclusive to this model).'
+updatedAt: '2026-09-13'
+section: Video
+group: xAI
+subgroup: Grok Imagine Video
+order: 139
+method: POST
+openapi: 'models-grok-imagine-video.yaml#videoEditGrokImagineVideo'
+source:
+  locale: zh-Hans
+  hash: 'sha256:d22e582b5f6e1ca5'
+---
+
+Edit an existing video from a text prompt using `x-ai/grok-imagine-video` in **xAI's native request schema**.
+
+<Operation />
+
+## Model Availability
+
+Video editing is exclusive to `x-ai/grok-imagine-video`; `x-ai/grok-imagine-video-1.5` does not support video editing or extension, nor does the generation endpoint accept a `video` input.
+
+## Parameter Differences from [Video Generation](/api-reference/videos/grok-imagine-video-create)
+
+| Parameter | Video generation (`/v1/videos/generations`) | Video editing (`/v1/videos/edits`) |
+|---|---|---|
+| `prompt` | Optional when media is provided | **Required** (edit instruction) |
+| `video` | Not accepted | **Required** (source video URL) |
+| `duration` | `1`–`15` seconds | **Not accepted** (follows source video) |
+| Aspect ratio / resolution / audio | Configurable | **Not accepted** (all follow source video) |
+
+Maximum source video duration is **8.7 seconds**; longer videos are rejected.
+
+## Billing
+
+```
+total cost = output seconds × resolution tier rate
+           + source video seconds × input-video per-second rate
+```
+
+Output duration always equals source video duration, and the billing tier follows the source resolution (a 1080p source is billed at the 720p tier on this model).
+
+## Official price reference
+
+The table below lists **xAI's public list prices** for order-of-magnitude estimation (actual gateway billing rates are listed on the model detail and pricing pages):
+
+| Tier | Output (per second) | Input video (per second) |
+|---|---|---|
+| 480p | $0.05 | $0.01 |
+| 720p | $0.07 | $0.01 |
+
+At public list rates, editing a 5-second 480p video is approximately `5 × 0.05 + 5 × 0.01 = 0.30` USD.
+
+## Task Retrieval
+
+The returned `request_id` is an Amux AI task ID accepted by both the [xAI native retrieval endpoint](/api-reference/videos/grok-imagine-video-retrieve) and the [unified retrieval endpoint](/api-reference/videos/grok-imagine-video-task-retrieve) (includes `cost`).

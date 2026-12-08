@@ -1,0 +1,90 @@
+---
+title: Create image edit
+description: "通过 OpenAI Images Edits 兼容接口调用 x-ai/grok-imagine-image-2.0 基于参考图编辑图像。"
+updatedAt: '2026-09-09'
+section: 图像
+group: xAI
+subgroup: grok-imagine-image-2.0
+order: 91
+method: POST
+openapi: 'models-grok-imagine-image-2-0.yaml#createGrokImagineImage20Edit'
+---
+
+调用 `x-ai/grok-imagine-image-2.0` 基于参考图执行图像编辑。请求采用 `multipart/form-data` 格式，参考图作为二进制文件字段上传，其余参数作为表单字段传入。
+
+本模型不支持流式输出，亦不支持蒙版（`mask`）局部重绘。
+
+<Operation />
+
+## 参考图规范
+
+参考图为**必填项**，支持 `image` 或 `image[]` 字段名（兼容 OpenAI 官方 SDK 在单图与多图场景下的表单命名）。
+
+参考图须以二进制文件上传（不支持传入 URL），并受以下硬性限制约束（超出任一限制将直接返回 `400` 错误）：
+
+1. **数量上限**：最多 **5 张**；
+2. **单文件大小**：不超过 **25 MiB**；
+3. **请求总大小**：编码后总大小不超过 **48 MB**。
+
+输入参考图按实际传入张数计费，与输出张数 `n` 相互独立。
+
+## 尺寸与输出格式
+
+输出图像尺寸通过 `aspect_ratio`（宽高比）与 `image_size`（分辨率档位）共同指定。本模型不支持精确像素字符串 `size`（传入时将被忽略并在 `amux.notes` 中说明）。
+
+| `image_size` | `1:1` 比例像素尺寸 | 输出文件格式 |
+|---|---|---|
+| `1K`（默认） | 1024 × 1024 | JPEG |
+| `2K` | 2048 × 2048 | PNG |
+
+不支持 `4K` 档位。输出文件格式由 `image_size` 自动决定（以返回 URL 的后缀为准），不支持通过 `output_format` 或 `output_compression` 自定义。
+
+## 宽高比（`aspect_ratio`）
+
+默认值为 `1:1`，共支持以下 16 种取值：
+
+| 宽高比 | `1K` 档像素尺寸 | | 宽高比 | `1K` 档像素尺寸 |
+|---|---|---|---|---|
+| `1:1` | 1024 × 1024 | | `2:1` | 1408 × 704 |
+| `4:3` | 1152 × 864 | | `1:2` | 704 × 1408 |
+| `3:4` | 864 × 1152 | | `21:9` | 1568 × 672 |
+| `3:2` | 1248 × 832 | | `5:2` | 1600 × 640 |
+| `2:3` | 832 × 1248 | | `19.5:9` | 1248 × 576 |
+| `16:9` | 1280 × 720 | | `9:19.5` | 576 × 1248 |
+| `9:16` | 720 × 1280 | | `20:9` | 1280 × 576 |
+| `auto` | 自动选择 | | `9:20` | 576 × 1280 |
+
+宽高比仅调整图像构图比例，不影响计费档位。超出取值域时将被忽略并在 `amux.notes` 中说明。
+
+## 渲染质量（`quality`）
+
+支持 `low`（默认）、`medium` 或 `auto`，不支持 `high`。其中 `auto` 等效于 `low`；未指定时默认按 `low` 请求并计费。
+
+`quality` 与 `image_size` 共同决定单张输出计费档位，具体单价请参见模型详情页与定价页。
+
+## 输出文件时效
+
+`data[].url` 与 `amux.images[].url` 均返回图像文件访问地址。链接具有时效性，过期后返回 `404`，如需长期保存请及时下载。
+
+## 不支持的参数
+
+以下参数在本模型上不适用；除 `style` 外，传入时不会报错，将被忽略并在 `amux.notes` 中记录说明：
+
+| 参数 | 说明 |
+|---|---|
+| `size` | 不支持精确像素字符串，请改用 `aspect_ratio` 与 `image_size` |
+| `mask` | 不支持蒙版局部重绘 |
+| `background` | 不支持指定透明背景 |
+| `output_format` / `output_compression` | 输出格式随 `image_size` 固定，不支持手动指定 |
+| `input_fidelity` | 不支持输入保真度调节 |
+| `stream` / `partial_images` | 不支持流式图像生成 |
+| `seed` | OpenAI Images 协议不包含该参数 |
+| `style` | 暂未开放；传入时在请求解析阶段直接忽略，不会出现在 `amux.notes` 中 |
+
+## 异步编辑方式
+
+可将相同的 `multipart/form-data` 参数提交至 [`POST /v1/tasks`](/api-reference/images/grok-imagine-image-2-0-task)，以异步任务方式执行图像编辑。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

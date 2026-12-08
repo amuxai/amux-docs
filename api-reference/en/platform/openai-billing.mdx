@@ -1,0 +1,46 @@
+---
+title: OpenAI Billing Format
+description: Compatible with the legacy OpenAI billing API for balance queries from new-api, one-api, NextChat, and similar tools.
+updatedAt: '2026-11-19'
+section: Account & platform
+group: Relay compatibility
+order: 8
+method: GET
+openapi: 'gateway.yaml#getBillingSubscription'
+source:
+  locale: zh-Hans
+  hash: 'sha256:a04f19d819197dd1'
+---
+
+Compatible with the legacy OpenAI billing endpoints for balance synchronization across third-party tools and relays:
+
+- Channel balance queries from new-api when configured with the "OpenAI" channel type
+- Channel balance queries from one-api
+- Balance display in client applications such as NextChat and Cherry Studio
+
+Both endpoints accept paths with or without the `/v1` prefix.
+
+<Operation />
+
+<Operation src="gateway.yaml#getBillingUsage" />
+
+## Balance calculation
+
+Compatible clients compute the remaining balance as:
+
+```
+balance (USD) = hard_limit_usd − total_usage / 100
+```
+
+Amux AI populates these fields so that the computed balance matches the [spendable amount](/api-reference/platform/credits#spendable-amount) of the current API key:
+
+- `total_usage`: Workspace spend for the current period, in USD cents
+- `hard_limit_usd`: The key's spendable amount plus the USD value of `total_usage`, in USD
+
+When the API key lacks permission to view account-level billing data (neither a personal workspace key nor owned by an organization owner, organization admin, or organization finance member), `total_usage` is `0`, `hard_limit` is `null`, and `quota` is omitted; if key-level or workspace-admin limits apply, `hard_limit_usd` still reflects the key's [spendable amount](/api-reference/platform/credits#spendable-amount). When the spendable amount is unlimited, `hard_limit_usd` returns `100000000`, matching new-api's convention for unlimited tokens.
+
+Because clients fetch the two endpoints in separate requests, any charge settled between the two calls can cause the calculated balance to read slightly below the real-time spendable amount.
+
+## Configuring new-api
+
+In channel settings, set the channel type to "OpenAI", set the Base URL to `https://{{GATEWAY_HOST}}`, and provide your Amux AI API key. After saving, refresh the balance from the channel list.

@@ -1,0 +1,39 @@
+---
+title: Jina Reranker v3
+description: Specifications, response schema, and API examples for Jina Reranker v3 (jina/jina-reranker-v3).
+updatedAt: '2026-11-22'
+section: Rerank
+group: Jina AI
+order: 202
+method: POST
+openapi: 'models-jina-reranker-v3.yaml#rerankJinaV3'
+source:
+  locale: zh-Hans
+  hash: 'sha256:83c0df6e48af6e93'
+---
+
+Jina Reranker v3 is a 0.6B-parameter multilingual listwise reranker built on Qwen3-0.6B using "last but not late" (LBNL) interaction and a 256-dim projector to score up to 64 candidate documents simultaneously within a 134,144-token context window (61.94 nDCG@10 on BEIR).
+
+Invoke this model via [Rerank Documents](/api-reference/models/rerank) (`POST /v1/rerank`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-reranker-v3` |
+| Aliases | `jina-reranker-v3` |
+| Context window | 134,144 tokens |
+| Supported inputs | Text only (`query` string and `documents` array of strings or `{ text }` objects) |
+| Response shape | `results[]` sorted descending by `relevance_score`, with original `index` and optional `document` / `embedding` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) across query and candidate documents, with no output charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Maintains seamless compatibility for existing `jina-reranker-v3` integrations. `max_doc_length` defaults to 2,048 tokens per document when omitted (configurable 1–8192), and `return_embeddings: true` returns 256-dim document embeddings. New deployments should consider the drop-in upgrade [Jina Reranker v3.5](/api-reference/rerank/jina-reranker-v3-5).
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Missing `query`/`documents`, non-positive `top_n`, or upstream validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected without retries. See [Errors and retries](/api-reference/errors).

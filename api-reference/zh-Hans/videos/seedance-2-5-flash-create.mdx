@@ -1,0 +1,93 @@
+---
+title: Create video
+description: '使用 bytedance/seedance-2.5-flash 按火山方舟原生格式提交异步视频生成任务。'
+updatedAt: '2026-11-22'
+section: 视频
+group: Bytedance
+subgroup: Seedance 2.5 Flash
+order: 114
+method: POST
+openapi: 'models-seedance-2-5-flash.yaml#videoSeedance25Flash'
+---
+
+使用 `bytedance/seedance-2.5-flash` 提交异步视频生成任务。请求体采用**火山方舟原生格式**，文本提示词与输入素材统一放入 `content[]` 数组；现有火山方舟客户端只需更新 `base_url` 即可直接调用。
+
+<Operation />
+
+## 请求体关键约定
+
+### 1. 提示词可选
+
+`content` 数组无需必须包含 `text` 条目：仅传首帧、首尾帧或参考素材（含纯参考音频）均为有效请求，仅要求数组非空（不同于要求必填提示词的 MiniMax 视频协议）。
+
+### 2. `type` 指定媒体类型，地址采用嵌套结构
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "画面中的人物缓步走向镜头" },
+    { "type": "image_url", "role": "first_frame", "image_url": { "url": "https://…/a.png" } }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `type` | 媒体类型：`text` / `image_url` / `video_url` / `audio_url` |
+| `role` | 素材用途：`first_frame` / `last_frame` / `reference_image` / `reference_video` / `reference_audio` |
+| `<type>.url` | 公网可访问的 HTTPS 素材地址，嵌套在与 `type` 同名的对象内 |
+
+`role` 仅在以下三种情形可省略：整个 `content` 仅含单张图片时默认视为 `first_frame`；`video_url` 默认视为 `reference_video`；`audio_url` 默认视为 `reference_audio`。其余组合传入图片时必须显式指定 `role`，缺失时返回 400。
+
+### 3. 首帧、首尾帧与参考素材互斥
+
+首帧图生视频、首尾帧过渡与多模态参考属于三种互斥生成模式，混用将在提交阶段返回 400（从支持首尾帧与参考素材混用的 MiniMax 协议迁移时需注意）。
+
+## 参数取值范围
+
+| 参数 | 取值说明 |
+|---|---|
+| `resolution` | `480p` / `720p`（不支持 `1080p` 与 `4k`） |
+| `duration` | `-1` 或 4–30 的整数 |
+| `ratio` / `aspect_ratio` | `adaptive` 或 6 种固定宽高比（⚠️ 首帧、视频编辑、视频延长场景仅支持 `adaptive`） |
+| 素材上限 | 首帧 1、尾帧 1、参考图 10、参考视频 5 段、参考音频 5 段（视频与音频单段 2–30 秒，各自总时长 ≤ 30 秒） |
+| 仅传参考音频 | 支持 |
+| `output_format` | `mp4` / `mov`（⚠️ 当前暂不支持切换封装格式，输出固定为 `mp4`） |
+| `omni_reference_task_type` | `auto` / `reference` / `edit` / `extend` |
+
+⚠️ 传入首帧时 `ratio` 仅支持 `adaptive`：输出宽高比跟随首帧图片，显式传入固定比例将在提交阶段返回 400。
+
+## 全模态参考子任务
+
+当 `content` 包含 `reference_image`、`reference_video` 或 `reference_audio` 时，模型依据提示词意图自动归类为以下三种子任务之一：
+
+| 子任务 | 触发条件 | 强制约束 |
+|---|---|---|
+| 参考生成 `reference` | 提示词未表达编辑或延长意图 | 无额外约束 |
+| 视频编辑 `edit` | 包含参考视频且表达编辑意图（新增、删除、替换、修改等） | `ratio` 必须为 `adaptive`；`duration` 必须为 `-1`；参考视频时长需为 4–30 秒 |
+| 视频延长 `extend` | 包含参考视频且表达延长意图（续写、向前或向后延长等） | `ratio` 必须为 `adaptive` |
+
+### 校验时机与 `omni_reference_task_type`
+
+| 取值 | 校验时机 | 违背约束时的行为 |
+|---|---|---|
+| `edit` / `extend`（显式指定） | 提交阶段同步校验 | 立即返回 400 |
+| `auto` 或省略 | 任务执行阶段异步校验 | 任务置为 `failed`（错误码 `InvalidParameter.TaskTypeConstraint`） |
+
+显式指定子任务类型可将参数校验提前至提交阶段；但若模型根据提示词判定的实际意图与显式指定值不一致，任务仍将在运行阶段失败（`InvalidParameter.TaskTypeMismatch`）。不确定子任务类型时，建议配置 `omni_reference_task_type: "auto"` 搭配 `ratio: "adaptive"` 与 `duration: -1`，可同时满足全部子任务约束。
+
+## 不支持的参数
+
+Seedance 1.x 系列参数（`seed`、`camera_fixed`、`frames`、`service_tier=flex`）及 `draft` 样片模式均不支持。传入上述参数将在提交阶段直接返回 400 错误，不会静默忽略。
+
+## 计费说明
+
+该模型按输出视频 token 用量计费，换算公式为：
+
+```
+tokens = 宽 × 高 × 帧数 / 1024      帧数 = 秒数 × 24 + 1
+```
+
+`480p` 与 `720p` 适用相同 token 单价，分辨率与时长越高产出的视频 token 用量越大。参考图与参考音频不计费；参考视频成本已计入总 token 用量，且**包含参考视频输入的请求整单适用更低的 token 单价**。
+
+结算依据为 `usage.output_video_tokens`（详见[统一查询接口](/api-reference/videos/seedance-2-5-flash-task-retrieve)）。

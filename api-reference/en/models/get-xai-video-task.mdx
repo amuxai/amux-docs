@@ -1,0 +1,43 @@
+---
+title: Get xAI video task
+description: Retrieve the status, output duration, and video URL of an asynchronous task in the native xAI schema.
+updatedAt: '2026-09-13'
+section: Model endpoints
+group: xAI
+order: 61
+method: GET
+openapi: 'gateway.yaml#getXaiVideoTask'
+source:
+  locale: zh-Hans
+  hash: 'sha256:d8fe8575d31b3d11'
+---
+
+Compatible with the native xAI video task retrieval API, returning task status and output video URLs for the `request_id` issued at submission.
+
+<Operation />
+
+## Task retrieval
+
+This endpoint supports official xAI SDKs and clients that construct the xAI retrieval URL automatically. It queries the same underlying task as [`GET /v1/tasks/{id}`](/api-reference/models/get-task), formatted in the native xAI response schema.
+
+## Task status
+
+| `status` | Meaning |
+|---|---|
+| `pending` | Queued or generating; continue polling |
+| `done` | Completed; output video URL is in `video.url` |
+| `failed` | Terminal failure; details are reported in `error` |
+
+> **Expiration mapping**: Tasks that time out map to the terminal `failed` status on this endpoint (rather than a separate `expired` enum), allowing standard failure handling to stop polling cleanly.
+
+## Output duration
+
+`video.duration` reports the actual generated output duration in seconds (or the added segment duration for video extensions). In image-to-video workflows, this value may differ from the requested `duration` and serves as the authoritative basis for billing.
+
+## Output URLs
+
+`video.url` provides a direct download URL for the generated video once `status` reaches `done`. Output URLs have a limited retention period and are purged periodically — download any files requiring permanent storage promptly.
+
+## Usage and cost
+
+The native xAI response schema omits usage and billing fields. To inspect `usage` and `cost` programmatically, query [`GET /v1/tasks/{id}`](/api-reference/models/get-task) or view the billing logs in the console.

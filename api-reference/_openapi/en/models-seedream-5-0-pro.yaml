@@ -1,0 +1,561 @@
+# Doubao Seedream 5.0 Pro Model-Specific API Specification (English)
+#
+# Structure must remain key-for-key identical to ../zh-Hans/models-seedream-5-0-pro.yaml (verified by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model-specific API specification for Doubao Seedream 5.0 Pro. Endpoint paths match Volcengine Ark while narrowing parameters to those supported by this model.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Amux AI API key.
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        Asynchronous generation task object. Returned by both task submission and retrieval endpoints.
+      properties:
+        id:
+          type: string
+          example: task_01M5CWPZEAJ6FRGPDM1G7G1V29
+          description: |
+            Unique task identifier, used to retrieve results and query logs.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Task status. `queued` and `running` are in-progress states; `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not change.
+
+            `expired` indicates the task timed out before completion and its output cannot be retrieved; expired tasks are not billed and any reserved hold is automatically released.
+        model:
+          type: string
+          example: bytedance/seedream-5.0-pro
+          description: |
+            Model identifier used for this task, echoed as submitted in the request.
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-10-21T08:25:44Z'
+          description: |
+            Task submission timestamp (RFC 3339 format).
+        output:
+          type: object
+          description: |
+            Task output payload, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: |
+                Generated image list. Read this field for image tasks; with layer decomposition enabled, the first item is the base image followed by one item per extracted layer.
+              items:
+                type: object
+                description: |
+                  Single output image.
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      Zero-based index of the image within this result.
+                  url:
+                    type: string
+                    example: https://cdn.amux.ai/gen/20261021/task_01M5CWPZEAJ6FRGPDM1G7G1V29-0.jpg
+                    description: |
+                      Image file URL (the base image follows `output_format`; extracted layers are always PNG). Links expire periodically; download files promptly for long-term storage.
+                  layer:
+                    type: object
+                    description: |
+                      Layer metadata, returned only when layer decomposition is enabled (absent on standard image generations).
+                    properties:
+                      zIndex:
+                        type: integer
+                        description: |
+                          Layer stacking order: `0` for the base image, incrementing from `1` for extracted layers.
+                      role:
+                        type: string
+                        enum: [background, layer]
+                        description: |
+                          Item role: `background` (base image) or `layer` (extracted layer).
+                      bboxAbsolute:
+                        type: array
+                        items: { type: integer }
+                        description: |
+                          Pixel bounding box `[x1, y1, x2, y2]` on the base image canvas; present on extracted layers only.
+                      bboxNormalized:
+                        type: array
+                        items: { type: integer }
+                        description: |
+                          Normalized bounding box `[x1, y1, x2, y2]` expressed as **integers from 0 to 1000** (divide by 1000 and multiply by canvas dimensions to convert); present on extracted layers only.
+                      name:
+                        type: string
+                        description: |
+                          Detected layer name (may be in Chinese).
+                      description:
+                        type: string
+                        description: |
+                          Description of the layer content (may be in Chinese).
+            videos:
+              type: array
+              description: |
+                Video output list. Always empty on this image model; retained for schema consistency across modalities.
+              items:
+                type: object
+                description: |
+                  Video output item (always empty on this model).
+        usage:
+          type: object
+          description: |
+            Actual resource usage, present only in terminal states.
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                Input token count. Always `0` on this model (billed per image).
+            output_tokens:
+              type: integer
+              description: |
+                Output token count. Always `0` on this model (billed per image).
+            total_tokens:
+              type: integer
+              description: |
+                Total token count. Always `0` on this model.
+        cost:
+          type: string
+          example: '0.043'
+          description: |
+            Actual charge in USD. `0` for failed and expired tasks.
+        notes:
+          type: array
+          items: { type: string }
+          example:
+            - 'dropped seed: this model has no seed parameter'
+          description: |
+            Diagnostic notes for ignored parameters; present only when unsupported parameters were stripped from the request.
+        error:
+          type: object
+          description: |
+            Error details, present only when `status` is `failed` or `expired`.
+          properties:
+            message:
+              type: string
+              description: |
+                Human-readable error description.
+            code:
+              type: string
+              description: |
+                Machine-readable error code.
+
+    ImageResult:
+      type: object
+      description: |
+        Synchronous image generation response in the native Volcengine Ark schema (contains no `amux` extension block).
+      example:
+        model: doubao-seedream-5-0-pro-260628
+        created: 1792511123
+        data:
+          - size: 2048x2048
+            url: https://cdn.amux.ai/gen/20261021/task_01M5CWPZEAJ6FRGPDM1G7G1V29-0.jpg
+            output_format: jpeg
+        usage:
+          generated_images: 1
+          output_tokens: 16384
+          total_tokens: 16384
+      properties:
+        model:
+          type: string
+          example: doubao-seedream-5-0-pro-260628
+          description: |
+            Native Volcengine Ark model version ID that served the request.
+        created:
+          type: integer
+          description: |
+            Response creation Unix timestamp in seconds.
+        data:
+          type: array
+          description: |
+            Output image array. Standard generation returns a single item; with layer decomposition enabled, the first item is the base image (`z_index: 0`), followed by one item per layer.
+          items:
+            type: object
+            description: |
+              Single output image.
+            properties:
+              url:
+                type: string
+                description: |
+                  Image file URL (returned when `response_format` is `url`, the default). Links expire periodically; download files promptly for long-term storage.
+              b64_json:
+                type: string
+                description: |
+                  Base64-encoded image data (returned only when `response_format` is `b64_json`, in which case `url` is omitted).
+              size:
+                type: string
+                example: 2048x2048
+                description: |
+                  Actual pixel dimensions of this image: full canvas size for the base image, or crop bounding-box size for an extracted layer.
+              output_format:
+                type: string
+                enum: [jpeg, png]
+                description: |
+                  Actual image encoding. The base image follows `output_format`; extracted layers are always `png`.
+              z_index:
+                type: integer
+                description: |
+                  Stacking order (layer decomposition only): `0` for the base image, incrementing from `1` for layers.
+              bounding_box:
+                type: object
+                description: |
+                  Layer position on the base image canvas (extracted layers only; absent on the base image).
+                properties:
+                  absolute:
+                    type: array
+                    items: { type: integer }
+                    description: |
+                      Pixel coordinates `[x1, y1, x2, y2]` on the base image; recommended when re-compositing layers.
+                  normalized:
+                    type: array
+                    items: { type: integer }
+                    description: |
+                      Normalized coordinates `[x1, y1, x2, y2]` as **integers from 0 to 1000** (not 0–1 floats; divide by 1000 before scaling).
+              name:
+                type: string
+                description: |
+                  Detected subject, text, or background layer label (may be in Chinese).
+              description:
+                type: string
+                description: |
+                  Text description of the layer content (may be in Chinese).
+        usage:
+          type: object
+          description: |
+            Resource usage statistics. Billed per image × resolution tier, not per token.
+          properties:
+            generated_images:
+              type: integer
+              description: |
+                Total output images generated (including the base image and every layer in decomposition mode); determines the output image charge.
+            input_images:
+              type: integer
+              description: |
+                Number of input reference images; omitted when no reference images were provided.
+            output_tokens:
+              type: integer
+              description: |
+                Area-derived reference token count (`width × height / 256`); not used for billing.
+            total_tokens:
+              type: integer
+              description: |
+                Area-derived total reference token count; not used for billing.
+
+    Error:
+      type: object
+      description: |
+        Error response envelope.
+      properties:
+        error:
+          type: object
+          description: |
+            Error details.
+          properties:
+            message:
+              type: string
+              description: |
+                Human-readable error message.
+            type:
+              type: string
+              description: |
+                Error category identifier. See Errors and retries for retry semantics.
+
+paths:
+  /api/v3/images/generations:
+    post:
+      operationId: createSeedreamFivePro
+      summary: Generate images (Volcengine Ark native)
+      description: |
+        Generate images synchronously with `bytedance/seedream-5.0-pro`. Requests and responses use the native Volcengine Ark schema—official SDKs work directly once `base_url` points to the gateway. Returns once all output images are ready.
+
+        ## Billing
+
+        Billed **per image × resolution tier**, not per token. Each output image's tier is determined by its actual pixel count: ≤ 1.7 MP is `1K`, ≤ 2.61 MP is `1.5K`, and above 2.61 MP is `2K`. In layer decomposition mode, the base image and each extracted layer are tiered by their respective pixel counts and billed per image; input reference images are billed per image. For unit prices, see the model page and pricing page.
+
+        An upper-bound hold is reserved upon acceptance (17 images for layer decomposition; returns `402` if balance is insufficient) and settled on actual usage upon completion, releasing any unused difference. Failed requests are not charged.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              example:
+                model: bytedance/seedream-5.0-pro
+                prompt: 一只红色的纸船漂在雨后的街道上，电影感光影
+                size: 2K
+                watermark: false
+              required: [model]
+              properties:
+                model:
+                  type: string
+                  example: bytedance/seedream-5.0-pro
+                  description: |
+                    Platform model ID. Append `:provider` to pin a specific provider.
+                prompt:
+                  type: string
+                  description: |
+                    Text prompt. Required for text-to-image and image-to-image; **optional for layer decomposition** (when omitted, subjects, text, and background are detected automatically).
+                image:
+                  description: |
+                    Optional reference images. Omit for text-to-image; provide for image-to-image. Pass a single string or an array of strings (**up to 10 images**, max 30 MB each).
+
+                    Each entry must be a publicly reachable HTTPS URL or `data:image/<format>;base64,…` (lowercase format). Private network addresses or plain HTTP URLs return HTTP `400`.
+                  oneOf:
+                    - type: string
+                      description: |
+                        Single reference image HTTPS URL or data URL.
+                    - type: array
+                      maxItems: 10
+                      items: { type: string }
+                      description: |
+                        Array of reference images, processed in the order provided.
+                size:
+                  type: string
+                  example: 2K
+                  description: |
+                    Output dimensions. Standard generation accepts tiers `1K`, `1.5K`, or `2K` (default `2K`; `4K` is not supported) or exact pixel strings `WxH` (921,600–4,624,220 total pixels).
+
+                    Layer decomposition accepts only `1K`, `1.5K`, `2K`, or `auto` (default `auto`); exact pixel strings are not supported.
+                output_format:
+                  type: string
+                  enum: [jpeg, png]
+                  default: jpeg
+                  description: |
+                    Output image encoding. In layer decomposition mode, applies only to the base image; extracted layers are always `png`.
+                background:
+                  type: string
+                  enum: [opaque, transparent]
+                  default: opaque
+                  description: |
+                    Background transparency. `transparent` outputs a transparent PNG for image-to-image requests only, requiring **exactly 1 input image with an alpha channel** and incompatible with `output_format: jpeg` (violations return HTTP `400`).
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    Whether to add an "AI generated" watermark in the bottom-right corner. Disabled (`false`) by default; pass `true` to enable.
+                layer_decomposition:
+                  type: boolean
+                  default: false
+                  description: |
+                    Enable layer decomposition to split an image into **a base image plus extracted layers**. Requires **exactly 1** `image` (PNG or JPEG, recommended ≥ 512×512); `prompt` is optional.
+                optimize_prompt_options:
+                  type: object
+                  description: |
+                    Prompt optimization settings; defaults to `standard` when omitted.
+                  properties:
+                    mode:
+                      type: string
+                      enum: [standard, fast]
+                      default: standard
+                      description: |
+                        Prompt optimization mode: `standard` delivers higher quality with slightly higher latency; `fast` reduces latency with lighter optimization. Both modes share the same unit price.
+                response_format:
+                  type: string
+                  enum: [url, b64_json]
+                  default: url
+                  description: |
+                    Response delivery format. When set to `b64_json`, `data[]` items return Base64 strings without `url`; generated outputs remain accessible in console logs and Playground under both formats.
+
+      responses:
+        '200':
+          description: |
+            Image generation completed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: |
+            Invalid parameters (e.g., layer decomposition without exactly 1 image, pixel `size` in decomposition mode, more than 10 reference images, unmet transparent-background constraints, or unreachable `image` URL).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the pre-authorization hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: |
+            Generation failed; not charged and the pre-authorization hold is released.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskSeedreamFivePro
+      summary: Create image task (Amux Tasks)
+      description: |
+        Submit an asynchronous `bytedance/seedream-5.0-pro` task via the unified task endpoint. Returns a task `id` immediately while generation executes in the background. Generation parameters (`size`, `watermark`, `background`, `output_format`, `layer_decomposition`, and `optimize_prompt_options`) behave identically to the native Volcengine Ark endpoint.
+
+        Accepts `application/json` (passing HTTPS URLs or data URLs in `image`) as well as `multipart/form-data` (uploading files in `image`, passing booleans as `"true"`, and passing prompt optimization mode as the flat field `optimize_prompt_mode`).
+
+        For task lifecycle, webhook signature verification, idempotency keys (`Idempotency-Key`), and `Prefer: wait` synchronous waiting, see [Create task](/api-reference/models/create-task).
+
+        ## Billing
+
+        Matches the synchronous endpoint: billed **per image × resolution tier**, with the base image and each layer billed in decomposition mode and reference images billed per image. Check `cost` upon retrieval for the settled charge.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              example:
+                model: bytedance/seedream-5.0-pro
+                image: https://example.com/poster.png
+                layer_decomposition: true
+                webhook_url: https://hooks.example.com/amux
+              required: [model]
+              properties:
+                model:
+                  type: string
+                  example: bytedance/seedream-5.0-pro
+                  description: |
+                    Platform model ID. Append `:provider` to pin a specific provider.
+                prompt:
+                  type: string
+                  description: |
+                    Text prompt. Optional for layer decomposition; required otherwise.
+                image:
+                  description: |
+                    Reference images (single string or array of up to 10 strings). Layer decomposition requires exactly 1 image.
+                  oneOf:
+                    - type: string
+                      description: |
+                        Single reference image HTTPS URL or data URL.
+                    - type: array
+                      maxItems: 10
+                      items: { type: string }
+                      description: |
+                        Array of reference images, processed in the order provided.
+                size:
+                  type: string
+                  example: 2K
+                  description: |
+                    Output size: `1K`, `1.5K`, `2K`, or `WxH` for generation; `1K`, `1.5K`, `2K`, or `auto` (no pixel strings) for layer decomposition.
+                output_format:
+                  type: string
+                  enum: [jpeg, png]
+                  default: jpeg
+                  description: |
+                    Output encoding format. Extracted layers are always `png`.
+                background:
+                  type: string
+                  enum: [opaque, transparent]
+                  default: opaque
+                  description: |
+                    Background transparency. `transparent` requires exactly 1 input image with an alpha channel and cannot be combined with `jpeg`.
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    Bottom-right "AI generated" watermark. Disabled (`false`) by default; pass `true` to enable.
+                layer_decomposition:
+                  type: boolean
+                  default: false
+                  description: |
+                    Enable layer decomposition. Requires exactly 1 reference image; `prompt` is optional.
+                optimize_prompt_options:
+                  type: object
+                  description: |
+                    Prompt optimization settings (defaults to `standard`). With `multipart/form-data`, pass the flat text field `optimize_prompt_mode` instead.
+                  properties:
+                    mode:
+                      type: string
+                      enum: [standard, fast]
+                      default: standard
+                      description: |
+                        `standard` delivers higher quality with slightly higher latency; `fast` reduces latency with lighter optimization. Both modes share the same unit price.
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    Webhook callback URL invoked when the task reaches a terminal state, delivering the `{event, sent_at, task}` envelope signed with `Amux-Signature` and retried with exponential backoff. Must be a public HTTPS URL; validated at submission.
+
+      responses:
+        '202':
+          description: |
+            Task created. Poll with `id` or wait for the webhook callback. Returns `200` if `Prefer: wait` reaches a terminal state within the wait window or on an idempotent replay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            Invalid request parameters. Out-of-range values return an error listing valid options.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the pre-authorization hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskSeedreamFivePro
+      summary: Retrieve image task (Amux Tasks)
+      description: |
+        Retrieve task status and results by task ID. Always returns HTTP `200` regardless of completion state; inspect `status` (`succeeded`, `failed`, `expired`, and `canceled` are terminal).
+
+        ## Outputs and layer metadata
+
+        Generated images reside under `output.images`. When layer decomposition is enabled, the first item is the base image followed by one item per extracted layer, each carrying `layer` (`zIndex`, `role`, `bboxAbsolute`, `bboxNormalized`, `name`, `description`); standard generations omit `layer`.
+
+        Image URLs expire periodically; download files promptly for long-term storage.
+
+        ## Usage and cost
+
+        Billed per image; all three token fields in `usage` are `0`. Check `cost` for the actual USD charge.
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            Task ID returned at submission.
+
+      responses:
+        '200':
+          description: |
+            Current task state; includes `output` when `status` is `succeeded`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: |
+            Task not found, or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

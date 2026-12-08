@@ -1,0 +1,52 @@
+---
+title: Retrieve video task
+description: Retrieve the status and output URLs of an asynchronous task in the Alibaba Model Studio (DashScope) schema.
+updatedAt: '2026-09-06'
+section: Model endpoints
+group: Alibaba
+order: 36
+method: GET
+openapi: 'gateway.yaml#getVideoSynthesisTask'
+source:
+  locale: zh-Hans
+  hash: 'sha256:2fcff9e030412ad7'
+---
+
+Compatible with the Alibaba Model Studio (DashScope) task retrieval API, returning task status and output artifact URLs for the `task_id` issued at submission.
+
+<Operation />
+
+## Task retrieval
+
+This endpoint supports DashScope SDKs and clients that construct the DashScope retrieval path automatically. It queries the same underlying task as [`GET /v1/tasks/{id}`](/api-reference/models/get-task), formatted in the DashScope schema.
+
+Because the DashScope schema omits billing fields (and this endpoint omits `submit_time`, `scheduled_time`, `end_time`, and `orig_prompt`), new integrations should prefer `GET /v1/tasks/{id}` when `usage`, `cost`, or lifecycle timestamps are required.
+
+## Task status
+
+Valid lookups always return HTTP `200` regardless of completion state. Inspect `output.task_status` to track progress:
+
+| `output.task_status` | Meaning | Billing |
+|---|---|---|
+| `PENDING` | Waiting in queue | — |
+| `RUNNING` | Generating | — |
+| `SUCCEEDED` | Completed; output video URL is in `output.video_url` | Billed on actual output usage |
+| `FAILED` | Rejected, failed, or timed out | Not billed; reservation released |
+| `CANCELED` | Canceled | Not billed; reservation released |
+| `UNKNOWN` | Unmapped status | — |
+
+**Status mapping note**: Upstream DashScope returns `UNKNOWN` once task records expire after 24 hours. Because Amux AI retains task metadata persistently, lookups do not degrade to `UNKNOWN` over time. Tasks that reach the platform `expired` timeout state map to `FAILED` on this endpoint.
+
+## Polling and timeout guidelines
+
+Video generation latency is dominated by queue wait time rather than scaling linearly with requested video duration. Based on typical latencies (~105s for `wan3.0-video` 480P/2s, ~891s for 1080P/30s, and ~65s for `happyhorse-1.1` 480P/3s), configure generous client timeouts rather than scaling linearly by output length.
+
+Wait 20 seconds after submission before polling, then poll every 10–15 seconds.
+
+## Output URLs
+
+`output.video_url` provides a direct download URL for the generated video. Output URLs have a limited retention period and are purged periodically — download any files requiring permanent storage promptly.
+
+## Workspace isolation and 404 responses
+
+If a task ID does not exist or belongs to another workspace, the endpoint returns the same `404` response to enforce workspace isolation.

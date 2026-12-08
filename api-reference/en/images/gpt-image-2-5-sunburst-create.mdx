@@ -1,0 +1,81 @@
+---
+title: Create image
+description: 'Generate images with openai/gpt-image-2.5-sunburst over the OpenAI-compatible endpoint for maximum fidelity and precision.'
+updatedAt: '2026-09-12'
+section: Images
+group: OpenAI
+subgroup: gpt-image-2.5-sunburst
+order: 40
+method: POST
+openapi: 'models-gpt-image-2-5-sunburst.yaml#createGptImage25Sunburst'
+---
+
+Text-to-image generation with `openai/gpt-image-2.5-sunburst` over the OpenAI-compatible endpoint. Official OpenAI SDKs work unchanged once `base_url` points to the gateway.
+
+Sunburst is the quality-optimized variant of the GPT-Image 2.5 series, built for workloads where editing precision and visual fidelity outweigh latency. When turnaround speed takes priority, use [gpt-image-2.5-flare](/api-reference/images/gpt-image-2-5-flare-create). Both models accept an identical parameter set and share the same token pricing, differing only in rendering latency and output characteristics.
+
+<Operation />
+
+## Quality tiers (`quality`)
+
+GPT-Image 2.5 supports five explicit quality tiers (`low`, `medium`, `high`, `xhigh`, and `max`) plus `auto`. Each tier maps to a distinct image output token count and cost.
+
+`xhigh` and `max` are exclusive to the 2.5 series and are rejected upstream on `gpt-image-2` and `gpt-image-1.5`. Sunburst and Flare produce identical image output token counts at matching tiers and dimensions (including `1024x704`, `2048x2048`, and `3840x2160` at `max`). When migrating from `gpt-image-2`, note that at identical dimensions, 2.5 `high` matches 2.0 `medium` token consumption, while 2.5 `max` matches 2.0 `high`.
+
+## Official price reference
+
+The figures below reflect **OpenAI's published list prices** as a relative sizing reference, not Amux AI's billing rates (gateway rates are billed below OpenAI list). For actual gateway pricing see the [model page](/models/openai/gpt-image-2.5-sunburst); for exact per-call consumption, inspect `usage` in the response.
+
+OpenAI's published token rates for this model are: text input $5/M, cached text input $1.25/M, image input $8/M, cached image input $2/M, and **image output $30/M**. Image output dominates total cost; at list rates, a single `1024x1024` image costs approximately:
+
+| `quality` | Image output tokens | Relative to `high` | OpenAI list |
+|---|---|---|---|
+| `low` | 196 | 0.11× | $0.006 |
+| `medium` | 439 | 0.25× | $0.013 |
+| `high` | 1,756 | 1× | $0.053 |
+| `xhigh` | 3,122 | 1.8× | $0.094 |
+| `max` | 7,024 | 4× | $0.211 |
+
+Dimensions impact total cost as strongly as quality. At `max`:
+
+| Dimensions | Image output tokens | OpenAI list |
+|---|---|---|
+| `1024x704` | 4,310 | $0.129 |
+| `1024x1024` | 7,024 | $0.211 |
+| `3840x2160` | 13,342 | $0.400 |
+| `2048x2048` | 14,272 | $0.428 |
+
+Image output tokens saturate near 14,000 rather than scaling linearly with total pixels, making `3840x2160` (4K 16:9) slightly less expensive than `2048x2048` (2K 1:1).
+
+## Dimensions
+
+Standard pixel tiers:
+
+| Aspect ratio | 1K | 2K | 4K |
+|---|---|---|---|
+| 1:1 | `1024x1024` | `2048x2048` | — |
+| 3:2 / 2:3 | `1536x1024` / `1024x1536` | — | — |
+| 4:3 / 3:4 | `1024x768` / `768x1024` | `2048x1536` / `1536x2048` | `3264x2448` / `2448x3264` |
+| 16:9 / 9:16 | — | `2048x1152` | `3840x2160` / `2160x3840` |
+
+Custom pixel dimensions are also accepted when both edges are **multiples of 16**, the long edge is **≤ 3840**, the aspect ratio is **≤ 3:1**, and total pixels fall between **655,360 and 8,294,400** (at a 3840 long edge, the short edge is at most 2160; the largest 4:3 size within the pixel cap is `3264x2448`).
+
+Prefer `size` for exact pixel dimensions. `aspect_ratio` plus `image_size` is converted to a listed tier above, with any approximation or omission recorded in `amux.notes`. `auto` is unconstrained by fixed tiers—inspect `size` in the response for actual output dimensions.
+
+## Latency
+
+At `quality: max`, generating a single `1024x704` image takes approximately 106 seconds. Increase client and reverse-proxy timeouts accordingly, or use [the asynchronous task endpoint](/api-reference/images/gpt-image-2-5-sunburst-task) in place of synchronous requests.
+
+## Artifact retention
+
+`data[].b64_json` contains the Base64-encoded image for the call, and `amux.images` provides temporary direct URLs. Hosted artifacts are purged after the retention period and return `404` thereafter; download any files you need to retain.
+
+## Streaming
+
+Setting `stream: true` streams Server-Sent Events; `partial_images` (`0`–`3`) sets the maximum number of low-resolution previews. The final image and `usage` arrive in the completed event, and fast renders may emit fewer previews than requested.
+
+`n` must be `1` when streaming. If streaming image generation is unavailable in the current environment, the request fails with an explicit error; omit `stream` to call the model synchronously.
+
+## Errors
+
+Error responses follow OpenAI's standard schema. See [Errors and retries](/api-reference/errors) for `type` codes and retry guidance.

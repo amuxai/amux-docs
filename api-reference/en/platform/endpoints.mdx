@@ -1,0 +1,23 @@
+---
+title: List Base URLs
+description: Return active API base URLs for client discovery and fallback routing.
+updatedAt: '2026-10-29'
+section: Account & platform
+group: Amux AI native
+order: 6
+method: GET
+openapi: 'gateway.yaml#listEndpoints'
+source:
+  locale: zh-Hans
+  hash: 'sha256:7fc88a5a3a4061f0'
+---
+
+Returns the API base URLs currently in service. The primary base URL appears first, followed by fallback URLs.
+
+<Operation />
+
+## Usage notes
+
+- `baseUrl` includes the `/v1` path prefix and can be passed directly as `base_url` to OpenAI SDKs. Anthropic and Google Gemini SDKs take the bare hostname without `/v1`; see [Overview](/api-reference).
+- Responses may be cached for up to 60 seconds.
+- Typical use cases include automatic client failover when the primary URL is unreachable and dynamic endpoint discovery in operations scripts.

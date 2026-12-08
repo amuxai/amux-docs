@@ -1,0 +1,71 @@
+---
+title: Create image
+description: Generate images over the OpenAI Images compatible endpoint using official SDKs.
+updatedAt: '2026-09-01'
+section: Model endpoints
+group: OpenAI compatible
+order: 13
+method: POST
+openapi: 'gateway.yaml#createImage'
+---
+
+OpenAI Images compatible text-to-image endpoint. Official OpenAI SDKs work unchanged once `base_url` and your API key are pointed to Amux AI.
+
+The parameter reference below lists accepted request parameters, value domains, and preconditions.
+
+<Operation />
+
+## Supported models and parameter differences
+
+Ten models are served on this endpoint: `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2`, `gpt-image-1.5`, `x-ai/grok-imagine-image-2.0`, `x-ai/grok-imagine-image-quality`, `minimax/minimax-h3-image`, and `minimax/minimax-h3-image-highspeed`.
+
+> **Note**: The parameter panel above represents the protocol union across all supported models. Parameter conventions differ by vendor and generation: OpenAI models accept exact pixel strings via `size`; xAI models use `aspect_ratio` + `image_size` and **do not accept `size`**; MiniMax H3 Image models accept either `size` (up to 20MP) or `aspect_ratio` + `area` / `image_size` (default `4K`, mutually exclusive), plus `disable_prompt_enhanced` / `prompt_extend` and `aigc_watermark` / `watermark`; `svg`/`gif` outputs, `frame_count`, `frame_duration_ms`, and `complexity` apply only to GPT-Image-2.6.
+
+`gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` accept identical parameters and differ only in latency and visual quality characteristics; likewise, `minimax/minimax-h3-image` and `minimax/minimax-h3-image-highspeed` share the same parameters and differ in latency and pricing tier.
+
+| Capability / parameter | gpt-image-2.6 (flare / sunburst) | gpt-image-2.5 (flare / sunburst) | gpt-image-2 | gpt-image-1.5 | grok-imagine-image-2.0 | grok-imagine-image-quality | minimax-h3-image (standard / highspeed) |
+|---|---|---|---|---|---|---|---|
+| Dimensions | Standard presets plus custom pixel strings up to 4K | Same | Same | `1024x1024`, `1536x1024`, `1024x1536`, `auto` only | `aspect_ratio` + `image_size` (`1K` / `2K`) | Same | `size` (0.65–20MP) or `aspect_ratio` + `area`/`image_size` (`1K`/`2K`/`4K`, default `4K`, mutually exclusive) |
+| `quality` | `low` / `medium` / `high` / `xhigh` / `max` / `auto` | Same | `low` / `medium` / `high` / `auto` | Same as gpt-image-2 | `low` / `medium` / `auto` | Unsupported | Unsupported |
+| `complexity` | `low` / `medium` / `high` (default `high`) | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
+| `output_format` | `png` / `jpeg` / `webp` / `svg` / `gif` (provider-dependent) | `png` / `jpeg` / `webp` | Same | Same | `png` / `jpeg` / `webp` | Same | `jpeg` (default) / `png` / `webp` |
+| `input_fidelity` | Unsupported | Unsupported | Unsupported | Supported | — | — | Unsupported |
+| Streaming | Supported on `openai` (`amux-special` / `adobe` unsupported) | Supported | Supported | Supported | Unsupported | Unsupported | Unsupported |
+| Text output tokens | None | None | None | Yes (internal reasoning tokens, billed at text output rate) | None | None | None (expanded prompts count as input text tokens) |
+
+`xhigh` and `max` quality tiers are exclusive to GPT-Image-2.5 and 2.6 and are rejected upstream on `gpt-image-2` and `gpt-image-1.5`.
+
+For model-specific parameter tables and examples, refer to the individual model pages:
+[gpt-image-2.6-flare](/api-reference/images/gpt-image-2-6-flare-create) ·
+[gpt-image-2.6-sunburst](/api-reference/images/gpt-image-2-6-sunburst-create) ·
+[gpt-image-2.5-flare](/api-reference/images/gpt-image-2-5-flare-create) ·
+[gpt-image-2.5-sunburst](/api-reference/images/gpt-image-2-5-sunburst-create) ·
+[gpt-image-2](/api-reference/images/gpt-image-2-create) ·
+[gpt-image-1.5](/api-reference/images/gpt-image-1-5-create) ·
+[grok-imagine-image-2.0](/api-reference/images/grok-imagine-image-2-0-create) ·
+[grok-imagine-image-quality](/api-reference/images/grok-imagine-image-quality-create) ·
+[minimax-h3-image](/api-reference/images/minimax-h3-image-create) ·
+[minimax-h3-image-highspeed](/api-reference/images/minimax-h3-image-highspeed-create).
+
+## Output storage and credit reservation
+
+- **Hosted output URLs and retention**: Generated images are stored automatically and returned as direct URLs in `amux.images`. Output URLs have a limited retention period and return `404` after cleanup; download any files requiring permanent storage promptly.
+- **Upfront credit reservation**: Submitting a request reserves credits up to the upper-bound cost and settles against actual usage upon completion, releasing any difference. Insufficient available balance returns `402` immediately before generation starts.
+
+## Streaming
+
+Setting `stream: true` returns an SSE stream matching the OpenAI Images streaming specification: zero or more `image_generation.partial_image` preview events followed by a final `image_generation.completed` event containing the completed image and `usage`.
+
+Two constraints apply when streaming:
+
+- **`n` must be `1`** (streaming events do not carry an image index for multi-image batches).
+- **Streaming-capable providers only**: Only providers supporting streaming participate in routing; if none are available, the request fails explicitly rather than silently falling back to non-streaming.
+
+## Unsupported and filtered parameters
+
+- `response_format` (GPT-Image always returns base64), `style` (DALL·E-specific), and `seed` are unsupported; if supplied, they are stripped at the gateway and noted in `amux.notes`.
+- Unknown fields outside the documented parameter schema are not forwarded upstream on image endpoints.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

@@ -1,0 +1,903 @@
+# Qwen-Image 3.0 Model-Specific API Specification (English)
+#
+# Structure must remain key-for-key identical to ../zh-Hans/models-qwen-image-3-0.yaml (verified by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: |
+    Model-specific API specification for Qwen-Image 3.0. Shares endpoint paths with the protocol-level specification while narrowing parameters to those supported by this model.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Amux AI API key.
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        Asynchronous generation task object. Returned by both task submission and retrieval endpoints.
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            Unique task identifier, used to retrieve results and query logs.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Task status. `queued` and `running` are in-progress states; `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not change.
+
+            `expired` indicates the task timed out before completion and its output cannot be retrieved; expired tasks are not billed and any reserved hold is automatically released.
+        model:
+          type: string
+          example: qwen/qwen-image-3.0
+          description: |
+            Model identifier used for this task, echoed as submitted in the request.
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-09-07T11:25:44Z'
+          description: |
+            Task submission timestamp (RFC 3339 format).
+        output:
+          type: object
+          description: |
+            Task output payload, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: |
+                Generated image list. Read this field for image tasks.
+              items:
+                type: object
+                description: |
+                  Generated image item.
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      Zero-based index of the image within this result.
+                  url:
+                    type: string
+                    example: https://cdn.amux.ai/gen/20260907/task_01M1CG35C16CJ790D00BV1RBVM-0.png
+                    description: |
+                      Image file URL (PNG format). Links expire periodically; download files promptly for long-term storage.
+            videos:
+              type: array
+              description: |
+                Video output list. Always empty on this image model; retained for schema consistency across modalities and must not be used to infer task modality.
+              items:
+                type: object
+                description: |
+                  Video output item (always empty on this model).
+        usage:
+          type: object
+          description: |
+            Actual resource usage, present only in terminal states.
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                Input token count. Always `0` on this model (billed per image).
+            output_tokens:
+              type: integer
+              description: |
+                Output token count. Always `0` on this model (billed per image).
+            total_tokens:
+              type: integer
+              description: |
+                Total token count. Always `0` on this model.
+        cost:
+          type: string
+          example: '0.033'
+          description: |
+            Actual charge for this task in USD. `0` when failed or expired.
+        error:
+          type: object
+          description: |
+            Error details, present only when `status` is `failed` or `expired`.
+          properties:
+            message:
+              type: string
+              description: |
+                Human-readable error description.
+            code:
+              type: string
+              description: |
+                Machine-readable error code.
+
+    ImageResult:
+      type: object
+      description: |
+        Synchronous image generation response, compatible with the native Alibaba Model Studio (DashScope) schema.
+      properties:
+        output:
+          type: object
+          description: |
+            Output payload.
+          properties:
+            choices:
+              type: array
+              description: |
+                Generated choices list, one entry per output image.
+              items:
+                type: object
+                description: |
+                  Single generated image choice.
+                properties:
+                  finish_reason:
+                    type: string
+                    example: stop
+                    description: |
+                      Completion reason; always `stop` on successful generation.
+                  message:
+                    type: object
+                    description: |
+                      Output message object using the multimodal chat message structure.
+                    properties:
+                      role:
+                        type: string
+                        example: assistant
+                        description: |
+                          Message role; always `assistant`.
+                      content:
+                        type: array
+                        description: |
+                          Message content array containing a single item with `type` set to `image`.
+                        items:
+                          type: object
+                          description: |
+                            Content item.
+                          properties:
+                            type:
+                              type: string
+                              example: image
+                              description: |
+                                Content item type; always `image`.
+                            image:
+                              type: string
+                              example: https://cdn.amux.ai/gen/20260907/task_01M1CG35C16CJ790D00BV1RBVM-0.png
+                              description: |
+                                Image file URL. Links expire periodically; download files promptly for long-term storage.
+        request_id:
+          type: string
+          example: gen_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            Unique request identifier for log lookup and troubleshooting.
+
+    DashScopeTask:
+      type: object
+      description: |
+        Alibaba Model Studio (DashScope) compatible task envelope. Task status and results reside under `output`; `request_id` matches the task ID.
+      properties:
+        output:
+          type: object
+          description: |
+            Task details; populated fields depend on `task_status`.
+          properties:
+            task_id:
+              type: string
+              example: task_01M1CG35C16CJ790D00BV1RBVM
+              description: |
+                Unique task identifier accepted by all task retrieval endpoints.
+            task_status:
+              type: string
+              enum: [PENDING, RUNNING, SUCCEEDED, FAILED, CANCELED, UNKNOWN]
+              description: |
+                Task status. `SUCCEEDED`, `FAILED`, and `CANCELED` are terminal states; stop polling once reached.
+
+                `UNKNOWN` is reserved for unmapped states; task records remain persistent and do not expire into `UNKNOWN` after 24 hours.
+            choices:
+              type: array
+              description: |
+                Generated image choices, present only when `task_status` is `SUCCEEDED`, matching the synchronous endpoint schema (one choice per image).
+              items:
+                type: object
+                description: |
+                  Single generated image choice.
+                properties:
+                  finish_reason:
+                    type: string
+                    example: stop
+                    description: |
+                      Completion reason; always `stop` on successful generation.
+                  message:
+                    type: object
+                    description: |
+                      Output message object using the multimodal chat message structure.
+                    properties:
+                      role:
+                        type: string
+                        example: assistant
+                        description: |
+                          Message role; always `assistant`.
+                      content:
+                        type: array
+                        description: |
+                          Message content array containing a single item with `type` set to `image`.
+                        items:
+                          type: object
+                          description: |
+                            Content item.
+                          properties:
+                            type:
+                              type: string
+                              example: image
+                              description: |
+                                Content item type; always `image`.
+                            image:
+                              type: string
+                              example: https://cdn.amux.ai/gen/20260907/task_01M1CG35C16CJ790D00BV1RBVM-0.png
+                              description: |
+                                Image file URL. Links expire periodically; download files promptly for long-term storage.
+            code:
+              type: string
+              description: |
+                Error code, present only when `task_status` is `FAILED`.
+            message:
+              type: string
+              description: |
+                Error message, present only when `task_status` is `FAILED`.
+        request_id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            Request identifier, identical to `output.task_id`, used for log lookup.
+
+    Error:
+      type: object
+      description: |
+        Error response formatted in the native schema of the requested protocol, requiring no changes to existing SDK error handling.
+      properties:
+        error:
+          type: object
+          description: |
+            Error details.
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: |
+                Error category identifier.
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: |
+                Human-readable error explanation.
+
+paths:
+  /api/v1/services/aigc/multimodal-generation/generation:
+    post:
+      operationId: imageQwenImage30
+      summary: Generate image (DashScope native, synchronous)
+      description: |
+        Generate images synchronously with `qwen/qwen-image-3.0` using the **native nested Alibaba Model Studio (DashScope) schema**. Existing DashScope clients only need `base_url` pointed to the gateway.
+
+        **Synchronous connection behavior**: The HTTP connection stays open until generation finishes (typically 35–70 seconds). If any reverse proxy, gateway, or client timeout closes the connection before completion, the response is lost even though completed generation is still billed. For production workloads, prefer the asynchronous endpoint `POST /api/v1/services/aigc/image-generation/generation` or `POST /v1/tasks`.
+
+        **Unified generation and editing**: Omit `image` items in `content` for text-to-image, or include `image` items for image-to-image editing with the same parameter set.
+
+        ## Billing
+
+        Billed **per image**, not per token (all token fields in `usage` are `0`). Billable items are **input reference images** and **output images**; prompt text is not billed. For unit prices, see the model page and pricing page.
+
+        - **Flat output rate**: Output images from `qwen/qwen-image-3.0` are priced uniformly across resolutions; `size` changes image dimensions without changing the per-image output rate.
+        - **Pre-authorization & settlement**: An upper-bound hold is reserved upon acceptance (`402` if balance is insufficient) and settled against actual usage on completion, releasing any unused difference. Failed and expired requests are not charged.
+
+        ## Unsupported parameters
+
+        Parameters from other image protocols—`quality`, `background`, `output_format`, `image_size`, and `mask`—are ignored when supplied and noted in the response (specify dimensions via `size`; output format is always PNG; mask inpainting is not supported).
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              example:
+                model: qwen-image-3.0
+                input:
+                  messages:
+                  - role: user
+                    content:
+                    - text: 一只戴着墨镜的柴犬坐在冲浪板上，阳光明媚的海滩
+                parameters:
+                  size: '1024*1024'
+              properties:
+                model:
+                  type: string
+                  example: qwen-image-3.0
+                  description: |
+                    Model identifier. Accepts both the native DashScope name `qwen-image-3.0` and the platform ID `qwen/qwen-image-3.0`.
+                input:
+                  type: object
+                  required: [messages]
+                  description: |
+                    Input payload containing prompt text and optional reference images in the multimodal chat message structure.
+                  properties:
+                    messages:
+                      type: array
+                      description: |
+                        Message array. Image generation requires a single message with `role` set to `user`.
+                      items:
+                        type: object
+                        description: |
+                          Single input message.
+                        properties:
+                          role:
+                            type: string
+                            example: user
+                            description: |
+                              Message role; always `user`.
+                          content:
+                            type: array
+                            description: |
+                              Content item array. Place **reference images before the text prompt**:
+
+                              - `{"image": "..."}`: Reference image (optional, **1–3 images**). Accepts public HTTPS URLs or inline `data:image/png;base64,...` data URLs. Supported formats: JPG, JPEG, PNG, BMP, TIFF, WEBP, GIF; max 10 MB per image; recommended edge length 384–2048 px.
+                              - `{"text": "..."}`: Text prompt. Multiple text items are concatenated with newlines.
+
+                              Image-to-image example:
+
+                              ```json
+                              "content": [
+                                { "image": "https://example.com/ref.png" },
+                                { "text": "turn the dog into a ginger cat" }
+                              ]
+                              ```
+
+                              Note: Do not place `image` and `text` keys in the same content object; pass them as separate array items.
+                            items:
+                              type: object
+                              description: |
+                                Single content item (image or text).
+                              properties:
+                                text:
+                                  type: string
+                                  example: 一只戴着墨镜的柴犬坐在冲浪板上
+                                  description: |
+                                    Text prompt. Recommended length: up to **4,500 tokens**.
+                parameters:
+                  type: object
+                  description: |
+                    Optional generation parameters. Omitted fields use model defaults.
+                  properties:
+                    size:
+                      type: string
+                      example: '1024*1024'
+                      description: |
+                        Output pixel dimensions formatted as `width*height` (`widthxheight` is also accepted and normalized automatically).
+
+                        Dimensions must satisfy both constraints below; out-of-range values return HTTP `400`:
+
+                        - Total pixel area (`width × height`) between **262,144 (`512*512`) and 6,553,600 (`2560*2560`)**;
+                        - Aspect ratio between **1:8 and 8:1**.
+
+                        Common aspect ratio and resolution presets (any custom dimensions meeting the two constraints above are accepted):
+
+                        | Ratio | 1K Preset | 2K Preset |
+                        |---|---|---|
+                        | 1:1 | `1024*1024` | `2048*2048` |
+                        | 16:9 | `1280*720` | `2560*1440` |
+                        | 9:16 | `720*1280` | `1440*2560` |
+                        | 4:3 | `1152*864` | `2304*1728` |
+                        | 3:4 | `864*1152` | `1728*2304` |
+                        | 3:2 | `1248*832` | `2496*1664` |
+                        | 2:3 | `832*1248` | `1664*2496` |
+
+                        Note: 1K and 2K denote pixel-area bands (determined by total pixel area rather than longest edge—for example, `2048*512` has 1,048,576 pixels and falls in the 1K band). This model does not accept an `image_size` parameter.
+                    n:
+                      type: integer
+                      minimum: 1
+                      maximum: 6
+                      default: 1
+                      description: |
+                        Number of images to generate (1–6, default `1`). Billed per output image; pre-authorization scales linearly with `n`.
+                    seed:
+                      type: integer
+                      minimum: 0
+                      maximum: 2147483647
+                      description: |
+                        Random seed for reproducible generation. Randomly assigned when omitted.
+                    negative_prompt:
+                      type: string
+                      description: |
+                        Negative prompt describing elements or styles to exclude from the image.
+                    prompt_extend:
+                      type: boolean
+                      default: true
+                      description: |
+                        Whether to automatically rewrite and expand the prompt before generation.
+                    prompt_extend_mode:
+                      type: string
+                      enum: [direct, agent]
+                      default: direct
+                      description: |
+                        Prompt expansion mode, effective only when `prompt_extend` is `true`:
+
+                        - `direct`: Standard expansion, supported for both text-to-image and image-to-image;
+                        - `agent`: Agentic expansion, **supported for text-to-image only**. Combining `agent` with reference images returns HTTP `400`.
+                    enable_thinking:
+                      type: boolean
+                      default: true
+                      description: |
+                        Whether to enable a reasoning pass prior to image generation. Enabling improves complex composition stability; disabling reduces latency.
+                    watermark:
+                      type: boolean
+                      default: false
+                      description: |
+                        Whether to add an "AI generated" watermark in the bottom-right corner.
+
+      responses:
+        '200':
+          description: |
+            Image generated successfully.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: |
+            Invalid request parameters. Out-of-range values return an error listing valid options.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the pre-authorization hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            Service temporarily unavailable; retry later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/services/aigc/image-generation/generation:
+    post:
+      operationId: imageAsyncQwenImage30
+      summary: Create image task (DashScope native, asynchronous)
+      description: |
+        Submit an asynchronous `qwen/qwen-image-3.0` generation task in the native Alibaba Model Studio (DashScope) format. Returns `output.task_id` immediately while generation runs in the background. Generation parameters match the synchronous endpoint.
+
+        - **Status code compatibility**: Returns HTTP `200` (rather than `202`), matching the official DashScope API so existing SDKs work unchanged.
+        - **Header compatibility**: Always executes asynchronously; the `X-DashScope-Async: enable` header is optional and accepted for compatibility.
+        - **Result retrieval**: Poll `GET /api/v1/tasks/{id}` (DashScope format) or `GET /v1/tasks/{id}` (Amux Tasks format, including `usage` and `cost`), or pass `webhook_url` at submission for push delivery.
+
+        ## Billing
+
+        Billed **per image**, not per token (all token fields in `usage` are `0`). Billable items are **input reference images** and **output images**; prompt text is not billed. For unit prices, see the model page and pricing page.
+
+        - **Flat output rate**: Output images from `qwen/qwen-image-3.0` are priced uniformly across resolutions; `size` changes image dimensions without changing the per-image output rate.
+        - **Pre-authorization & settlement**: An upper-bound hold is reserved upon acceptance (`402` if balance is insufficient) and settled against actual usage on completion, releasing any unused difference. Failed and expired requests are not charged.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              example:
+                model: qwen-image-3.0
+                input:
+                  messages:
+                  - role: user
+                    content:
+                    - text: 一只戴着墨镜的柴犬坐在冲浪板上，阳光明媚的海滩
+                parameters:
+                  size: '1024*1024'
+              properties:
+                model:
+                  type: string
+                  example: qwen-image-3.0
+                  description: |
+                    Model identifier. Accepts both the native DashScope name `qwen-image-3.0` and the platform ID `qwen/qwen-image-3.0`.
+                input:
+                  type: object
+                  required: [messages]
+                  description: |
+                    Input payload containing prompt text and optional reference images in the multimodal chat message structure.
+                  properties:
+                    messages:
+                      type: array
+                      description: |
+                        Message array. Image generation requires a single message with `role` set to `user`.
+                      items:
+                        type: object
+                        description: |
+                          Single input message.
+                        properties:
+                          role:
+                            type: string
+                            example: user
+                            description: |
+                              Message role; always `user`.
+                          content:
+                            type: array
+                            description: |
+                              Content item array. Place **reference images before the text prompt**:
+
+                              - `{"image": "..."}`: Reference image (optional, **1–3 images**). Accepts public HTTPS URLs or inline `data:image/png;base64,...` data URLs. Supported formats: JPG, JPEG, PNG, BMP, TIFF, WEBP, GIF; max 10 MB per image; recommended edge length 384–2048 px.
+                              - `{"text": "..."}`: Text prompt. Multiple text items are concatenated with newlines.
+
+                              Image-to-image example:
+
+                              ```json
+                              "content": [
+                                { "image": "https://example.com/ref.png" },
+                                { "text": "turn the dog into a ginger cat" }
+                              ]
+                              ```
+
+                              Note: Do not place `image` and `text` keys in the same content object; pass them as separate array items.
+                            items:
+                              type: object
+                              description: |
+                                Single content item (image or text).
+                              properties:
+                                text:
+                                  type: string
+                                  example: 一只戴着墨镜的柴犬坐在冲浪板上
+                                  description: |
+                                    Text prompt. Recommended length: up to **4,500 tokens**.
+                parameters:
+                  type: object
+                  description: |
+                    Optional generation parameters. Omitted fields use model defaults.
+                  properties:
+                    size:
+                      type: string
+                      example: '1024*1024'
+                      description: |
+                        Output pixel dimensions formatted as `width*height` (`widthxheight` is also accepted and normalized automatically).
+
+                        Dimensions must satisfy both constraints below; out-of-range values return HTTP `400`:
+
+                        - Total pixel area (`width × height`) between **262,144 (`512*512`) and 6,553,600 (`2560*2560`)**;
+                        - Aspect ratio between **1:8 and 8:1**.
+
+                        Common aspect ratio and resolution presets (any custom dimensions meeting the two constraints above are accepted):
+
+                        | Ratio | 1K Preset | 2K Preset |
+                        |---|---|---|
+                        | 1:1 | `1024*1024` | `2048*2048` |
+                        | 16:9 | `1280*720` | `2560*1440` |
+                        | 9:16 | `720*1280` | `1440*2560` |
+                        | 4:3 | `1152*864` | `2304*1728` |
+                        | 3:4 | `864*1152` | `1728*2304` |
+                        | 3:2 | `1248*832` | `2496*1664` |
+                        | 2:3 | `832*1248` | `1664*2496` |
+
+                        Note: 1K and 2K denote pixel-area bands (determined by total pixel area rather than longest edge—for example, `2048*512` has 1,048,576 pixels and falls in the 1K band). This model does not accept an `image_size` parameter.
+                    n:
+                      type: integer
+                      minimum: 1
+                      maximum: 6
+                      default: 1
+                      description: |
+                        Number of images to generate (1–6, default `1`). Billed per output image; pre-authorization scales linearly with `n`.
+                    seed:
+                      type: integer
+                      minimum: 0
+                      maximum: 2147483647
+                      description: |
+                        Random seed for reproducible generation. Randomly assigned when omitted.
+                    negative_prompt:
+                      type: string
+                      description: |
+                        Negative prompt describing elements or styles to exclude from the image.
+                    prompt_extend:
+                      type: boolean
+                      default: true
+                      description: |
+                        Whether to automatically rewrite and expand the prompt before generation.
+                    prompt_extend_mode:
+                      type: string
+                      enum: [direct, agent]
+                      default: direct
+                      description: |
+                        Prompt expansion mode, effective only when `prompt_extend` is `true`:
+
+                        - `direct`: Standard expansion, supported for both text-to-image and image-to-image;
+                        - `agent`: Agentic expansion, **supported for text-to-image only**. Combining `agent` with reference images returns HTTP `400`.
+                    enable_thinking:
+                      type: boolean
+                      default: true
+                      description: |
+                        Whether to enable a reasoning pass prior to image generation. Enabling improves complex composition stability; disabling reduces latency.
+                    watermark:
+                      type: boolean
+                      default: false
+                      description: |
+                        Whether to add an "AI generated" watermark in the bottom-right corner.
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    Webhook callback URL invoked when the task reaches a terminal state (platform extension; not part of native DashScope requests). Delivers the `{event, sent_at, task}` envelope signed with `Amux-Signature` and retried with exponential backoff.
+
+                    Accepted either at the top level (sibling to `input` and `parameters`) or inside `parameters`; conflicting values in both locations return HTTP `400`. Must be a public HTTPS URL; validated at submission.
+
+      responses:
+        '200':
+          description: |
+            Task accepted. Poll using `output.task_id`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '400':
+          description: |
+            Invalid request parameters. Out-of-range values return an error listing valid options.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the pre-authorization hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            Service temporarily unavailable; retry later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/tasks/{id}:
+    get:
+      operationId: imageTaskQwenImage30
+      summary: Retrieve image task (DashScope native)
+      description: |
+        Retrieve asynchronous task status and results in the native Alibaba Model Studio (DashScope) response envelope, supporting DashScope SDKs that construct this path automatically.
+
+        Queries the same underlying task record as `GET /v1/tasks/{id}`, differing only in response serialization. New integrations should prefer `GET /v1/tasks/{id}`, which additionally returns `usage` and `cost`.
+
+        ## Task retention
+
+        Whereas native DashScope endpoints expire task records after 24 hours with `UNKNOWN`, platform task records remain persistent and always return their actual terminal status.
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            Task ID returned at submission.
+
+      responses:
+        '200':
+          description: |
+            Returns HTTP `200` regardless of completion state; inspect `output.task_status` for current progress.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '404':
+          description: |
+            Task not found, or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskQwenImage30
+      summary: Create image task (Amux Tasks)
+      description: |
+        Submit an asynchronous `qwen/qwen-image-3.0` task via the unified vendor-neutral task endpoint. Returns a task `id` immediately while generation runs in the background.
+
+        Routing, pricing, pre-authorization, idempotency, and rate limits match the native DashScope endpoints; only the request format differs:
+
+        | Dimension | DashScope Native | `POST /v1/tasks` |
+        |---|---|---|
+        | Request schema | Nested (`input.*` / `parameters.*`) | **Flat fields** |
+        | Reference images | `image` URL or data URL inside `content` | **Uploaded files** (`multipart/form-data` `image` field) |
+
+        The parameter table below shows the `multipart/form-data` schema (the full superset). When no reference images are needed, the same fields may be sent as `application/json`.
+
+        For task lifecycle, webhook signature verification, idempotency keys (`Idempotency-Key`), and `Prefer: wait` synchronous waiting, see [Create task](/api-reference/models/create-task).
+
+        ## Billing
+
+        Billed **per image**, not per token (all token fields in `usage` are `0`). Billable items are **input reference images** and **output images**; prompt text is not billed. For unit prices, see the model page and pricing page.
+
+        - **Flat output rate**: Output images from `qwen/qwen-image-3.0` are priced uniformly across resolutions; `size` changes image dimensions without changing the per-image output rate.
+        - **Pre-authorization & settlement**: An upper-bound hold is reserved upon acceptance (`402` if balance is insufficient) and settled against actual usage on completion, releasing any unused difference. Failed and expired requests are not charged.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              example:
+                model: qwen/qwen-image-3.0
+                prompt: 把这只狗换成一只戴红围巾的橘猫
+                image: [reference.png]
+                size: '1024*1024'
+                webhook_url: https://hooks.example.com/amux
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  example: qwen/qwen-image-3.0
+                  description: |
+                    Platform model ID. Append `:provider` to pin a specific provider.
+                prompt:
+                  type: string
+                  example: 一只戴着墨镜的柴犬坐在冲浪板上
+                  description: |
+                    Text prompt, or editing instructions when reference images are provided.
+                image:
+                  type: array
+                  maxItems: 3
+                  description: |
+                    Optional reference image files (**up to 3**). Omit for text-to-image; include for image-to-image editing. Both `image` and `image[]` field names are accepted.
+
+                    Note: Reference images on this endpoint must be uploaded via `multipart/form-data` using `image`. Passing `media` (reserved for role-tagged video inputs) to an image model returns HTTP `400`.
+                  items: { type: string, format: binary }
+                size:
+                  type: string
+                  example: '1024*1024'
+                  description: |
+                    Output pixel dimensions formatted as `width*height` (`widthxheight` is also accepted and normalized automatically).
+
+                    Dimensions must satisfy both constraints below; out-of-range values return HTTP `400`:
+
+                    - Total pixel area (`width × height`) between **262,144 (`512*512`) and 6,553,600 (`2560*2560`)**;
+                    - Aspect ratio between **1:8 and 8:1**.
+
+                    Common aspect ratio and resolution presets (any custom dimensions meeting the two constraints above are accepted):
+
+                    | Ratio | 1K Preset | 2K Preset |
+                    |---|---|---|
+                    | 1:1 | `1024*1024` | `2048*2048` |
+                    | 16:9 | `1280*720` | `2560*1440` |
+                    | 9:16 | `720*1280` | `1440*2560` |
+                    | 4:3 | `1152*864` | `2304*1728` |
+                    | 3:4 | `864*1152` | `1728*2304` |
+                    | 3:2 | `1248*832` | `2496*1664` |
+                    | 2:3 | `832*1248` | `1664*2496` |
+
+                    Note: 1K and 2K denote pixel-area bands (determined by total pixel area rather than longest edge—for example, `2048*512` has 1,048,576 pixels and falls in the 1K band). This model does not accept an `image_size` parameter.
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 6
+                  default: 1
+                  description: |
+                    Number of images to generate (1–6, default `1`). Billed per output image; pre-authorization scales linearly with `n`.
+                seed:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: |
+                    Random seed for reproducible generation. Randomly assigned when omitted.
+                negative_prompt:
+                  type: string
+                  description: |
+                    Negative prompt describing elements or styles to exclude from the image.
+                prompt_extend:
+                  type: boolean
+                  default: true
+                  description: |
+                    Whether to automatically rewrite and expand the prompt before generation.
+                prompt_extend_mode:
+                  type: string
+                  enum: [direct, agent]
+                  default: direct
+                  description: |
+                    Prompt expansion mode, effective only when `prompt_extend` is `true`:
+
+                    - `direct`: Standard expansion, supported for both text-to-image and image-to-image;
+                    - `agent`: Agentic expansion, **supported for text-to-image only**. Combining `agent` with reference images returns HTTP `400`.
+                enable_thinking:
+                  type: boolean
+                  default: true
+                  description: |
+                    Whether to enable a reasoning pass prior to image generation. Enabling improves complex composition stability; disabling reduces latency.
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    Whether to add an "AI generated" watermark in the bottom-right corner.
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    Webhook callback URL invoked when the task reaches a terminal state, delivering the `{event, sent_at, task}` envelope with an `Amux-Signature` header and exponential-backoff retries. Must be a public HTTPS URL; validated at submission.
+
+      responses:
+        '202':
+          description: |
+            Task created. Poll using `id` or wait for the webhook callback.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            Invalid request parameters. Out-of-range values return an error listing valid options.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the pre-authorization hold.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            Service temporarily unavailable; retry later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskQwenImage30
+      summary: Retrieve image task (Amux Tasks)
+      description: |
+        Retrieve task status and results by task ID. Always returns HTTP `200` regardless of completion state; inspect `status` (`succeeded`, `failed`, `expired`, and `canceled` are terminal).
+
+        ## Polling cadence
+
+        Generation typically completes in 35–70 seconds. Wait 20 seconds after submission, then poll every 5–10 seconds.
+
+        ## Outputs and billing fields
+
+        - **Image outputs**: Returned under `output.images`, each carrying a temporary `url` (download promptly for long-term storage). `output.videos` is always `[]` and must not be used to infer task modality.
+        - **Usage and cost**: Billed per image; all three token fields in `usage` are `0`. Check `cost` for the actual USD charge.
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            Task ID returned at submission.
+
+      responses:
+        '200':
+          description: |
+            Current task state; includes `output` when `status` is `succeeded`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: |
+            Task not found, or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

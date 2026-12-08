@@ -1,0 +1,189 @@
+# jina/jina-embeddings-v5-text-small model-specific API specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `jina/jina-embeddings-v5-text-small`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Human-readable error message.
+paths:
+  /v1/embeddings:
+    post:
+      operationId: embedJinaV5TextSmall
+      x-amux-sdk: openai
+      summary: Generate embeddings with Jina Embeddings v5 Text Small
+      description: 'Invoke Jina Embeddings v5 Text Small (677M, Qwen3-0.6B-Base) via `POST /v1/embeddings` with 32K context, task adapters, and Matryoshka dimension truncation.'
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - input
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-embeddings-v5-text-small
+                  description: 'Model identifier: canonical ID `jina/jina-embeddings-v5-text-small` or bare alias `jina-embeddings-v5-text-small`.'
+                input:
+                  oneOf:
+                    - type: string
+                    - type: object
+                      properties:
+                        text:
+                          type: string
+                          description: Text content to embed.
+                    - type: array
+                      items:
+                        oneOf:
+                          - type: string
+                          - type: object
+                            properties:
+                              text:
+                                type: string
+                                description: Text content to embed.
+                  example:
+                    - Organic skincare for sensitive skin with aloe vera and chamomile.
+                  description: 'Text string, `{ text }` object, or list of these to embed (up to 32K tokens per item).'
+                task:
+                  type: string
+                  enum:
+                    - retrieval.query
+                    - retrieval.passage
+                    - text-matching
+                    - clustering
+                    - classification
+                  default: text-matching
+                  description: 'Task optimization: `retrieval.query` for queries, `retrieval.passage` for documents, `text-matching` (default) for similarity, `clustering`, or `classification`.'
+                dimensions:
+                  type: integer
+                  minimum: 1
+                  maximum: 1024
+                  default: 1024
+                  description: 'Output vector dimensionality (API range 1–1024; Matryoshka recommended 32–1024, default 1024).'
+                embedding_type:
+                  oneOf:
+                    - type: string
+                      enum:
+                        - float
+                        - base64
+                        - binary
+                        - ubinary
+                    - type: array
+                      items:
+                        type: string
+                        enum:
+                          - float
+                          - base64
+                          - binary
+                          - ubinary
+                  description: 'Output encoding format: `float`, `base64`, `binary`, `ubinary`, or a list of these.'
+                normalized:
+                  type: boolean
+                  default: true
+                  description: 'Whether to L2-normalize output vectors to unit length (default `true`).'
+                truncate:
+                  type: boolean
+                  default: false
+                  description: 'Whether to truncate inputs exceeding the 32K context limit instead of raising an error (default `false`).'
+              example:
+                model: jina/jina-embeddings-v5-text-small
+                task: retrieval.passage
+                input:
+                  - Organic skincare for sensitive skin with aloe vera and chamomile.
+      responses:
+        '200':
+          description: Embeddings generated successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: list
+                    description: Object type, always `list`.
+                  model:
+                    type: string
+                    example: jina/jina-embeddings-v5-text-small
+                    description: Canonical model ID used.
+                  data:
+                    type: array
+                    description: Generated embeddings ordered to match inputs.
+                    items:
+                      type: object
+                      properties:
+                        object:
+                          type: string
+                          example: embedding
+                          description: 'Item type: `embedding` for single-vector output (or `embeddings` in multi-vector mode).'
+                        index:
+                          type: integer
+                          example: 0
+                          description: Zero-based input index.
+                        embedding:
+                          type: array
+                          description: Output embedding vector (or base64 string when requested).
+                          items:
+                            type: number
+                          example: [0.0123, -0.0456, 0.0789]
+                  usage:
+                    type: object
+                    description: Token usage statistics.
+                    properties:
+                      prompt_tokens:
+                        type: integer
+                        example: 14
+                        description: Text input tokens consumed.
+                      total_tokens:
+                        type: integer
+                        example: 14
+                        description: Total input tokens consumed across all modalities (billing basis).
+        '400':
+          description: Invalid request parameters or input exceeds context limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

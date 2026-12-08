@@ -1,0 +1,59 @@
+---
+title: Cline
+seoTitle: 'Cline 配置 OpenAI 兼容 API 接入任意模型'
+description: 在 VS Code 中将 Cline 的 API Provider 设为 OpenAI Compatible 并指向 Amux AI。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 75
+icon: cline
+---
+
+Cline 是 VS Code 的编程 Agent 扩展，内置「OpenAI Compatible」供应商选项，填入 Amux AI 接口地址即可接入。由于使用标准 OpenAI 兼容协议，Cline 不受 [Cursor 的已知限制](/integrations/cursor#已知限制)影响。
+
+## 一、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+## 二、配置
+
+1. 在 VS Code 侧边栏打开 Cline，进入设置（齿轮图标 ⚙️）
+2. 将 **API Provider** 设为 **OpenAI Compatible**
+3. 按下表填写配置项：
+
+| 字段 | 配置值 |
+|---|---|
+| Base URL | `{{BASE_URL}}` |
+| OpenAI Compatible API Key | 你的 Amux AI 密钥 |
+| Model ID | 规范模型 ID，例如 `anthropic/claude-opus-5` |
+
+4. 点击右上角 **Done** 保存
+
+## 三、验证
+
+在 Cline 中下发一个需要调用工具的简单任务（例如「读取 README 并生成摘要」）。作为 Agent 扩展，仅发送纯文本对话无法验证工具调用链路是否正常。
+
+## 选择模型
+
+**Model ID 需手动输入规范模型 ID**，「OpenAI Compatible」模式不会自动拉取模型列表。
+
+Cline 高度依赖工具调用能力，建议选择工具调用表现较强的模型（可在模型详情页查看能力标注）。工具调用能力不足的模型往往难以稳定完成 Agent 任务。
+
+如需锁定特定供应商或指定路由策略，可在 Model ID 中填写带后缀的完整标识（例如 `anthropic/claude-opus-5:@reliability`），详见 [API 参考](/api-reference#模型标识)。在长任务场景下，推荐使用 `:@reliability` 以降低中途失败的概率。
+
+## 故障排查
+
+### 鉴权失败
+
+请确认密钥已填入 **OpenAI Compatible API Key** 字段（切换 API Provider 时，Cline 会分别保存各供应商的密钥）。同时确认密钥复制完整、在控制台中处于启用状态且工作区余额充足。
+
+### 提示模型不存在
+
+请检查 Model ID 拼写并确认包含厂商前缀（应为 `anthropic/claude-opus-5`，而非 `claude-opus-5`）。
+
+### 工具调用持续失败
+
+通常与所选模型的工具调用能力有关。建议切换至工具调用支持更强的模型（参考模型详情页的能力标注）。
+
+### 上下文长度超限
+
+Cline 会将工作区中的相关文件内容载入上下文。请切换至上下文窗口更大的模型（参考模型详情页的参数说明）。

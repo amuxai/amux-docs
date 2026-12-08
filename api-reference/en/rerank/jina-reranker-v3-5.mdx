@@ -1,0 +1,39 @@
+---
+title: Jina Reranker v3.5
+description: Specifications, response schema, and API examples for Jina Reranker v3.5 (jina/jina-reranker-v3.5).
+updatedAt: '2026-11-22'
+section: Rerank
+group: Jina AI
+order: 200
+method: POST
+openapi: 'models-jina-reranker-v3-5.yaml#rerankJinaV35'
+source:
+  locale: zh-Hans
+  hash: 'sha256:fc539ec7bbdc98e4'
+---
+
+Jina Reranker v3.5 is Jina AI’s flagship 0.6B-parameter multilingual listwise reranker built on Qwen3-0.6B with hybrid 3L2G sliding-window and global attention and a 512-dim projector. Across a **131,072-token** context window, it reaches 63.20 nDCG@10 on BEIR while running 1.22×–1.56× faster than v3 as a drop-in upgrade.
+
+Invoke this model via [Rerank Documents](/api-reference/models/rerank) (`POST /v1/rerank`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-reranker-v3.5` |
+| Aliases | `jina-reranker-v3.5` |
+| Context window | 131,072 tokens |
+| Supported inputs | Text only (`query` string and `documents` array of strings or `{ text }` objects) |
+| Response shape | `results[]` sorted descending by `relevance_score`, with original `index` and optional `document` / `embedding` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) across query and candidate documents, with no output charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Recommended default for all new text RAG reranking pipelines. `max_doc_length` defaults to 8,192 tokens per document when omitted (configurable 1–8192); supports `return_embeddings: true` to return 512-dim document embeddings alongside relevance scores; set `return_documents: false` in high-throughput pipelines to minimize bandwidth.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Missing `query`/`documents`, non-positive `top_n`, or upstream validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected without retries. See [Errors and retries](/api-reference/errors).

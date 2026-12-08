@@ -1,0 +1,94 @@
+# deepseek/deepseek-asr model-specific OpenAPI specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `deepseek/deepseek-asr`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Error description message.
+paths:
+  /v1/tools/asr:
+    post:
+      operationId: toolAsrDeepSeek
+      summary: Transcribe speech with DeepSeek ASR
+      description: Invoke DeepSeek Speech to Text (official `/v1/tools/asr` endpoint) via `POST /v1/tools/asr` using `multipart/form-data` to upload WAV or Ogg Opus audio with automatic detection of 20+ languages.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+                - file
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-asr
+                  description: 'Model identifier; supports canonical ID `deepseek/deepseek-asr` or bare alias `deepseek-asr`.'
+                file:
+                  type: string
+                  format: binary
+                  description: 'Audio file to transcribe. Supports 16-bit PCM WAV (8 kHz–48 kHz) or Ogg Opus; max 8 MiB and max 120 seconds.'
+      responses:
+        '200':
+          description: Speech transcription succeeded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    example: asr-0196a1b2c3d4
+                    description: Transcription request ID.
+                  model:
+                    type: string
+                    example: deepseek/deepseek-asr
+                    description: Canonical model ID executed.
+                  text:
+                    type: string
+                    example: Hello, welcome to DeepSeek speech recognition.
+                    description: Transcribed text.
+                  duration_ms:
+                    type: integer
+                    example: 2450
+                    description: Actual audio duration in milliseconds; billing rounds up via `ceil(duration_ms / 1000)`.
+        '400':
+          description: Unsupported audio format, file exceeds 8 MiB, or duration exceeds 120 seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

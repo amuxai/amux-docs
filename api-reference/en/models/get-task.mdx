@@ -1,0 +1,37 @@
+---
+title: Retrieve task
+description: Retrieve the status, output URLs, usage, and cost of an asynchronous generation task by ID.
+updatedAt: '2026-09-01'
+section: Model endpoints
+group: Amux Tasks
+order: 6
+method: GET
+openapi: 'gateway.yaml#getTask'
+---
+
+Retrieves the current state and output artifacts of an asynchronous generation task using the task ID returned at submission.
+
+<Operation />
+
+## Task status and polling
+
+Valid lookups always return HTTP `200` regardless of whether the task is queued, running, or finished. Inspect the `status` field in the response body to track progress.
+
+Stop polling once `status` reaches one of the four terminal states below:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `succeeded` | Completed; generated artifacts are populated in `output` | Billed on actual usage |
+| `failed` | Rejected or failed during upstream execution | Not billed; reservation released |
+| `expired` | Timed out without a retrievable output | Not billed; reservation released |
+| `canceled` | Canceled | Not billed; reservation released |
+
+Recommended polling intervals: poll every 2–5 seconds for image tasks (typical completion 15–120 seconds), or wait 20 seconds and poll every 10–15 seconds for video tasks.
+
+## Output URLs and retention
+
+Completed tasks expose direct download URLs inside `output` (for example, `output.images[].url`). Output URLs have a limited retention period and are purged periodically, returning `404` once expired. Download any artifacts that require long-term storage promptly.
+
+## Workspace isolation and 404 responses
+
+If a task ID does not exist or belongs to a different workspace than the current API key, the endpoint returns the same `404` response to enforce workspace isolation and prevent cross-workspace ID enumeration.

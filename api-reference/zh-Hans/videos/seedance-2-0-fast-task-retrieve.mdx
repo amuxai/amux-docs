@@ -1,0 +1,33 @@
+---
+title: Retrieve task
+description: '按统一响应格式查询 bytedance/seedance-2.0-fast 任务状态、输出视频、token 用量与结算费用。'
+updatedAt: '2026-11-22'
+section: 视频
+group: Bytedance
+subgroup: Seedance 2.0 Fast
+order: 125
+method: GET
+openapi: 'models-seedance-2-0-fast.yaml#getTaskSeedance20Fast'
+---
+
+按统一响应格式查询 `bytedance/seedance-2.0-fast` 的任务状态、输出视频、token 用量与实际结算费用。
+
+<Operation />
+
+## 任务状态
+
+无论任务是否完成，HTTP 状态码均为 200，任务进度通过 `status` 字段表示：`queued` 与 `running` 为进行中，`succeeded`、`failed`、`canceled`、`expired` 为终态。其中 `expired` 表示任务超时未完成，不计费且预扣额度自动释放。
+
+## 用量字段：`output_video_tokens`
+
+Seedance 系列模型按输出视频 token 用量计费，用量记录于 `usage.output_video_tokens`（不返回按秒计费模型的 `output_video_seconds`）：
+
+| 字段 | 说明 |
+|---|---|
+| `input_tokens` / `output_tokens` / `total_tokens` | 固定为 0 |
+| `output_video_tokens` | 输出视频 token 用量，作为计算 `cost` 的结算依据 |
+
+## 产物地址与参数说明
+
+- `output.videos[]` 返回输出视频文件访问地址，`output.images[]` 固定为空数组。视频链接具有时效性，如需长期保存请及时下载。
+- `notes` 仅在请求参数发生自动修正或忽略时出现，用于说明实际生效的参数处理情况。

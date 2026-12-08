@@ -1,0 +1,39 @@
+---
+title: DeepSeek OCR
+description: DeepSeek 文档与图片 OCR（deepseek/deepseek-ocr）的识别模式、支持格式、超时限制与调用示例。
+updatedAt: '2026-11-24'
+section: 工具
+group: DeepSeek
+order: 247
+method: POST
+openapi: 'models-deepseek-ocr.yaml#toolOcrDeepSeek'
+---
+
+DeepSeek OCR（官方端点 `/v1/tools/ocr`）支持对多页 PDF、Office 文档与各类图片进行高精度文字与版面识别，单文件最高支持 100 MiB、1,000 页，并可按需输出纯文本或保留标题、表格与数学公式的 Markdown 结构。
+
+该工具通过 [Document OCR](/api-reference/models/tools-ocr)（`POST /v1/tools/ocr`）端点调用，使用 `Authorization: Bearer <key>` 鉴权。
+
+## 工具规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `deepseek/deepseek-ocr` |
+| 可用别名 | `deepseek-ocr` |
+| 识别模式（`purpose`） | `text_recognition`（对 Word/PPT 直接提取文本、不含图片，其余格式逐页识别）、`rich_layout_recognition`（所有格式逐页识别，保留标题、表格、公式与版面结构） |
+| 支持文件格式 | PDF、DOC、DOCX、PPT、PPTX、PNG、JPEG、WebP、GIF、BMP、TIFF |
+| 文件与页数限制 | 单文件上限 100 MiB，最多 1,000 页 |
+| 超时规则 | 上传阶段 ≤ 120 秒，处理停顿 ≤ 30 秒，总耗时上限 180 秒 |
+| 计费方式 | 严格按实际识别页数（`page_count`）按页结算；0 页或请求失败不计费；响应中的 `usage` 仅供参考；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+- **模式选择**：纯扫描件或只需要连续文本时选 `text_recognition`；包含复杂多栏排版、财报表格或数学公式的文档建议选 `rich_layout_recognition`。
+- **心跳保活透明处理**：识别大页数 PDF 时，服务端在返回 JSON 之前会持续发送换行符保活，网关会自动剥离前导空白并校验响应结构，调用方直接按标准 JSON 解析即可。
+- **与 Jina OCR v1 的区别**：`deepseek/deepseek-ocr` 走 `POST /v1/tools/ocr` 表单上传文件、按页计费，适合多页 PDF 与 Office 文档；若需在 OpenAI 视觉对话流中以 `image_url` 按 token 识别单张图片，请参阅 [Jina OCR v1](/api-reference/tools/jina-ocr-v1)。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。缺少 `file` 或 `purpose`、`purpose` 取值非法、文件超出 100 MiB 或格式不受支持均返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

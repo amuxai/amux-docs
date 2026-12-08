@@ -1,0 +1,50 @@
+---
+title: Create image edit
+description: 'Edit and composite high-fidelity images with openai/gpt-image-2.6-sunburst using reference images, masks, or visual markup overlays.'
+updatedAt: '2026-11-23'
+section: Images
+group: OpenAI
+subgroup: gpt-image-2.6-sunburst
+order: 35
+method: POST
+openapi: 'models-gpt-image-2-6-sunburst.yaml#createGptImage26SunburstEdit'
+---
+
+Reference-based high-fidelity image editing with `openai/gpt-image-2.6-sunburst`. Send requests as **`multipart/form-data`**, passing reference images (`image` / `image[]`) and optional `mask` or 2.6 `markup` overlays as binary file parts, and remaining parameters as form fields.
+
+<Operation />
+
+## Providers & availability
+
+| Provider | Status | Billing | Editing capabilities | Unsupported parameters |
+|---|---|---|---|---|
+| `amux-special` | **Live** | Value per-image billing | Multi-image edits, `mask`, and `markup` visual annotations | `stream`, `partial_images` |
+| `adobe` | **Live** | Value per-image billing (slightly above `amux-special`) | Standard reference editing with native 4K output | `mask`, `markup`, `stream`, `partial_images` |
+| `openai` | **Live** | Official token-based billing | Full official editing spec (multi-image, `mask`, `markup`, streaming, native 4K) | — |
+| `azure` | **Coming soon** | Official Azure token-based billing | Full official editing spec | — (activates upon launch) |
+
+Without an explicit `:provider` suffix, requests carrying `mask` or `markup` automatically skip `adobe`, and requests with `stream=true` automatically route to `openai`. Pinning a provider that does not support a requested feature returns `400`.
+
+## Reference images, `mask`, and `markup`
+
+- Both `image` and `image[]` field names are accepted, up to **16 files** per request and **25 MB** per file.
+- **`mask` and `markup` are mutually exclusive**: passing both in one request returns `400`.
+- **`mask`** must be a PNG with an alpha channel (transparent pixels mark the region to edit), matching the first source image's pixel dimensions and ≤ 4 MB; **unsupported on `adobe`**.
+- **`markup`** (new in 2.6) is a visual annotation/sketch overlay showing strokes, circles, arrows, or notes directly over the target image; **unsupported on `adobe`**, supported on `amux-special` and `openai`.
+- The edit endpoint supports `png`, `jpeg`, and `webp` output formats only (`svg` and `gif` are generation-only).
+
+## `input_fidelity`
+
+GPT-Image 2.6 does not accept `input_fidelity`. To preserve compatibility for callers migrating from `gpt-image-1.5`, the gateway strips `input_fidelity` before forwarding and records a note in `amux.notes`.
+
+## Asynchronous editing
+
+Submit the same `multipart/form-data` fields to `/v1/tasks` to run edits asynchronously; see [Create task](/api-reference/images/gpt-image-2-6-sunburst-task).
+
+## Streaming
+
+The official `openai` provider supports streaming edits (`stream=true`) and `partial_images`; requests with `stream=true` and no pinned suffix automatically route to `openai`. Neither `amux-special` nor `adobe` supports streaming edits (pinning them with `stream=true` returns `400`).
+
+## Errors
+
+Error responses follow OpenAI's standard schema. See [Errors and retries](/api-reference/errors) for `type` codes and retry guidance.

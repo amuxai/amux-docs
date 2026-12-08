@@ -1,0 +1,151 @@
+---
+title: OpenClaw
+seoTitle: 'Connect OpenClaw to Amux AI: Official ClawHub Plugin & Setup'
+description: Install the official Amux AI provider plugin from ClawHub (recommended) or configure an OpenAI-compatible provider in openclaw.json.
+updatedAt: '2026-12-08'
+group: Best practices
+order: 50
+icon: openclaw
+source:
+  locale: zh-Hans
+  hash: 'sha256:79f55d130aeb383f'
+---
+
+OpenClaw is a self-hosted personal AI assistant accessible via terminal UI, web dashboard, and chat clients. There are two ways to connect OpenClaw to Amux AI: the **recommended** path is installing the official **Amux AI** plugin from [ClawHub](https://clawhub.ai/plugins/@amuxai/openclaw-amuxai-provider) (or [npm](https://www.npmjs.com/package/@amuxai/openclaw-amuxai-provider)) for live model discovery, `/v1/credits` balance & quota monitoring, and memory search embeddings. If you run an older OpenClaw version (below `2026.10.10`) or prefer managing config files directly, you can also configure OpenClaw through [CC Switch](/integrations/cc-switch) or by editing `openclaw.json`.
+
+## 1. Prerequisites
+
+### 1. Install OpenClaw
+
+```bash
+npm i -g openclaw@latest
+```
+
+### 2. Create an Amux AI key
+
+Create an API key (starts with `amux-`) on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+## 2. Option A: Official ClawHub plugin (recommended)
+
+The official plugin `@amuxai/openclaw-amuxai-provider` is published on both [ClawHub](https://clawhub.ai/plugins/@amuxai/openclaw-amuxai-provider) and [npm](https://www.npmjs.com/package/@amuxai/openclaw-amuxai-provider) (source repository: [amuxai/openclaw-amuxai-provider](https://github.com/amuxai/openclaw-amuxai-provider); requires OpenClaw `>= 2026.10.10`). Compared with manual JSON setup, it provides:
+
+- **One-command install, no manual base URL**: Targets `{{BASE_URL}}` by default with zero runtime dependencies, lazy activation, interactive onboarding, and `AMUX_API_KEY` environment support.
+- **Live model discovery with offline fallback**: Dynamically fetches active chat models from `/v1/models` with live per-million-token pricing, context windows, reasoning, and vision flags, while enabling `prompt_cache_key` for prompt caching and sticky multi-turn channel affinity; falls back cleanly to a curated flagship catalog when offline.
+- **Native balance & quota monitoring**: Queries `GET /v1/credits` with zero token cost so OpenClaw `/usage` and the Control UI show your live USD account balance and daily/weekly/monthly API key or workspace spend limits.
+- **Built-in Memory Search embeddings**: Exposes Amux AI's Jina Embeddings models directly to OpenClaw Memory Search under the same API key.
+
+### 1. Install the plugin
+
+```bash
+# Install from ClawHub (recommended)
+openclaw plugins install @amuxai/openclaw-amuxai-provider
+
+# Or install explicitly from npm
+openclaw plugins install npm:@amuxai/openclaw-amuxai-provider
+```
+
+### 2. Configure your API key
+
+Choose any of the supported setup methods:
+
+```bash
+# Option A: non-interactive CLI setup
+openclaw onboard --auth-choice amuxai-api-key --amuxai-api-key "<YOUR_AMUX_API_KEY>"
+
+# Option B: interactive wizard (select Amux AI)
+openclaw onboard
+```
+
+Alternatively, export `AMUX_API_KEY` in the environment running your OpenClaw gateway.
+
+### 3. Start or restart the gateway
+
+```bash
+openclaw gateway install
+openclaw gateway start
+```
+
+If the gateway is already running, restart it after installing the plugin or updating credentials:
+
+```bash
+openclaw gateway restart
+```
+
+### 4. Choosing models & pinning upstream providers
+
+Switch to any Amux AI model in chat using `/model` with the format `amuxai/<canonical ID>`:
+
+```text
+/model amuxai/anthropic/claude-sonnet-5-5
+/model amuxai/openai/gpt-6.2-astra
+/model amuxai/google/gemini-3.6-flash
+/model amuxai/deepseek/deepseek-v4-pro
+```
+
+- **Pin an upstream provider**: Append `:<provider>` directly to the canonical model ID (for example, `/model amuxai/anthropic/claude-sonnet-5-5:anthropic`). The plugin automatically inherits context window and capability metadata from the base model.
+- **Routing strategies (price / latency / throughput / reliability)**: OpenClaw reserves trailing `@<name>` suffixes in `/model` for Auth Profile selection. Configure your preferred default routing strategy directly on your API key in the console instead of appending `:@price` in `/model`. See [routing and failover](/docs/routing) for details.
+
+### 5. Optional: enable Memory Search embeddings
+
+Configure OpenClaw Memory Search in `~/.openclaw/openclaw.json` to use Amux AI's Jina embedding models:
+
+```json
+{
+  "memory": {
+    "search": {
+      "provider": "amuxai",
+      "model": "jina/jina-embeddings-v5-text-small"
+    }
+  }
+}
+```
+
+Save the file and run `openclaw gateway restart` to apply.
+
+## 3. Option B: CC Switch or manual `openclaw.json`
+
+### Configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports OpenClaw. Add a provider with Base URL `{{BASE_URL}}` without editing JSON manually, then restart the OpenClaw gateway process.
+
+### Edit `openclaw.json` manually
+
+If you use an older version of OpenClaw or prefer not to install plugins, edit `~/.openclaw/openclaw.json` and add an OpenAI-compatible provider under `models.providers`:
+
+<ToolSnippet id="openclaw" models={[]} />
+
+| Field | Description |
+|---|---|
+| `baseUrl` | **Must include `/v1`** |
+| `api` | Protocol type; set to `openai-completions` |
+| Provider name (`amux` in the manual example) | Used as the model prefix (the official plugin uses the fixed prefix `amuxai`) |
+
+Restart the gateway after saving:
+
+```bash
+openclaw gateway restart
+```
+
+Open the terminal UI or web dashboard, switch models with `/model amux/anthropic/claude-opus-5`, and send a test message to verify connectivity. For parameter differences across protocols, see [protocol conversion compatibility](/api-reference/protocol-conversion).
+
+## 4. Troubleshooting
+
+### Configuration or plugin changes not taking effect
+
+Restart the gateway process with `openclaw gateway restart`. All client interfaces connect to the same local gateway, and saving the file alone does not reload all settings.
+
+### Authentication failure
+
+Confirm the API key was copied completely without leading or trailing whitespace, is enabled in the console, and belongs to a workspace with sufficient balance. When editing `openclaw.json` manually, verify that `baseUrl` includes `/v1`—**omitting `/v1` can also return authentication errors**.
+
+### Model not found when switching
+
+Model identifiers require both the provider prefix and the canonical model ID (three segments total, such as `amuxai/anthropic/claude-sonnet-5-5` with the official plugin or `amux/anthropic/claude-opus-5` with manual setup).
+
+### Auth Profile error when using `:@price` in `/model`
+
+OpenClaw interprets a trailing `@<name>` segment in `/model` as an Auth Profile selector. Configure price, latency, or reliability routing directly on the API key in the console; upstream provider pinning without `@` (such as `:anthropic`) works directly in `/model`.
+
+### Invalid JSON syntax
+
+A syntax error such as a trailing comma in `openclaw.json` invalidates the entire file and may cause OpenClaw to fall back silently to a default provider. Validate the file with a JSON linter.

@@ -1,0 +1,31 @@
+---
+title: Retrieve image task
+description: "以阿里云百炼（DashScope）原生格式查询 qwen/qwen-image-3.0 异步任务状态与生成结果。"
+updatedAt: '2026-09-07'
+section: 图像
+group: Alibaba
+subgroup: qwen-image-3.0
+order: 82
+method: GET
+openapi: 'models-qwen-image-3-0.yaml#imageTaskQwenImage30'
+---
+
+查询 `qwen/qwen-image-3.0` 异步图像任务状态与结果，响应采用**阿里云百炼（DashScope）原生结构**。DashScope 客户端会默认请求该路径，修改 `base_url` 后无需调整查询代码即可兼容。
+
+<Operation />
+
+## 与统一任务查询端点的关系
+
+本端点与 [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-task-retrieve) 查询同一任务记录，仅响应格式不同。**新接入建议使用 [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-task-retrieve)**，以获取百炼原生结构未包含的 `usage` 与 `cost` 账单信息。
+
+## 任务状态保留说明
+
+阿里云百炼原生接口的任务记录在 24 小时后过期并返回 `UNKNOWN`；平台持久保留任务记录并始终返回真实终态。
+
+## 输出文件时效
+
+`output.choices[].message.content[].image` 返回图像文件访问地址。链接具有时效性，如需长期保存请及时下载。
+
+## 错误处理
+
+错误响应结构与阿里云百炼原生格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

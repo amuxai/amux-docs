@@ -1,0 +1,56 @@
+---
+title: Errors and retries
+description: Error types, failover behavior, client retries, and billing rules for the Amux AI API.
+updatedAt: '2026-09-01'
+order: 3
+group: Unified API
+source:
+  locale: zh-Hans
+  hash: 'sha256:6d1f302a0f2f8d08'
+---
+
+Amux AI returns error responses matching the calling protocol. Every error includes a `request_id` for request tracing and support inquiries.
+
+## Error types
+
+<ErrorTable />
+
+**Attribution** indicates the source of the error:
+
+- **Caller**: Invalid parameters, authentication failure, insufficient balance, or exceeded spend/rate limits. Switching providers will not resolve the issue.
+- **Upstream**: Provider timeout, rate limit, overload, or invalid upstream response.
+- **Platform**: Temporary gateway processing failure or no currently available provider.
+
+**Gateway failover** indicates whether Amux AI automatically attempts another available provider before the response begins. It does not imply automatic client-side retries and depends on alternate providers being available.
+
+## Client retries
+
+Determine retry behavior from the error type and response headers:
+
+- **Caller errors**: Modify the request, add credits, or wait for limits to reset before retrying.
+- **Temporary upstream or platform errors**: Retry with exponential backoff.
+- **`Retry-After` header**: Wait at least the specified duration before retrying.
+
+Once a streaming response has started, the gateway cannot switch providers. If a stream fails mid-response, the client decides whether to issue a new request.
+
+### Handling `no_available_provider`
+
+`no_available_provider` indicates that no usable route matched the request. Inspect the `message` field in the error response to determine the appropriate action:
+
+| Message pattern | Cause | Recommended action |
+|---|---|---|
+| `Use POST /v1/tasks instead` (or similar endpoint guidance) | The model is not supported on the current endpoint | Switch to the indicated endpoint; retrying the current endpoint will fail |
+| `temporarily unavailable while its upstream connections recover` | Upstream connections are recovering | Retry after a brief backoff |
+| `This is on our side` | Platform-side issue | Contact support with the `request_id`; do not retry if the message states that retrying will not help |
+
+## Billing rules
+
+- Failed gateway failover attempts are not billed; when a request succeeds, only the successful response is charged.
+- If the client disconnects early during generation, usage already incurred is billed.
+- Failed image, video, and other media generation tasks are not billed, and any held reservation is released.
+
+## Error response formats
+
+Error bodies conform to the calling protocol: OpenAI-compatible endpoints return the OpenAI error schema, Anthropic Messages returns the Anthropic error schema, and Google Gemini returns the Google RPC error schema.
+
+Caller errors preserve actionable details needed to fix the request. Upstream and platform failures return standardized public error messages. Every error format includes `request_id`.

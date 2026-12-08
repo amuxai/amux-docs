@@ -1,0 +1,69 @@
+---
+title: Create image edit
+description: Edit images using reference images and masks over the OpenAI Images edits compatible endpoint.
+updatedAt: '2026-09-01'
+section: Model endpoints
+group: OpenAI compatible
+order: 14
+method: POST
+openapi: 'gateway.yaml#createImageEdit'
+---
+
+OpenAI Images Edits compatible image editing endpoint. Requests use `multipart/form-data`: upload reference images and optional masks as file parts, and pass remaining parameters as standard form fields.
+
+<Operation />
+
+## Supported models and parameter differences
+
+Ten models are served on this endpoint: `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2`, `gpt-image-1.5`, `x-ai/grok-imagine-image-2.0`, `x-ai/grok-imagine-image-quality`, `minimax/minimax-h3-image`, and `minimax/minimax-h3-image-highspeed`.
+
+In addition to the differences documented on [Create image](/api-reference/models/create-image), image editing introduces model-level distinctions (note that the Mask requirements section below applies only to the GPT-Image family; MiniMax H3 Image models also accept MiniMax's native `application/json` encoding with `images: [{ "image_url": "..." }]` alongside `multipart/form-data`):
+
+| Capability / parameter | gpt-image-2.6 (flare / sunburst) | gpt-image-2.5 (flare / sunburst) | gpt-image-2 | gpt-image-1.5 | grok-imagine-image-2.0 | grok-imagine-image-quality | minimax-h3-image (standard / highspeed) |
+|---|---|---|---|---|---|---|---|
+| Request encoding | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `multipart/form-data` | `application/json` (`images`) & `multipart/form-data` |
+| `input_fidelity` | Unsupported | Unsupported | Unsupported (high fidelity by default) | `high` / `low` (default `low`) | Unsupported | Unsupported | Unsupported |
+| `mask` | Supported (unsupported on `adobe`) | Supported | Supported | Supported | Unsupported | Unsupported | Unsupported |
+| `markup` | Supported (mutually exclusive with `mask`; unsupported on `adobe`) | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported |
+| Max reference images | Up to 16 | Up to 16 | Up to 16 | Up to 16 | Up to 5 | Up to 3 | Up to 16 |
+
+> **Migration note**: GPT-Image-2.5 and 2.6 reject `input_fidelity` upstream. To preserve compatibility for calls migrated from `gpt-image-1.5`, the gateway strips `input_fidelity` on models that do not support it and records a notice in `amux.notes`.
+
+For model-specific parameter details and examples, see the dedicated model pages:
+[gpt-image-2.6-flare](/api-reference/images/gpt-image-2-6-flare-edit) ·
+[gpt-image-2.6-sunburst](/api-reference/images/gpt-image-2-6-sunburst-edit) ·
+[gpt-image-2.5-flare](/api-reference/images/gpt-image-2-5-flare-edit) ·
+[gpt-image-2.5-sunburst](/api-reference/images/gpt-image-2-5-sunburst-edit) ·
+[gpt-image-2](/api-reference/images/gpt-image-2-edit) ·
+[gpt-image-1.5](/api-reference/images/gpt-image-1-5-edit) ·
+[grok-imagine-image-2.0](/api-reference/images/grok-imagine-image-2-0-edit) ·
+[grok-imagine-image-quality](/api-reference/images/grok-imagine-image-quality-edit) ·
+[minimax-h3-image](/api-reference/images/minimax-h3-image-edit) ·
+[minimax-h3-image-highspeed](/api-reference/images/minimax-h3-image-highspeed-edit).
+
+## Multipart form-data encoding
+
+- Upload reference images under the `image` or `image[]` file field (official OpenAI SDKs send `image` for a single file and `image[]` for multiple files), up to 16 images and ≤ 25 MB per file.
+- Pass all other parameters as text form fields (for example, enable streaming with `stream=true`).
+
+## Mask requirements
+
+When supplying a `mask` for inpainting, all three conditions must be met:
+
+1. **Format**: PNG with an alpha channel, where transparent pixels designate the region to regenerate.
+2. **Dimensions and size**: Exact pixel dimensions matching the target image, with file size under 4 MB.
+3. **Multi-image target**: When multiple reference images are uploaded, the mask applies to the first image only.
+
+A `mask` is valid only alongside at least one reference `image`; if sent without `image`, the mask is stripped and recorded in `amux.notes`.
+
+## Billing
+
+In addition to output image charges, reference images are billed as input image tokens. Submitting a request reserves an upper bound per reference image and settles against actual usage upon completion.
+
+## Asynchronous execution
+
+To run image edits asynchronously, submit the same `multipart/form-data` fields to [`POST /v1/tasks`](/api-reference/models/create-task).
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

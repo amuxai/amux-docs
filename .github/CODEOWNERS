@@ -1,0 +1,6 @@
+# Workflows, validation tooling, and legal/refund policies require maintainer approval.
+/.github/ @isboyjc
+/scripts/ @isboyjc
+/package.json @isboyjc
+/docs/*/legal/ @isboyjc
+/docs/*/refund.md @isboyjc

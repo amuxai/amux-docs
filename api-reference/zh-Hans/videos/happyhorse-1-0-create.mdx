@@ -1,0 +1,75 @@
+---
+title: Create video
+description: '使用 alibaba/happyhorse-1.0 创建异步视频生成任务（阿里云百炼兼容格式），支持 DashScope SDK 直接接入。'
+updatedAt: '2026-09-06'
+section: 视频
+group: Alibaba
+subgroup: HappyHorse 1.0
+order: 95
+method: POST
+openapi: 'models-happyhorse-1-0.yaml#videoHappyhorse10'
+---
+
+使用 `alibaba/happyhorse-1.0` 提交异步视频生成任务，请求体采用**阿里云百炼原生嵌套格式**（`input.*` / `parameters.*`）。现有 DashScope SDK 客户端只需将 `base_url` 指向网关地址即可直接调用。
+
+<Operation />
+
+## 能力路由与模型别名
+
+HappyHorse 1.0 包含三种独立生成能力，网关将其聚合为 `alibaba/happyhorse-1.0`。使用聚合 ID 提交时，根据输入素材自动路由至对应能力：
+
+| 输入素材组合 | 对应能力模型 | 生成模式 |
+|---|---|---|
+| 仅提供 `prompt` | `happyhorse-1.0-t2v` | 文生视频 |
+| 1 项 `first_frame` | `happyhorse-1.0-i2v` | 首帧图生视频 |
+| 1–9 项 `reference_image` | `happyhorse-1.0-r2v` | 参考图生视频 |
+
+同时支持在 `model` 字段直接指定官方能力别名：
+
+| 可选 `model` 值 | 说明 |
+|---|---|
+| `alibaba/happyhorse-1.0` · `happyhorse-1.0` | 聚合模型 ID，按输入素材自动路由 |
+| `happyhorse-1.0-t2v` | 显式指定文生视频能力 |
+| `happyhorse-1.0-i2v` | 显式指定首帧图生视频能力 |
+| `happyhorse-1.0-r2v` | 显式指定参考图生视频能力 |
+
+**显式指定能力别名时，输入素材必须与该能力匹配**；若不匹配将直接返回 400，不会自动切换为其他能力。三种能力的计费单价完全相同，响应与日志中的 `model` 字段原样回显请求传入的模型名称。
+
+## 异步执行与任务查询
+
+本接口采用异步模式：请求成功后返回 HTTP `200`（与百炼官方接口一致）及 Amux AI 任务 ID `output.task_id`。视频生成通常耗时数分钟，建议使用轮询或配置 `webhook_url` 获取结果：
+
+- [查询视频任务（百炼兼容格式）](/api-reference/videos/happyhorse-1-0-retrieve)
+- [查询任务（Amux Tasks 统一格式）](/api-reference/videos/happyhorse-1-0-task-retrieve)（额外返回 `usage` 与 `cost`）
+
+## 输入素材与关键参数
+
+- **素材互斥与协议要求**：`first_frame`（1 项）与 `reference_image`（1–9 项）互斥，同时传入返回 HTTP `400`。仅接受公网可访问的 HTTPS URL，不支持 `oss://` 或 Base64 编码图片。
+- **`prompt` 与 `media` 至少提供一项**：首帧图生成视频无需文本引导时可省略 `prompt`，请勿传入空字符串。
+- **参考图指代语法**：使用 `reference_image` 时，请在提示词中通过 `[Image 1]`、`[Image 2]`（带英文方括号）按 `media` 数组顺序指代对应图片并描述目标主体；其他格式无法触发参考图绑定。
+- **`resolution` 计价档位**：**仅支持 720P 与 1080P** 两档（传入 `480P` 返回 HTTP `400`）。
+
+## 与万相 3.0（Wan 3.0）的参数差异
+
+虽然共用同一百炼视频合成端点，HappyHorse 1.0 与万相 3.0 的参数定义存在以下差异：
+
+| 参数项 | 万相 3.0 | HappyHorse 1.0 |
+|---|---|---|
+| `duration` | `2`–`30` 或 `-1`（智能时长） | **`3`–`15`**，不支持 `-1` |
+| `ratio` | 支持 `adaptive` | **不支持 `adaptive`**，支持 `4:5`、`5:4`、`9:21`、`21:9` 等九档 |
+| `audio` | 支持布尔开关 | **无此参数**，输出固定带音轨 |
+| `prompt_extend` | 支持 | **无此参数** |
+| `watermark` 默认值 | `false` | **`true`**（关闭需显式传 `false`） |
+| 提示词长度上限 | 20,000 字符 | **5,000 非中文字符 / 2,500 中文字符** |
+| 参考素材指代 | 「图1」「视频1」 | **`[Image 1]`**（带英文方括号） |
+| 输出帧率 | 30fps | **24fps** |
+
+若请求中传入本模型不支持的 `audio` 或 `prompt_extend` 参数，网关将自动忽略并在任务的 `notes` 字段中记录说明；若参数值超出合法范围（如 `duration: 30`），则返回 HTTP `400` 并提示有效取值区间。
+
+## 计费说明
+
+视频任务不产生 Token 计费，按**输出分辨率档位每秒单价 × 实际输出视频秒数**结算，输入图片不单独计费。提交时按请求时长预留额度，完成后按实际输出秒数结算并释放差额；失败、取消或超时任务不计费。各档位实时单价见[模型目录](/models)。
+
+## 错误处理
+
+错误类型码与重试策略见[错误与重试](/api-reference/errors)。

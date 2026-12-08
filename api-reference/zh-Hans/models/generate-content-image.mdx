@@ -1,0 +1,68 @@
+---
+title: Generate Content (图像)
+description: 通过 Google Gemini generateContent 协议生成与编辑图像，支持官方 SDK 直接调用。
+updatedAt: '2026-09-02'
+section: 模型端点
+group: Gemini 兼容
+order: 31
+method: POST
+openapi: 'gateway-image.yaml#generateContentImage'
+---
+
+Gemini 图像生成模型与文本模型共用同一请求路径：`POST /v1beta/models/{model}:generateContent`，通过请求体中的 `generationConfig.responseModalities` 控制是否输出图像。
+
+鉴权方式与 URL 路径规范与[文本生成端点](/api-reference/models/generate-content)一致：使用 `x-goog-api-key: <key>` 请求头或 `?key=<key>` 查询参数，模型标识中的 `/` 保持原样不转义。
+
+<Operation />
+
+## 输出模态与尺寸配置
+
+生成图像时，必须将 `generationConfig.responseModalities` 设为 `["TEXT", "IMAGE"]`；未设置该字段时，接口仅返回文本内容。
+
+输出尺寸通过 `generationConfig.responseFormat.image` 配置：
+
+- **`aspectRatio`**：输出画面宽高比。
+- **`imageSize`**：输出分辨率档位，可选值为 `512`、`1K`、`2K`、`4K`（注意 `512` 不带单位后缀，其余三档须使用大写 `K`）。
+
+各模型支持的宽高比与分辨率档位有所不同，具体取值范围请参阅「图像」分组下对应的模型文档（例如 [gemini-3-pro-image](/api-reference/images/gemini-3-pro-image-generate)）。本端点原样转发请求体，传入目标模型不支持的档位将由上游直接返回 `400` 错误；若通过 [OpenAI 兼容图像端点](/api-reference/models/create-image)或 [Amux Tasks](/api-reference/models/create-task) 调用，超出模型支持范围的尺寸参数会被网关自动移除并记录于 `amux.notes`，随后按模型默认值执行。
+
+## 参考图与图像编辑
+
+文生图与图生图共用本端点。在 `contents[].parts` 中附带 `inline_data` 块即可传入参考图进行编辑或融合：
+
+```json
+{
+  "parts": [
+    { "text": "将画面中的猫咪改为橘色" },
+    { "inline_data": { "mime_type": "image/jpeg", "data": "<base64>" } }
+  ]
+}
+```
+
+- `data` 必须为不含 `data:` URI 前缀的原始 base64 字符串。
+- 单次请求允许传入的参考图数量上限因模型而异。
+- 不支持通过公网 URL 传入参考图（上游仅接受内联二进制数据或 Files API 引用）；传入的 URL 内容块会被过滤并记录于 `amux.notes`。
+
+## 响应结构与用量计费
+
+- **图文交错返回**：生成的图像（`inlineData`）与说明文本（`text`）在 `candidates[].content.parts` 数组中交错排列。解析响应时请遍历完整的 `parts` 数组以获取所有图像产物。
+- **按模态分项计费**：响应的 `usageMetadata.candidatesTokensDetails` 会将图像输出 token 与文本输出 token 按模态分别统计，平台账单据此按各自单价分项计费。
+
+## 使用限制
+
+- **不支持流式调用**：Gemini 图像模型不支持 `:streamGenerateContent` 流式动作，发起流式请求将被直接拒绝。
+- **单次生成单张图像**：协议无批量张数参数，每次调用固定生成一张图像。
+
+## Google Search 联网增强
+
+部分 Gemini 图像模型支持传入 `tools: [{ "google_search": {} }]`，允许模型在生成图像前执行网页检索（不支持该能力的模型将由上游返回错误）。
+
+联网增强按实际触发的检索查询次数计费，单次请求可能执行多条检索查询，实际查询列表见响应中的 `candidates[].groundingMetadata.webSearchQueries`。
+
+## 其他兼容调用方式
+
+支持本端点的图像模型同样可通过 [OpenAI 兼容图像端点](/api-reference/models/create-image)与异步接口 [Amux Tasks](/api-reference/models/create-task) 调用。跨协议调用时，协议特有参数会按兼容规则转换或过滤（详见[文本协议转换](/api-reference/protocol-conversion)），被过滤的字段将记录在 `amux.notes` 中。
+
+## 错误处理
+
+错误响应遵循 Google Gemini（Google RPC）标准错误结构，`status` 取值与重试策略见[错误与重试](/api-reference/errors)。

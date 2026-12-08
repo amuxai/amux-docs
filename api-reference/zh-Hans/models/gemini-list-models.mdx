@@ -1,0 +1,63 @@
+---
+title: List Models
+description: 返回当前可调用的模型列表（Google Gemini 响应格式），并包含能力、供应商与定价扩展字段。
+updatedAt: '2026-12-04'
+section: 模型端点
+group: Gemini 兼容
+order: 31
+method: GET
+openapi: 'gateway.yaml#listGeminiModels'
+---
+
+返回当前可调用的模型列表，响应结构兼容 Google Gemini Models 接口，支持 Google GenAI 官方 SDK 直接调用。
+
+<Operation />
+
+## 鉴权与过滤规则
+
+本端点支持免鉴权访问，也可携带 API 密钥调用：
+
+- **携带有效密钥**：仅返回该密钥有权调用的模型（应用模型白名单、路由范围及固定供应商规则），`providers[]` 仅列出当前密钥可用的供应商，`protocols` 与报价按剩余可用供应商及所属账户折扣重新计算。
+- **未携带密钥或密钥无效**：无效、过期或已停用的密钥不会报错，按未鉴权请求处理并返回全部公开模型。如需验证密钥状态，请调用[校验密钥](/api-reference/platform/me)。
+
+## 响应结构说明
+
+```json
+{
+  "name": "models/claude-opus-5",
+  "baseModelId": "claude-opus-5",
+  "canonicalId": "anthropic/claude-opus-5"
+}
+```
+
+- `name` 带有 `models/` 前缀，可直接拼接用于推理请求路径（如 `{name}:generateContent`）。
+- `baseModelId` 为省略厂商前缀的模型简称（未配置简称时为规范 ID）。
+- `canonicalId` 为带厂商前缀的规范 ID；两种标识均可用于调用。
+
+## 与其他协议格式的字段对照
+
+| 维度 | OpenAI / Anthropic 格式 | Gemini 格式 |
+|---|---|---|
+| 顶层列表字段 | `data` | `models` |
+| 字段命名风格 | `snake_case` | `camelCase` |
+| 上下文窗口 | `context_length` / `max_input_tokens` | `inputTokenLimit` |
+| 单次最大输出 | `max_output` / `max_tokens` | `outputTokenLimit` |
+| 模型类型 | `model_type` | `modelType` |
+
+`supportedGenerationMethods` 固定返回 `["generateContent", "streamGenerateContent"]`。响应不包含多语言 `description` 字段，模型介绍请参阅[模型目录](/models)。
+
+## 分页说明
+
+本端点单次返回全部可用模型，不支持 `pageSize` 与 `pageToken` 查询参数，响应中亦不包含 `nextPageToken`。
+
+## 扩展字段
+
+`thinking`、`canonicalId`、`modelType`、`status`、`protocols`、`aliases`、`pricing` 与 `providers` 为 Amux AI 补充的扩展元数据（Gemini SDK 会自动忽略，直接通过 HTTP 调用时可读取）：
+
+- `thinking`：布尔值，标识模型是否具备推理能力。
+- `modelType`：模型类型（对应 OpenAI / Anthropic 格式中的 `model_type`）。
+- `status`、`protocols`、`aliases`、`pricing`、`providers`：字段定义与 [OpenAI 格式模型列表](/api-reference/models/list-models#扩展字段)一致。
+
+## 错误处理
+
+错误响应遵循 Google Gemini（Google RPC）标准错误结构，详见[错误与重试](/api-reference/errors)。

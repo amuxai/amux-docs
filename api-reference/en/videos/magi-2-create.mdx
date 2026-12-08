@@ -1,0 +1,84 @@
+---
+title: Create video
+description: "Create an asynchronous video generation task with sandai/magi-2 in Sand.ai's native v2 schema, supporting text-to-video and multimodal references."
+updatedAt: '2026-12-02'
+section: Video
+group: Sand.ai
+subgroup: MAGI-2
+order: 145
+method: POST
+openapi: 'models-magi-2.yaml#videoMagi2'
+source:
+  locale: zh-Hans
+  hash: 'sha256:ee34610c3bcb801b'
+---
+
+Submit an asynchronous video generation task with `sandai/magi-2` using **Sand.ai's native v2 schema** (`parts[]` array with camelCase parameters). Existing Sand.ai clients can integrate directly by pointing `base_url` to the gateway host. You can also invoke the same model through the [unified task endpoint](/api-reference/videos/magi-2-task) (`POST /v1/tasks`) or the [Volcengine Ark-compatible endpoint](/api-reference/models/create-seedance-task) (`POST /api/v3/contents/generations/tasks`).
+
+<Operation />
+
+## Key Parameter Constraints
+
+### 1. Text Prompt Is Required
+
+`parts[]` **must** include exactly one non-blank `type: "text"` item (up to 15,000 Unicode characters), even when reference media is supplied. Omitting the text prompt or supplying multiple `text` items returns HTTP `400`.
+
+### 2. Multimodal Reference Media and `@` Mentions
+
+```json
+{
+  "model": "sandai/magi-2",
+  "parts": [
+    { "type": "text", "text": "Use the coastal palette of @Image1, follow the slow push-in pacing of @Video1, and preserve the ocean waves from @Audio1." },
+    { "type": "reference_image", "image": { "url": "https://example.com/coast.jpg" } },
+    { "type": "reference_video", "video": { "url": "https://example.com/camera.mp4" } },
+    { "type": "reference_audio", "audio": { "url": "https://example.com/waves.mp3" } }
+  ],
+  "duration": 8,
+  "aspectRatio": "16:9",
+  "generateAudio": true
+}
+```
+
+| `parts[].type` | Content field | Limits and requirements |
+|---|---|---|
+| `text` | `text` | Exactly 1 non-blank text item, up to 15,000 Unicode characters |
+| `reference_image` | `image.url` | Up to 10 images; publicly readable HTTPS URL (≤ 8,192 characters) |
+| `reference_video` | `video.url` | Up to 5 clips; **2–30 seconds per clip**; publicly readable HTTPS URL (≤ 8,192 characters) |
+| `reference_audio` | `audio.url` | Up to 5 clips; publicly readable HTTPS URL (≤ 8,192 characters) |
+
+- `parts[]` accepts up to 21 items in total (1 text item + up to 20 reference media items).
+- Reference media sequentially inside your prompt using `@Image1`, `@Image2`, `@Video1`, and `@Audio1` according to each role's order in `parts[]`.
+- Every media URL must be a publicly accessible `https://` address readable without login or custom headers.
+
+## Parameter Domains and Defaults
+
+| Parameter | Accepted values | Default behavior |
+|---|---|---|
+| `duration` | Whole seconds from `4` to `30` | Defaults to `5` seconds when omitted (recorded in `notes`) |
+| `aspectRatio` | `21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16` | Defaults to `'16:9'` when omitted (recorded in `notes`) |
+| `resolution` | `1080p` only | Defaults to `1080p` |
+| `generateAudio` | `true` / `false` | Defaults to `true` (synchronized native audio at no extra cost) |
+| `seed` | Omit or `-1` (random seed) only | Uses random seed when omitted |
+
+Out-of-range parameters return HTTP `400` at submission without creating a task or reserving balance.
+
+## Currently Unsupported Parameters and Features
+
+To fail fast before queueing, the following Sand.ai or Ark-compatible fields are **explicitly unsupported** on this platform and return HTTP `400` at submission:
+
+| Parameter / feature | Behavior and notes |
+|---|---|
+| `first_frame` / `last_frame` keyframes | **Unsupported** (`400`). Neither native v2 nor the current upstream channel offers keyframe mode; use text-to-video or `reference_image` multimodal reference instead |
+| `enhancePrompt` / `enhance_prompt` / `prompt_extend` | **Currently unsupported** (`400`). Rewrite or expand prompts client-side before submission |
+| Fixed seed (`seed >= 0`) | **Currently unsupported** (`400`). Only omitting `seed` or passing `-1` (random seed) is accepted |
+| `assetId` / `asset://` asset references | **Unsupported** (`400`). The gateway does not proxy Sand.ai `/v1/assets`; supply public HTTPS URLs |
+| `http://` URLs / Base64 Data URLs | **Unsupported** (`400`). Media links must use `https://` and stay within 8,192 characters |
+| `duration: -1` (auto) and `aspectRatio: "adaptive"` | **Unsupported** (`400`). Specify an integer `4`–`30` and one of the 6 fixed aspect ratios |
+| Blank text prompt (missing `text` part) | **Unsupported** (`400`). A non-blank prompt is required even when reference media is included |
+
+## Billing, Idempotency, and Callbacks
+
+- **Per output second billing**: Flat `1080p` billing based on delivered video seconds; native audio and reference image / video / audio inputs incur no extra fees. Credits are reserved for the requested duration (default `5`s) at submission, settled on completion, and fully refunded on failure or expiration. See the pricing and model detail pages for current rates.
+- **Idempotency**: Pass an optional `Idempotency-Key` header (scoped per workspace) to safely retry timed-out submissions without creating duplicate tasks.
+- **Callbacks and cross-protocol retrieval**: Supports optional `webhook_url` terminal callbacks. The returned Amux AI task `id` works across the [Sand.ai native retrieval endpoint](/api-reference/videos/magi-2-retrieve), the [unified task retrieval endpoint](/api-reference/videos/magi-2-task-retrieve) (includes `cost`), and the [Ark-compatible retrieval endpoint](/api-reference/models/get-seedance-task).

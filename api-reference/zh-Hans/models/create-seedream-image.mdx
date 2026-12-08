@@ -1,0 +1,110 @@
+---
+title: Create Seedream image
+description: 兼容火山方舟 v3 同步图像生成接口，支持文生图、多参考图编辑、原生透明背景、百层图层拆分与富文本 OCR，按输出张数与像素档位计费。
+updatedAt: '2026-11-25'
+section: 模型端点
+group: Bytedance
+order: 52
+method: POST
+openapi: 'gateway.yaml#createSeedreamImage'
+---
+
+兼容火山方舟（Volcengine Ark）v3 原生格式的同步图像生成端点，请求与响应结构与官方 `/api/v3/images/generations` 一致。现有火山方舟客户端将 `base_url` 指向 Amux AI 即可直接调用。
+
+<Operation />
+
+## 支持的模型
+
+| 模型 ID | 支持尺寸 | 参考图上限 | 原生透明背景 | 图层拆分与 OCR | 提示词优化 | 计费方式 |
+|---|---|---|---|---|---|---|
+| `bytedance/seedream-5.5` | `1K` / `1.5K` / `2K` 或 `宽x高` | 最多 10 张 | 文生图 & 图生图（`auto` / `transparent` / `opaque`） | 最多 99 层 + 富文本 OCR | `standard` / `fast` | 按张计费，分两档 |
+| `bytedance/seedream-5.0-pro` | `1K` / `1.5K` / `2K` 或 `宽x高` | 最多 10 张 | 仅单张 Alpha 图生图 | 最多 16 层 | `standard` / `fast` | 按张计费，分两档 |
+| `bytedance/seedream-5.0-flash` | `1K` / `1.5K` / `2K` 或 `宽x高` | 最多 10 张 | 仅单张 Alpha 图生图 | 最多 16 层 | 仅 `standard` | 按张计费，统一定价 |
+
+完整参数定义与调用示例见模型专属文档：[seedream-5.5](/api-reference/images/seedream-5-5-create)、[seedream-5.0-pro](/api-reference/images/seedream-5-0-pro-create)、[seedream-5.0-flash](/api-reference/images/seedream-5-0-flash-create)。
+
+## 与 `/v1/images/generations` 的对比
+
+上述模型同时支持通过 `/v1/images/generations` 与本端点调用，`size`、`watermark`、`background`、`layer_decomposition`、`layer_decomposition_options`、`optimize_prompt_options` 等方舟扩展参数在两个端点上均生效，区别仅在于外层协议格式：
+
+| 维度 | `/v1/images/generations` | 本端点（`/api/v3/images/generations`） |
+|---|---|---|
+| 请求与响应结构 | OpenAI Images 兼容格式 | 火山方舟 v3 原生格式 |
+| 响应中的 `model` | Amux AI 规范模型 ID | 上游模型 ID |
+| `amux` 扩展对象 | 包含（含 `cost` 与任务 ID） | 不包含 |
+| 适用客户端 | OpenAI 生态 SDK 与客户端 | 火山方舟官方 SDK |
+
+## 水印设置
+
+本端点默认关闭生成水印（`watermark: false`）；如需在输出图像右下角添加水印，请显式传入 `watermark: true`。
+
+## 参数校验约束
+
+以下参数组合将在提交时直接返回 `400` 错误，不创建任务亦不预留额度：
+
+1. 开启图层拆分（`layer_decomposition: true`）时，未提供恰好 1 张参考图 `image`、同时传入了 `background`、`size` 指定了具体像素值（图层拆分仅支持档位或 `auto`），或 `layer_decomposition_options.max_images` 超出 `2`–`100` 整数范围。
+2. 参考图 `image` 数量超过 10 张。
+3. 指定透明背景（`background: "transparent"`）时，同时指定了不支持透明通道的 `output_format: "jpeg"`；在 `seedream-5.0` 系列模型上未传入恰好 1 张含透明通道的参考图（`seedream-5.5` 文生图与多图编辑均支持透明背景）。
+
+## 图层拆分与富文本 OCR 响应结构
+
+开启图层拆分后，响应 `data` 数组首项为合成底图（`z_index: 0`），后续各项依次为拆分出的独立透明 PNG 图层（`z_index` 从 `1` 递增）。在 `bytedance/seedream-5.5` 上开启 `layer_decomposition_options.text_recognition: true` 时，规整文字图层额外返回 `text_recognition` 富文本 OCR 结构：
+
+```json
+{
+  "data": [
+    { "url": "https://…/task_x-0.png", "size": "2048x2048", "output_format": "png", "z_index": 0 },
+    {
+      "url": "https://…/task_x-1.png",
+      "size": "836x336",
+      "output_format": "png",
+      "z_index": 1,
+      "bounding_box": { "absolute": [0, 0, 836, 336], "normalized": [0, 0, 1000, 268] },
+      "name": "主标题文字",
+      "description": "白色大号促销标题文字",
+      "text_recognition": {
+        "text": "SUMMER",
+        "lines": [
+          {
+            "bounding_box": { "absolute": [0, 0, 836, 336], "normalized": [0, 0, 1000, 268] },
+            "runs": [
+              {
+                "text": "SUMMER",
+                "style": {
+                  "similar_font_family": "TikTok Sans",
+                  "foreground_color": "#FFFFFF",
+                  "bold": true,
+                  "italic": false,
+                  "shadow": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "usage": { "generated_images": 2, "input_images": 1 }
+}
+```
+
+- 底图格式遵循请求的 `output_format`，拆分图层固定为带透明通道的 `png` 格式。
+- `bounding_box.normalized` 为 `0`–`1000` 归一化整数坐标，像素级复位合成建议使用 `bounding_box.absolute`。
+- 底图与每个拆分图层分别计入生成张数，总计费张数以 `usage.generated_images` 为准。
+
+## 返回格式与产物有效期
+
+`response_format` 默认为 `url`，返回托管图像下载链接；设为 `b64_json` 时返回 base64 编码字符串且省略 `url`。产物链接具有存储时效性，如需长期保存请及时下载。
+
+## 计费规则
+
+按实际生成的图像张数与输入参考图张数计费，不按 token 计费。`seedream-5.0-flash` 各尺寸同价；`seedream-5.5` 与 `seedream-5.0-pro` 按单张输出图像的实际总像素分两档计费：
+
+| 输出图像总像素 | 计费档位 |
+|---|---|
+| ≤ 2,601,123 像素（`1K`、`1.5K`，约 260 万像素） | 标准档 |
+| > 2,601,123 像素（`2K`） | 高清档 |
+
+提交请求时按用量上界预留额度（图层拆分模式在 `seedream-5.5` 上按 `max_images` 或默认 30 张预留，在 `seedream-5.0` 系列上按 17 张预留），完成后按实际生成张数结算并释放差额；可用余额不足时返回 `402` 错误，任务失败不计费。
+
+响应中的 `output_tokens` 与 `total_tokens` 为上游按像素面积换算的参考统计值，不作为计费依据。本端点原生结构不含费用字段，如需通过接口读取实际扣费金额，请改用 [`POST /v1/tasks`](/api-reference/models/create-task) 提交并通过查询接口读取 `cost`。

@@ -1,0 +1,366 @@
+# google/gemini-2.5-flash-image 模型专属 OpenAPI 规范（简体中文）
+#
+# 与 ../en/ 下同名文件保持严格结构一致，仅描述文案不同（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: google/gemini-2.5-flash-image 模型专属接口规范，路径与协议级端点一致，参数范围按当前模型收窄。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+    geminiKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+  schemas:
+    Task:
+      type: object
+      description: 异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: 任务唯一标识符，用于查询任务结果及检索请求日志。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务当前状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且结果不可取回；失败与过期任务不计费，预留额度自动释放。
+        model:
+          type: string
+          description: 执行本次任务的模型标识。
+        created_at:
+          type: string
+          format: date-time
+          description: 任务提交时间（ISO 8601）。
+        output:
+          type: object
+          description: 任务输出结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: 生成的图像列表。当前模型单次调用返回一张图像。
+              items:
+                type: object
+                description: 单张生成图像信息。
+                properties:
+                  index:
+                    type: integer
+                    description: 图像在本次结果中的序号，从 0 开始。
+                  url:
+                    type: string
+                    description: |
+                      图像文件访问地址。链接具有时效性，如需长期保存请及时下载；过期后返回 404。
+        usage:
+          type: object
+          description: 实际 token 用量，仅在任务进入终态后返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: 输入 token 总数，包含提示词与参考素材。
+            output_tokens:
+              type: integer
+              description: 输出 token 总数，包含输出图像 token。
+            total_tokens:
+              type: integer
+              description: 输入与输出 token 总数之和。
+        cost:
+          type: string
+          example: '0.0336'
+          description: 本次任务实际结算金额（美元）。失败或过期任务为 `0`。
+        error:
+          type: object
+          description: 错误详情，仅在 `status` 为 `failed` 时返回。
+          properties:
+            message:
+              type: string
+              description: 可读的错误原因说明。
+            code:
+              type: string
+              description: 错误类型代码。
+    Error:
+      type: object
+      description: 协议原生格式的错误响应体，官方 SDK 可直接解析。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: 错误分类标识。
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: 可读的错误描述信息。
+
+paths:
+  '/v1beta/models/google/gemini-2.5-flash-image:generateContent':
+    post:
+      operationId: createGeminiTwoFiveFlashImage
+      x-amux-sdk: google
+      summary: 生成图像
+      description: 通过 Gemini 原生 `generateContent` 端点调用 `google/gemini-2.5-flash-image` 生成图像。请求路径与文本对话一致，通过 `generationConfig.responseModalities` 启用图像输出；计费口径与 `/v1/images/generations` 及 `/v1/tasks` 一致，本端点不支持流式传输。
+      security:
+        - geminiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents, generationConfig]
+              properties:
+                contents:
+                  type: array
+                  description: >-
+                    输入内容列表（包含文本提示词与参考图像）。文本置于 `parts[].text`，参考图像置于 `parts[].inline_data`（不含 `data:` 前缀的原始 Base64）。传入参考图像时即在同一端点执行图生图。
+                  items:
+                    type: object
+                    description: 单轮对话消息。多轮上下文按顺序排列；单次图像生成通常仅包含一轮。
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                        description: >-
+                          消息角色：`user` 表示调用方输入，`model` 表示模型历史回复。单轮请求可省略。
+                      parts:
+                        type: array
+                        description: >-
+                          当前轮次的内容片段列表，按数组顺序依次生效；文本与参考图像可在同一轮次中混排。
+                        items:
+                          type: object
+                          description: 单个内容片段，在 `text` 与 `inline_data` 中择一填写。
+                          properties:
+                            text:
+                              type: string
+                              description: 文本提示片段。同一轮次中的多个 `text` 片段按顺序拼接。
+                            inline_data:
+                              type: object
+                              description: >-
+                                内联参考图像。仅支持内联字节与 Files API，不支持外部图片 URL（传入 URL 将被忽略并记录于 `amux.notes`）。
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: image/png
+                                  description: 图像的 MIME 类型，例如 `image/png`、`image/jpeg`、`image/webp`。
+                                data:
+                                  type: string
+                                  description: >-
+                                    图像字节的 Base64 编码字符串，不得包含 `data:image/png;base64,` 等 Data URL 前缀。
+                generationConfig:
+                  type: object
+                  required: [responseModalities]
+                  description: >-
+                    生成配置项。图像输出受 `responseModalities` 与尺寸配置控制。尺寸配置同时兼容 `imageConfig` 与 `responseFormat.image` 两种写法；同时提供时以 `imageConfig` 按字段优先覆盖。
+                  properties:
+                    responseModalities:
+                      type: array
+                      items: { type: string, enum: [TEXT, IMAGE] }
+                      description: >-
+                        输出模态列表，生成图像时须设为 `["TEXT", "IMAGE"]`；未包含 `IMAGE` 时仅返回文本。
+                      example: [TEXT, IMAGE]
+                    responseFormat:
+                      type: object
+                      description: 输出格式配置，图像规格位于 `image` 对象下。
+                      properties:
+                        image:
+                          type: object
+                          description: 输出图像尺寸参数；均可省略，省略时采用模型默认值。
+                          properties:
+                            aspectRatio:
+                              type: string
+                              enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                              description: >-
+                                画面宽高比，支持枚举列出的 14 种比例。超出支持范围的值将被忽略并记录于 `amux.notes`，随后回退至模型默认值（与 `/v1/images/*` 及 `/v1/tasks` 行为一致）。
+                              example: '1:1'
+                            imageSize:
+                              type: string
+                              enum: ['1K']
+                              description: >-
+                                输出分辨率档位。超出当前模型支持范围时的回退规则与 `aspectRatio` 一致。
+                              example: '1K'
+                tools:
+                  type: array
+                  description: >-
+                    当前模型不支持联网检索工具（Google Search Grounding），传入该字段将被上游拒绝并返回 `400`。
+                  items: { type: object }
+      responses:
+        '200':
+          description: 生成成功。输出图像与说明文本在 `candidates[].content.parts` 中交错排列。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    description: 候选结果列表；当前端点单次返回单个候选结果。
+                    items:
+                      type: object
+                      description: 单个候选结果。
+                      properties:
+                        content:
+                          type: object
+                          description: 候选输出内容。
+                          properties:
+                            parts:
+                              type: array
+                              description: >-
+                                输出片段列表，图像与文本按模型生成顺序交错出现。解析响应时请遍历完整数组，避免遗漏图像或文本片段。
+                              items:
+                                type: object
+                                description: 单个输出片段：`text` 为文本内容，`inlineData` 为生成图像。
+                                properties:
+                                  text:
+                                    type: string
+                                    description: 模型输出的文本说明（可能为空）。
+                                  inlineData:
+                                    type: object
+                                    description: 内联返回的生成图像数据。
+                                    properties:
+                                      mimeType:
+                                        type: string
+                                        example: image/png
+                                        description: 生成图像的 MIME 类型。
+                                      data:
+                                        type: string
+                                        description: 生成图像字节的 Base64 编码字符串（不含 `data:` 前缀）。
+                  usageMetadata:
+                    type: object
+                    description: 本次调用的 token 用量明细，作为计费结算依据。
+                    properties:
+                      promptTokenCount:
+                        type: integer
+                        description: 输入 token 总数，包含文本提示词与参考素材。
+                      candidatesTokenCount:
+                        type: integer
+                        description: >-
+                          输出 token 总数（含图像输出 token）。按模态拆分的明细见 `candidatesTokensDetails`。
+                      totalTokenCount:
+                        type: integer
+                        description: 输入与输出 token 总数之和。
+                      promptTokensDetails:
+                        type: array
+                        description: >-
+                          按模态拆分的输入 token 明细。携带参考素材时，文本与图像输入 token 分列统计并按各自费率计费。
+                        items:
+                          type: object
+                          description: 单一模态的 token 统计项。
+                          properties:
+                            modality:
+                              type: string
+                              example: TEXT
+                              description: 模态标识（`TEXT` 或 `IMAGE`）。
+                            tokenCount:
+                              type: integer
+                              description: 对应模态的 token 数量。
+                      candidatesTokensDetails:
+                        type: array
+                        description: >-
+                          按模态拆分的输出 token 明细。图像输出 token 与文本输出 token 费率不同，系统严格按此分项结算。
+                        items:
+                          type: object
+                          description: 单一模态的 token 统计项。
+                          properties:
+                            modality:
+                              type: string
+                              example: IMAGE
+                              description: 模态标识（`TEXT` 或 `IMAGE`）。
+                            tokenCount:
+                              type: integer
+                              description: 对应模态的 token 数量。
+
+  /v1/tasks:
+    post:
+      operationId: taskGeminiTwoFiveFlashImage
+      summary: 创建异步图像任务
+      description: |
+        使用 `google/gemini-2.5-flash-image` 提交异步图像任务，请求立即返回任务 `id`，图像在后台异步生成，适用于批量处理或长连接易中断的客户端场景。
+
+        **本端点不区分图像生成与图像编辑**：不传 `image` 时执行文生图，传入 `image` 时执行参考图生成，共用同一套参数规范。
+
+        下表展示完整的 `multipart/form-data` 参数结构；不携带参考图像时，也可使用 `application/json` 提交相同字段。作为平台统一异步入口，请求字段采用下划线命名（`aspect_ratio` / `image_size`）。
+
+        关于任务状态流转、Webhook 签名验签与幂等控制，请参阅[创建任务](/api-reference/models/create-task)。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  description: 模型 ID。
+                  example: google/gemini-2.5-flash-image
+                prompt:
+                  type: string
+                  description: 图像生成或编辑提示词。
+                image:
+                  type: array
+                  description: |
+                    可选参考图像文件列表。省略时执行文生图，提供时执行参考图生成；单张上限 25 MB，张数上限见[同步生成接口](/api-reference/images/gemini-2-5-flash-image-generate)。
+
+                    字段名同时兼容 `image` 与 `image[]`。
+                  items: { type: string, format: binary }
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                  description: >-
+                    画面宽高比。超出当前模型支持范围的取值将被忽略并记录于 `amux.notes`，随后采用模型默认值。同时兼容 Gemini 原生嵌套字段 `generationConfig.imageConfig.aspectRatio` 与 `generationConfig.responseFormat.image.aspectRatio`；多种写法并存时以顶层 `aspect_ratio` 为准，嵌套写法之间以 `imageConfig` 为准（`image_size` 规则相同）。
+                image_size:
+                  type: string
+                  enum: ['1K']
+                  description: >-
+                    输出分辨率档位。超出支持范围时的处理规则与 `aspect_ratio` 一致。
+                size:
+                  type: string
+                  example: 1024x1024
+                  description: >-
+                    OpenAI 兼容像素尺寸字符串（便于从 OpenAI 接口迁移）。网关会将其折算为当前模型支持的宽高比与分辨率档位，有损折算说明记录于 `amux.notes`；若同时传入 `aspect_ratio` 或 `image_size`，则以显式比例/档位为准并忽略 `size`。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后接收结果推送的回调地址，请求载荷与 `POST /v1/tasks` 标准回调一致（`{event, sent_at, task}` 信封、`Amux-Signature` 签名头及指数退避重试）。
+
+                    仅支持公网 HTTPS 地址（禁止内网或回环地址），提交请求时即完成 URL 校验。
+      responses:
+        '202':
+          description: |
+            任务已受理并完成额度预留，可通过返回的 `id` 轮询或等待回调获取结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            请求参数无效（包括传入流式控制参数；异步任务端点与当前模型均不支持流式输出）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 当前并发任务已达上限，请按响应头 `Retry-After` 指示稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

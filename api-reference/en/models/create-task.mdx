@@ -1,0 +1,108 @@
+---
+title: Create task
+description: Unified asynchronous media generation endpoint for submitting tasks and retrieving results via polling or webhooks.
+updatedAt: '2026-09-01'
+section: Model endpoints
+group: Amux Tasks
+order: 5
+method: POST
+openapi: 'gateway.yaml#createTask'
+---
+
+Unified asynchronous media generation endpoint. Image, video, audio, and other media tasks share a single submission path and response schema, with the target modality determined automatically by the `model` parameter.
+
+<Operation />
+
+## Overview and use cases
+
+High-resolution image and video generation can take tens of seconds to several minutes (for example, 80–115 seconds for high-resolution image synthesis). Over synchronous HTTP connections, reverse proxy, gateway, or client timeouts can drop the connection before delivery even though upstream generation has already executed and incurred charges.
+
+Asynchronous tasks decouple submission from result delivery: submitting a request immediately returns a task ID while generation proceeds in the background, allowing your application to retrieve outputs reliably via polling or webhooks.
+
+## Billing and credit reservation
+
+Billing rates match the corresponding synchronous endpoints:
+
+- **Upfront reservation**: Submitting a task reserves credits up to the request's maximum potential cost. If the available balance cannot cover the reservation, submission fails immediately with `402`.
+- **Final settlement**: Upon completion, the charge is settled against actual usage and any unused reservation is released. Failed, canceled, or expired tasks incur no charge and release the full reservation.
+
+## Request formats and modality routing
+
+- **Modality routing**: The `model` parameter determines the task modality; no separate task-type field is needed.
+- **Content types**: Send `application/json` for standard generation requests. When uploading binary reference images or masks for editing, use `multipart/form-data` (pass reference images in `image` or `image[]`, masks in `mask`, and other parameters as standard form fields).
+
+## Webhook notifications
+
+When `webhook_url` is provided, Amux AI sends an HTTP `POST` request to that URL once the task reaches a terminal state:
+
+```json
+{
+  "event": "task.succeeded",
+  "sent_at": "2026-09-01T04:31:00.000Z",
+  "task": {
+    "id": "task_…",
+    "status": "succeeded",
+    "output": { "images": [...] },
+    "usage": {...},
+    "cost": "0.005925"
+  }
+}
+```
+
+The `task` object matches the schema returned by [Retrieve task](/api-reference/models/get-task), allowing you to share one response parser.
+
+### Signature verification
+
+Webhook requests include `Amux-Signature: t=<unix_seconds>,v1=<hex>`, containing an HMAC-SHA256 signature computed over `` `${t}.${raw_body}` `` using your workspace webhook secret (configured in workspace settings). Always verify this signature before trusting callback payloads:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+function verify(rawBody, header, secretHex) {
+  const m = /t=(\d+),v1=([0-9a-f]+)/.exec(header)
+  if (!m) return false
+
+  // Reject stale timestamps to prevent replay attacks
+  const age = Math.abs(Math.floor(Date.now() / 1000) - Number(m[1]))
+  if (age > 300) return false
+
+  const expected = createHmac('sha256', Buffer.from(secretHex, 'hex'))
+    .update(`${m[1]}.${rawBody}`)
+    .digest('hex')
+
+  // Use constant-time comparison to prevent timing side channels
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(m[2]))
+}
+```
+
+> **Note**: Compute the HMAC against the **raw request body bytes**. Re-serializing parsed JSON (`JSON.parse` followed by `JSON.stringify`) may alter key ordering or whitespace and invalidate the signature.
+
+### Retries and idempotency
+
+Any non-`2xx` response (including `3xx` redirects) or request timeout is treated as a delivery failure. Failed deliveries are retried up to 5 additional times at intervals of 10s, 1m, 5m, 30m, and 1h (up to 6 total attempts over roughly 2 hours).
+
+- Return a `2xx` status promptly and offload downstream work to an internal queue.
+- Deduplicate incoming events by `task.id` to handle retry deliveries idempotently.
+
+### Webhook URL requirements
+
+- Must use `https` and resolve to a public IP address (validated synchronously at submission; private or loopback addresses return `400`).
+- HTTP redirects are not followed; the target endpoint must respond with `2xx` directly.
+
+## Streaming constraints
+
+Streaming is not supported on this queue-based endpoint: passing `stream: true` or `partial_images` greater than `0` returns `400` (`partial_images: 0`, the default, is accepted).
+
+- To wait for completion within the initial HTTP request, use the `Prefer: wait` header below.
+- To stream progressive preview frames during image synthesis, call [`POST /v1/images/generations`](/api-reference/models/create-image) with `stream: true`.
+
+## Synchronous wait: `Prefer: wait`
+
+Include `Prefer: wait=60` to hold the HTTP connection open for up to the specified number of seconds (capped at `90` seconds):
+
+- If the task finishes within the wait window, the endpoint responds with `200` and the completed task payload (identical to the retrieve endpoint schema).
+- If the task is still in progress when the window elapses, the endpoint responds with `202`, and your client can continue polling by task ID.
+
+## Idempotency: `Idempotency-Key`
+
+Supplying an `Idempotency-Key` header ensures that retrying a create request returns the original task without creating duplicate tasks or holding additional credit reservations. Idempotency keys are scoped per **workspace**.

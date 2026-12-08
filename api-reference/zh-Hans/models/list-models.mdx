@@ -1,0 +1,62 @@
+---
+title: List Models
+description: 返回当前可调用的模型列表（OpenAI 响应格式），并包含能力、供应商与定价扩展字段。
+updatedAt: '2026-12-04'
+section: 模型端点
+group: OpenAI 兼容
+order: 12
+method: GET
+openapi: 'gateway.yaml#listModels'
+---
+
+返回当前可调用的模型列表，响应结构兼容 OpenAI Models 接口，支持 OpenAI 官方 SDK 直接调用。
+
+<Operation />
+
+## 鉴权与过滤规则
+
+本端点支持免鉴权访问，也可携带 API 密钥调用：
+
+- **携带有效密钥**：仅返回该密钥有权调用的模型（结合密钥与工作区的模型白名单、路由范围及固定供应商配置过滤）。每个模型下的 `providers[]` 仅列出当前密钥可用的供应商，`protocols` 与 `pricing` 按剩余可用供应商及所属账户折扣重新计算。
+- **未携带密钥或密钥无效**：无效、过期或已停用的密钥不会触发报错，而是按未鉴权请求处理，返回平台完整公开模型目录。如需校验密钥有效性，请调用[校验密钥](/api-reference/platform/me)。
+
+## 模型标识
+
+列表项中的 `id` 默认为省略厂商前缀的模型简称（如 `claude-opus-5`）；未设置简称的模型返回规范 ID。中转服务同步该列表后可直接与其他上游同名模型聚合，无需额外配置模型映射。
+
+带厂商前缀的规范 ID（如 `anthropic/claude-opus-5`）同样可直接用于推理调用，见 `canonical_id` 与 `aliases` 字段。所有推理接口响应中的 `model` 字段统一返回规范 ID。
+
+## 扩展字段
+
+除 OpenAI 标准字段外，每个模型对象还包含以下扩展元数据（官方 SDK 通常会忽略未知字段，直接通过 HTTP 调用时可读取）：
+
+| 字段 | 说明 |
+|---|---|
+| `display_name` | 模型展示名称 |
+| `model_type` | 模型类型（如 `chat`、`image`、`video`、`audio`、`embedding`、`rerank`、`decision` 等） |
+| `status` | 模型生命周期状态（`active` 或 `deprecated`，两者均可调用；`deprecated` 表示即将下线的迁移信号） |
+| `context_length` | 最大上下文窗口（token 数） |
+| `max_output` | 单次最大输出限制（token 数） |
+| `input_modalities` / `output_modalities` | 支持的输入与输出模态列表 |
+| `protocols` | 当前可用供应商下可调用该模型的入口协议列表（按平台协议顺序排列；受限密钥会随可用供应商收窄） |
+| `capabilities` | 模型能力标识（推理、视觉、工具调用、结构化输出等） |
+| `canonical_id` | 规范模型 ID（`厂商/模型`） |
+| `aliases` | 除 `id` 外可用于调用该模型的所有别名（含规范 ID） |
+| `pricing` | 各计费维度的单价信息，包含计价单位与币种 |
+| `providers` | 提供该模型的可用供应商列表，含各供应商独立的上下文/输出上限（`context_length`、`max_output`）、支持的 `protocols`、独立报价与支持的参数 |
+
+`pricing` 反映当前可用供应商中的**折后最低起步价**（促销期间为促销价）；实际请求按命中的具体供应商计费，各供应商费率见 `providers[]`。解析价格时请注意区分计价单位（例如 `per_request` 按次计费，`input_text` 按 token 计费）。
+
+部分计费项包含 `freeQuantity` 字段，表示单次请求的免费额度。例如参考图计费项的 `freeQuantity` 为 `5` 时，单次请求的前 5 张参考图免费，超出部分按单价计费；无免费额度的计费项省略该字段。
+
+## 多协议响应格式
+
+`/v1/models` 路径由三种兼容协议共用，网关根据请求携带的鉴权头返回对应格式：
+
+| 鉴权方式 | 响应格式 |
+|---|---|
+| `Authorization: Bearer`（或未携带鉴权头） | OpenAI（本页） |
+| `x-api-key` **且同时携带** `anthropic-version` | [Anthropic](/api-reference/models/anthropic-list-models) |
+| `x-goog-api-key` 或查询参数 `?key=` | [Gemini](/api-reference/models/gemini-list-models) |
+
+Google Gemini 另提供独立路径 `/v1beta/models`，详见[列出模型（Gemini）](/api-reference/models/gemini-list-models)。各官方 SDK 会自动附加对应的鉴权头，无需额外配置。

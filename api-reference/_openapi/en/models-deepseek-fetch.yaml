@@ -1,0 +1,111 @@
+# deepseek/deepseek-fetch model-specific OpenAPI specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific OpenAPI specification for `deepseek/deepseek-fetch`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Human-readable error message.
+paths:
+  /v1/tools/fetch:
+    post:
+      operationId: toolFetchDeepSeek
+      summary: Fetch web page with DeepSeek Fetch
+      description: Calls DeepSeek Web Fetch (official `/v1/tools/fetch` endpoint) via `POST /v1/tools/fetch`, returning the target page title and cleaned body text.
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Must be `application/json`.
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - url
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-fetch
+                  description: 'Model identifier; accepts canonical ID `deepseek/deepseek-fetch` or bare alias `deepseek-fetch`.'
+                url:
+                  type: string
+                  minLength: 1
+                  maxLength: 8192
+                  example: https://example.com
+                  description: Target webpage URL (1–8192 characters; `http://` and `https://` only, embedded credentials rejected).
+              example:
+                model: deepseek/deepseek-fetch
+                url: https://example.com
+      responses:
+        '200':
+          description: Web page fetched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: page
+                    description: Object type, always `page`.
+                  model:
+                    type: string
+                    example: deepseek/deepseek-fetch
+                    description: Canonical model ID used.
+                  url:
+                    type: string
+                    example: https://example.com
+                    description: Target page URL fetched.
+                  title:
+                    type: string
+                    example: Example Domain
+                    description: Page title.
+                  content:
+                    type: string
+                    example: '# Example Domain'
+                    description: Cleaned page body text; an empty string is billed at zero cost.
+        '400':
+          description: Invalid request parameters or URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

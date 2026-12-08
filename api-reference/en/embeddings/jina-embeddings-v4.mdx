@@ -1,0 +1,40 @@
+---
+title: Jina Embeddings v4
+description: Specifications, Matryoshka dimensions, and API examples for Jina Embeddings v4 (jina/jina-embeddings-v4).
+updatedAt: '2026-11-22'
+section: Embeddings
+group: Jina AI
+order: 164
+method: POST
+openapi: 'models-jina-embeddings-v4.yaml#embedJinaV4'
+source:
+  locale: zh-Hans
+  hash: 'sha256:683d30dc831b8a21'
+---
+
+Jina Embeddings v4 is a 3.8B-parameter multimodal and multilingual retrieval model built on Qwen2.5-VL-3B-Instruct with three task-specific 60M LoRA adapters. It supports a 32K context window, text/image/PDF inputs, 2048-dim single-vector dense embeddings (Matryoshka down to 128), and `return_multivector` late-interaction mode (128 dims per token) for visual documents, tables, charts, and code.
+
+Invoke this model via [Create Embeddings](/api-reference/models/embeddings) (`POST /v1/embeddings`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-embeddings-v4` |
+| Aliases | `jina-embeddings-v4` |
+| Context window | 32,768 tokens (32K) |
+| Output dimensions | Default 2048 (API range 1–2048, Matryoshka recommended 128–2048); multi-vector mode 128 dims/token |
+| Supported inputs | Text, images (up to 8 MB), and PDFs (up to 8 MB, sent standalone) |
+| Task adapters | `text-matching`, `retrieval.query`, `retrieval.passage`, `code.query`, `code.passage` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) only with no output token charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Choose v4 when your pipeline relies on ColBERT-style multi-vector late interaction (`return_multivector: true`, optionally with `return_tokenized_input: true`), code retrieval adapters (`code.query` / `code.passage`), or 2048-dim dense vectors. Note that `return_multivector: true` cannot be combined with `dimensions`, `late_chunking` applies to text only, and v4 does not accept `normalized`.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Context overflows or schema validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected immediately without cross-channel retries. See [Errors and retries](/api-reference/errors).

@@ -1,0 +1,35 @@
+---
+title: Jina Search
+description: Jina AI 联网搜索（jina/jina-search）的规格参数、结果结构与调用示例。
+updatedAt: '2026-11-22'
+section: 工具
+group: Jina AI
+order: 240
+method: POST
+openapi: 'models-jina-search.yaml#toolSearchJina'
+---
+
+Jina Search（上游 `https://s.jina.ai/`）可将自然语言搜索词转化为面向大模型的结构化搜索结果列表，并可选同步抓取结果页面的干净 Markdown 正文。
+
+该工具通过 [Web Search](/api-reference/models/tools-search)（`POST /v1/tools/search`）端点调用，使用 `Authorization: Bearer <key>` 鉴权。
+
+## 工具规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-search` |
+| 可用别名 | `jina-search`、`jina-ai/jina-search` |
+| 支持能力 | 实时联网搜索、站点域名过滤（`site`）、地区/语言定位（`country` / `language`）、可选网页正文提取 |
+| 计费方式 | 按 Jina 实际返回的 `usage.total_tokens` 计费（单次搜索含官方 10,000 token 最低保底）；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+- 仅需检索标题、链接与摘要片段时，可传入 `need_content: false` 以显著缩短耗时（网关自动向上游传递 `X-Respond-With: no-content`）。
+- 若需对搜索结果中的指定网页执行深度定制抓取（如 CSS 选择器、无头浏览器或 `readerlm-v2`），可搭配 [Jina Fetch](/api-reference/tools/jina-fetch) 使用。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。缺少 `query` 或 `count` 超出 1–50 范围返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

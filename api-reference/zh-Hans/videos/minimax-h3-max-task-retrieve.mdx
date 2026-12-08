@@ -1,0 +1,47 @@
+---
+title: Retrieve task
+description: '通过统一任务端点查询 minimax/minimax-h3-max 任务状态、视频链接、实际用量与结算费用。'
+updatedAt: '2026-09-07'
+section: 视频
+group: MiniMax
+subgroup: MiniMax H3 Max
+order: 108
+method: GET
+openapi: 'models-minimax-h3-max.yaml#getTaskMinimaxH3Max'
+---
+
+按统一任务格式查询 `minimax/minimax-h3-max` 任务状态、视频产物、实际用量与结算费用。
+
+<Operation />
+
+## 任务状态与计费
+
+接口对进行中与已完成的任务均返回 HTTP `200`，请通过 `status` 字段判断任务状态：
+
+| `status` | 含义 | 计费说明 |
+|---|---|---|
+| `queued` | 排队中 | 预留额度冻结中 |
+| `running` | 生成中 | 预留额度冻结中 |
+| `succeeded` | 生成成功，视频结果位于 `output.videos` | 按实际用量结算 |
+| `failed` | 任务失败 | 不计费，预留额度已释放 |
+| `canceled` | 任务已取消 | 若任务已进入模型执行阶段，取消后仍按上游规则计费 |
+| `expired` | 任务超时未完成且无法获取结果 | 不计费，预留额度已释放 |
+
+## 用量与结算费用
+
+`usage.output_video_seconds` 为实际输出视频秒数，`cost` 按输出分辨率档位每秒单价与该时长计算；输入首尾帧图片不单独计费。
+
+## 参数规范化说明（`notes`）
+
+仅在网关对请求参数执行了默认值补全时返回，例如纯文生视频未指定比例时的补全记录：
+
+```
+set ratio=16:9: this model requires an explicit ratio for text-only generation
+```
+
+若请求参数无需补全调整，响应中不包含 `notes` 字段。
+
+## 结果读取与链接时效
+
+- `output.videos[].url` 为 MP4 视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+- `output.images` 为兼容统一任务结构始终保留且恒为空数组，请勿通过 `images` 是否存在判断任务模态。

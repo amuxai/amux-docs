@@ -1,0 +1,50 @@
+---
+title: Retrieve video task
+description: 'Retrieve the status and video URL of an alibaba/wan3.0-video-prime task in the Alibaba Model Studio schema.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: Wan3.0 Video Prime
+order: 86
+method: GET
+openapi: 'models-wan3-0-video-prime.yaml#videoTaskWan30VideoPrime'
+source:
+  locale: zh-Hans
+  hash: 'sha256:4d86500868d76517'
+---
+
+Query the status and output of an `alibaba/wan3.0-video-prime` video task in the **Alibaba Model Studio response schema**, compatible with default DashScope SDK polling paths.
+
+<Operation />
+
+## Task Status and Billing
+
+Both in-progress and completed tasks return HTTP `200`; inspect `output.task_status` to determine task state:
+
+| `task_status` | Meaning | Billing |
+|---|---|---|
+| `PENDING` | Queued | Quota reserved |
+| `RUNNING` | Generating | Quota reserved |
+| `SUCCEEDED` | Completed; video URL available at `output.video_url` | Settled by actual usage |
+| `FAILED` | Task failed | Not billed; reservation released |
+| `CANCELED` | Task canceled | Not billed; reservation released |
+| `UNKNOWN` | Reserved enum value | See note below |
+
+Task records persist permanently on the gateway and always return their actual terminal status rather than expiring to `UNKNOWN` after 24 hours.
+
+## Polling Interval and Timeouts
+
+End-to-end latency is dominated by queue scheduling rather than scaling linearly with requested video duration:
+
+| Measured sample | Typical end-to-end latency |
+|---|---|
+| 480P / 2s | ~105 seconds |
+| 1080P / 30s | ~891 seconds |
+
+Wait 20 seconds after submission before polling, poll every 10–15 seconds, and configure client timeouts with fixed scheduling overhead in mind.
+
+## Video URLs and Schema Scope
+
+- **Video URL retention**: `output.video_url` provides a direct download link. Video URLs expire periodically; download the file promptly for long-term storage.
+- **Usage and cost fields**: The Alibaba Model Studio schema omits `usage`, `cost`, `submit_time`, `scheduled_time`, `end_time`, and `orig_prompt`. Query the [unified task retrieval endpoint](/api-reference/videos/wan3-0-video-prime-task-retrieve) when usage metrics and settled cost are required.
+- **404 responses**: HTTP `404` is returned if the task ID does not exist or belongs to another workspace.

@@ -1,0 +1,221 @@
+---
+title: CC Switch
+seoTitle: 'Add Amux AI to CC Switch for Claude Code, Codex & Gemini CLI'
+description: Manage provider configurations for Claude Code, Codex, Gemini CLI, and other coding tools in one place with CC Switch.
+updatedAt: '2026-11-12'
+group: Best practices
+order: 1
+icon: ccswitch
+source:
+  locale: zh-Hans
+  hash: 'sha256:6ea9cf8af5fa6bf2'
+---
+
+To connect tools to Amux AI through CC Switch, add an Amux AI provider with the protocol-appropriate Base URL and your API key. This configures Claude Code, Claude Desktop, Codex, Gemini CLI, OpenCode, OpenClaw, Hermes Agent, and Pi from a single interface and lets you switch between providers on demand.
+
+CC Switch is a free, open-source desktop application (MIT-licensed) for managing provider configurations across AI coding tools. It writes settings directly into each tool's native configuration files so clients continue connecting directly to the endpoint—**by default, it does not proxy or log requests**.
+
+## When to use CC Switch
+
+- **Switch between subscriptions and API billing**: Move to Amux AI pay-as-you-go without manually reconfiguring each tool.
+- **Manage multiple provider configurations**: Store each configuration independently and switch from the UI.
+- **Configure Claude Code model tiers**: Use the built-in model-mapping UI to assign models to Haiku, Sonnet, and Opus tiers.
+- **Consolidate manual setups**: Replace scattered configuration files and avoid conflicts from stale environment variables.
+
+## 1. Install
+
+### macOS
+
+```bash
+brew tap farion1231/ccswitch
+brew install --cask cc-switch
+```
+
+Alternatively, download the DMG or ZIP from [GitHub Releases](https://github.com/farion1231/cc-switch/releases) and drag `CC-Switch.app` into Applications.
+
+### Windows
+
+Download and run the `.msi` installer from Releases, or download the portable `.zip`, extract it, and run `CC-Switch.exe`.
+
+### Linux
+
+```bash
+# Debian / Ubuntu
+sudo dpkg -i cc-switch_*.deb
+
+# AppImage
+chmod +x CC-Switch_*.AppImage
+./CC-Switch_*.AppImage
+```
+
+## 2. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+To track usage per tool, create a dedicated key for each tool. All requests made with a given key are aggregated under that key and cannot be separated later.
+
+## 3. Add Amux AI as a provider
+
+Open CC Switch, select the target tool in the top navigation bar, click **Add Provider**, and complete the following fields:
+
+| Field | Value |
+|---|---|
+| Provider name | `Amux` (display label only; any name works) |
+| Base URL | **Selected by client protocol**; see the sections below |
+| API Key | Your Amux AI key |
+
+Each section below specifies the required values and the resulting configuration written by CC Switch. When troubleshooting, inspect the corresponding file to verify whether the settings were written or whether the tool has not yet reloaded them.
+
+### Claude Code and Claude Desktop (Anthropic protocol)
+
+| Field | Value |
+|---|---|
+| Base URL | `https://{{GATEWAY_HOST}}` |
+| API Key | Your Amux AI key |
+
+**Omit `/v1` from the URL**: Anthropic clients automatically append `/v1/messages`. Including `/v1` produces `/v1/v1/messages` and returns 404.
+
+Use Amux AI canonical model IDs for tier mapping:
+
+| Tier | Example |
+|---|---|
+| Haiku (fast) | `anthropic/claude-haiku-4-5` |
+| Sonnet (balanced) | `anthropic/claude-sonnet-5` |
+| Opus (strong) | `anthropic/claude-opus-5` |
+
+**Tiers are not restricted to Claude models.** Protocol and model are independent—you can map the Opus tier to `openai/gpt-5.6` or `deepseek/deepseek-v3.2`, and Claude Code will operate normally.
+
+Example configuration written for Claude Code:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://{{GATEWAY_HOST}}",
+    "ANTHROPIC_AUTH_TOKEN": "<your Amux key>",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "anthropic/claude-haiku-4-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "anthropic/claude-sonnet-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "anthropic/claude-opus-5",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}
+```
+
+### Codex (OpenAI protocol)
+
+| Field | Value |
+|---|---|
+| Base URL | `{{BASE_URL}}` |
+| API Key | Your Amux AI key |
+
+Example configuration written to `~/.codex/config.toml`:
+
+```toml
+model_provider = "amux"
+model = "openai/gpt-5.6"
+
+[model_providers.amux]
+name = "Amux"
+base_url = "{{BASE_URL}}"
+wire_api = "responses"
+```
+
+`wire_api` supports `responses` or `chat`. Both endpoints are natively implemented; `responses` is the Codex default and recommended option.
+
+### Gemini CLI (Gemini protocol)
+
+| Field | Value |
+|---|---|
+| Base URL | `https://{{GATEWAY_HOST}}` |
+| API Key | Your Amux AI key |
+
+Example configuration written to `~/.gemini/.env`:
+
+```env
+GOOGLE_GEMINI_BASE_URL=https://{{GATEWAY_HOST}}
+GEMINI_API_KEY=<your Amux key>
+GEMINI_MODEL=google/gemini-3-pro
+```
+
+### OpenCode, OpenClaw, Hermes Agent, and Pi (OpenAI protocol)
+
+| Field | Value |
+|---|---|
+| Base URL | `{{BASE_URL}}` |
+| API Key | Your Amux AI key |
+
+Example configuration written for OpenCode:
+
+```json
+{
+  "npm": "@ai-sdk/openai-compatible",
+  "options": {
+    "baseURL": "{{BASE_URL}}",
+    "apiKey": "<your Amux key>"
+  },
+  "models": {
+    "anthropic/claude-opus-5": { "name": "Claude Opus 5 (via Amux)" }
+  }
+}
+```
+
+## 4. Activate the provider
+
+Click the toggle next to Amux AI in the provider list.
+
+**Claude Code supports hot switching** and applies the change immediately to active sessions. Other tools read configuration at startup and require restarting the terminal or application.
+
+### Universal provider
+
+CC Switch includes a **Universal provider** option that shares a single Amux AI configuration across Claude Code, Codex, Gemini CLI, and OpenCode while preserving per-tool model mappings.
+
+Because Base URLs differ by protocol (Anthropic omits `/v1`; OpenAI includes it), ensure each tool uses the URL format required by its protocol.
+
+## Verification
+
+Send a test message after activating the provider to confirm connectivity.
+
+In Claude Code, run `/status` to verify the active endpoint and authentication method.
+
+## FAQ
+
+### Is CC Switch free?
+
+Yes. CC Switch is MIT-licensed open-source software. You only pay for model usage, billed from your Amux AI credit balance.
+
+### How do Base URLs differ across tools?
+
+Anthropic and Gemini clients (Claude Code, Claude Desktop, Gemini CLI) use `https://{{GATEWAY_HOST}}` without `/v1`. OpenAI-protocol clients (Codex, OpenCode, OpenClaw, Hermes Agent, Pi) use `{{BASE_URL}}`, which includes `/v1`.
+
+### Can multiple tools share a single Amux AI key?
+
+Yes. Because usage is tracked per key, create a separate key for each tool if you need per-tool usage breakdowns.
+
+## Troubleshooting
+
+### Authentication failure or invalid key
+
+Verify that the Base URL matches the tool's protocol first—**an incorrect protocol endpoint can also return authentication errors**. Next, confirm the key was copied without leading or trailing whitespace, is enabled in the console, and belongs to a workspace with sufficient balance.
+
+### macOS reports the app is damaged or cannot be opened
+
+Download only from the official GitHub Releases page. Then open **System Settings → Privacy & Security**, locate CC Switch in the blocked list, and click **Open Anyway**.
+
+### Changes do not take effect after switching
+
+Verify the following in order: CC Switch is running; Amux AI is marked active in the provider list; the target tool has been restarted (required for all tools except Claude Code). If the issue persists, inspect the configuration file listed above to confirm the values were written.
+
+### Model unavailable or protocol mismatch
+
+Model IDs must include the vendor prefix (`anthropic/claude-opus-5`, not `claude-opus-5`). In addition, **not every model supports every protocol**—check the model details page to confirm the target model supports the client's protocol. Unsupported combinations return an explicit error rather than degrading silently.
+
+### Can a subscription and Amux AI coexist?
+
+Yes. Both configurations can be saved in CC Switch and toggled as needed, though only one can be active at a time.
+
+### Does CC Switch proxy or log requests?
+
+Not by default. CC Switch only writes configuration files, and tools connect directly to the configured endpoint. Requests pass through CC Switch and may generate local logs only if you explicitly enable its optional local proxy and failover mode.
+
+### Where can I view usage?
+
+View usage on the usage page in the Amux AI console. Usage is aggregated per key; create a separate key for each tool if you want to separate spend by tool.

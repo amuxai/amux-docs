@@ -1,0 +1,38 @@
+---
+title: Create video task
+description: '通过统一异步任务端点 /v1/tasks 提交 x-ai/grok-imagine-video-1.5 视频生成任务，支持 media[] 与回调通知。'
+updatedAt: '2026-09-13'
+section: 视频
+group: xAI
+subgroup: Grok Imagine Video 1.5
+order: 132
+method: POST
+openapi: 'models-grok-imagine-video-1-5.yaml#taskGrokImagineVideo15'
+---
+
+通过统一异步接口 `POST /v1/tasks` 提交 `x-ai/grok-imagine-video-1.5` 视频生成任务。
+
+<Operation />
+
+## 与 xAI 兼容端点的格式对照
+
+本端点与 [xAI 兼容生成端点](/api-reference/videos/grok-imagine-video-1-5-create)共享相同的模型能力、参数取值范围与计费标准，并额外提供两项统一接口特性：
+
+- **`media[]` 统一素材数组**：可替代 `image`、`last_frame`、`reference_images` 专有字段，便于跨厂商统一构造请求；
+- **`webhook_url` 终态回调**：任务进入终态后主动推送结果，免去客户端轮询。
+
+## 输入素材写法对照
+
+```json
+// xAI 兼容格式
+{ "image": { "url": "https://…/a.png" } }
+
+// Amux Tasks 统一格式
+{ "media": [{ "type": "first_frame", "url": "https://…/a.png" }] }
+```
+
+`media[].type` 支持 `first_frame`、`last_frame` 与 `reference_image`。
+
+## 参数约束与计费说明
+
+分辨率档位、时长上限与计费公式与 [xAI 兼容生成端点](/api-reference/videos/grok-imagine-video-1-5-create)完全一致。

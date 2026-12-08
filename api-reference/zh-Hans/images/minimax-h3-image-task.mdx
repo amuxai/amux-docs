@@ -1,0 +1,46 @@
+---
+title: Create task
+description: '通过统一任务接口 /v1/tasks 提交 minimax/minimax-h3-image 异步任务，统一支持图像生成与图像编辑。'
+updatedAt: '2026-11-23'
+section: 图像
+group: MiniMax
+subgroup: minimax-h3-image
+order: 107
+method: POST
+openapi: 'models-minimax-h3-image.yaml#taskMiniMaxH3Image'
+---
+
+向统一任务入口 `/v1/tasks` 提交 `minimax/minimax-h3-image` 异步任务，立即返回任务 `id`，图像生成在后台执行。4K 出图或大批量任务耗时可达数分钟，推荐优先使用本端点避免同步 HTTP 超时。
+
+**本端点不区分图像生成与图像编辑**：不传参考图为文生图，传入参考图即为图像编辑，共用同一组参数。下方参数表展示 `application/json` 格式（通过 `images: [{ "image_url": "..." }]` 传入公网链接或 Base64 Data URL）；如需直接上传本地文件，亦可使用 `multipart/form-data` 并以 `image` / `image[]` 字段提交（但不可同时混用两种方式）。
+
+<Operation />
+
+## 结果获取方式
+
+| 获取方式 | 调用方法 | 适用场景 |
+|---|---|---|
+| **轮询查询** | [`GET /v1/tasks/{id}`](/api-reference/images/minimax-h3-image-task-retrieve) | 接入简单，建议在提交后每 3–5 秒轮询一次 |
+| **Webhook 回调** | 提交时传入 `webhook_url` | 服务端事件驱动，无需保持长连接 |
+| **同步等待** | 提交时携带请求头 `Prefer: wait=60` | 希望在单次请求窗口内直接等待终态结果（超时返回 `202`） |
+
+关于任务生命周期、Webhook 签名验签及 `Idempotency-Key` 幂等重放机制，请参见[创建任务](/api-reference/models/create-task)。
+
+## 与同步端点对比
+
+| 维度 | `/v1/images/generations` 与 `/v1/images/edits` | `/v1/tasks` |
+|---|---|---|
+| 生成与编辑 | 拆分为两个独立端点 | 统一端点，按是否传入参考图自动区分 |
+| 交付模式 | 同步阻塞等待（4K 最长可达 600 秒） | 异步返回任务 ID + Webhook 回调 + 可选 `Prefer: wait` |
+| 幂等去重 | 不支持 `Idempotency-Key` | 支持 `Idempotency-Key`，避免超时重试导致重复扣费 |
+
+## 关键参数约束
+
+- **默认分辨率**：未指定 `size` 与 `area` / `image_size` 时默认按 **`4K`** 生成；常规预览建议显式指定 `area: "1K"` 或 `"2K"`。
+- **尺寸互斥**：精确像素 `size`（655,360 – 20,000,000 像素，宽高比 1:3 – 3:1）不可与 `aspect_ratio`、`area` / `image_size` 混用。
+- **提示词优化**：文生图可传 `disable_prompt_enhanced: true`（或 `prompt_extend: false`）关闭优化，但此时必须显式指定具体 `size` 或固定 `aspect_ratio`；传入参考图执行编辑时不支持关闭提示词优化（传入将返回 `400`）。
+- **不支持流式**：`/v1/tasks` 与本模型均不支持 `stream` 或 `partial_images`。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

@@ -1,0 +1,64 @@
+---
+title: List Models
+description: 返回当前可调用的模型列表（Anthropic 响应格式），并包含能力、供应商与定价扩展字段。
+updatedAt: '2026-12-04'
+section: 模型端点
+group: Anthropic 兼容
+order: 21
+method: GET
+openapi: 'models-anthropic.yaml#listAnthropicModels'
+---
+
+返回当前可调用的模型列表，响应结构兼容 Anthropic Models 接口，支持 Anthropic 官方 SDK 直接调用。
+
+<Operation />
+
+## 鉴权与过滤规则
+
+本端点支持免鉴权访问，也可携带 API 密钥调用：
+
+- **携带有效密钥**：仅返回该密钥有权调用的模型（应用模型白名单、路由范围及固定供应商规则），`providers[]` 仅列出当前密钥可用的供应商，`protocols` 与报价按剩余可用供应商及所属账户折扣重新计算。
+- **未携带密钥或密钥无效**：无效、过期或已停用的密钥不会报错，按未鉴权请求处理并返回全部公开模型。如需验证密钥状态，请调用[校验密钥](/api-reference/platform/me)。
+
+## 多协议共享路径说明
+
+`/v1/models` 由三种兼容协议共用，网关根据请求头选择返回的响应格式：
+
+| 请求鉴权方式 | 响应格式 |
+|---|---|
+| `x-api-key` **且同时携带** `anthropic-version` | Anthropic（本页） |
+| `Authorization: Bearer` | [OpenAI](/api-reference/models/list-models) |
+| `x-goog-api-key` 或 `?key=` | [Gemini](/api-reference/models/gemini-list-models) |
+
+需同时携带 `x-api-key` 与 `anthropic-version` 才会返回 Anthropic 格式；仅传入 `x-api-key` 时默认返回 OpenAI 格式（以兼容部分使用 `x-api-key` 传参的 OpenAI 客户端）。Anthropic 官方 SDK 会自动同时发送这两个请求头。
+
+Google Gemini 另提供独立路径 `/v1beta/models`。
+
+## 与 OpenAI 格式的字段对照
+
+| 维度 | OpenAI 格式 | Anthropic 格式 |
+|---|---|---|
+| 顶层结构 | `object: "list"` + `data` | `data` + 游标分页字段（`first_id`、`last_id`、`has_more`） |
+| 条目类型字段 | `object` | `type` |
+| 创建时间 | `created`（Unix 秒级时间戳） | `created_at`（RFC 3339 字符串） |
+| 上下文窗口 | `context_length` | `max_input_tokens` |
+| 单次最大输出 | `max_output` | `max_tokens` |
+| 能力标识结构 | 扁平布尔值 | 嵌套对象 `{ supported: boolean }` |
+
+Anthropic 格式的 `capabilities` 包含 `thinking`、`image_input` 与 `structured_outputs` 三项标准键；如需读取更完整的模型能力标识，请参阅 [OpenAI 格式模型列表](/api-reference/models/list-models)中的 `capabilities` 字段。
+
+## 扩展字段
+
+`canonical_id`、`model_type`、`status`、`protocols`、`aliases`、`pricing` 与 `providers` 为 Amux AI 补充的扩展元数据（Anthropic SDK 会自动忽略，直接通过 HTTP 调用时可读取）：
+
+- `canonical_id`：规范模型 ID（`厂商/模型`）。`id` 默认为不带厂商前缀的模型简称（未配置简称时为规范 ID），两种形式均可用于调用。
+- `model_type`：模型类型（如 `chat`、`image`、`video`、`audio`、`embedding`、`rerank`、`decision` 等）。
+- `status`：模型生命周期状态（`active` 或 `deprecated`）。
+- `protocols`：当前可用供应商下可调用该模型的入口协议列表（受限密钥会随可用供应商收窄）。
+- `aliases`：除 `id` 外可用于调用该模型的所有别名（含规范 ID）。
+- `pricing`：各计费组件的折后最低起步价，包含计价单位与币种。
+- `providers`：可用供应商列表，含各供应商独立的上下文/输出上限（`context_length`、`max_output`）、支持的 `protocols`、独立报价与支持的参数；实际计费以请求命中的供应商报价为准。
+
+## 错误处理
+
+错误响应遵循 Anthropic 标准错误结构，详见[错误与重试](/api-reference/errors)。

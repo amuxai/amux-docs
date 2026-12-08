@@ -1,0 +1,27 @@
+---
+title: Document OCR
+description: 同步文档与图片 OCR 端点，通过 multipart/form-data 上传文件并按页提取文本或版面 Markdown。
+updatedAt: '2026-11-24'
+section: 模型端点
+group: Amux Tools
+order: 87
+method: POST
+openapi: 'gateway.yaml#toolOcr'
+---
+
+统一的同步文档与图片 OCR 识别端点，按 `model` 字段路由至对应 OCR 引擎（当前支持 [DeepSeek OCR](/api-reference/tools/deepseek-ocr)），通过 `multipart/form-data` 上传 PDF、Office 文档或图片，返回逐页文本与版面 Markdown。
+
+> 若需调用视觉对话型 OCR 模型（如 [Jina OCR v1](/api-reference/tools/jina-ocr-v1)），请使用 [Chat Completions](/api-reference/models/chat-completions)（`POST /v1/chat/completions`）而非本端点。
+
+<Operation />
+
+## 协议特性说明
+
+- **支持格式与体积限制**：支持 PDF、DOC、DOCX、PPT、PPTX 以及 PNG、JPEG、WebP、GIF、BMP、TIFF；单文件上限 100 MiB，最多 1,000 页。
+- **双识别模式**：通过表单字段 `purpose` 选择 `text_recognition`（纯文本）或 `rich_layout_recognition`（保留标题、表格、数学公式等版面结构的 Markdown）。
+- **长耗时容错**：大文件识别耗时较长，等待期间可能出现空白心跳行，网关会自动过滤并保证返回标准 JSON。
+- **计费口径**：严格按响应中的 `page_count` 按页结算（0 页或失败不计费）；响应中的 `usage` 仅供 token 统计参考，不参与扣费。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。非 `multipart/form-data` 请求、`purpose` 非法、文件超限或模型类型不匹配均返回 `400 invalid_request`。完整错误类型见[错误与重试](/api-reference/errors)。

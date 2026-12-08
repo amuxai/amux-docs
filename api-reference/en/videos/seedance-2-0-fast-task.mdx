@@ -1,0 +1,55 @@
+---
+title: Create task
+description: 'Submit an asynchronous video generation task for bytedance/seedance-2.0-fast through the unified task endpoint.'
+updatedAt: '2026-11-22'
+section: Video
+group: Bytedance
+subgroup: Seedance 2.0 Fast
+order: 124
+method: POST
+openapi: 'models-seedance-2-0-fast.yaml#taskSeedance20Fast'
+source:
+  locale: zh-Hans
+  hash: 'sha256:0eb36772d6f43d6a'
+---
+
+Submit an asynchronous `bytedance/seedance-2.0-fast` video generation task through the unified `/v1/tasks` endpoint with flat top-level prompt, input media, and generation parameters.
+
+<Operation />
+
+## Mapping to the Volcengine Ark native format
+
+Billing and balance reservation rules are identical across both endpoints; only request and response field structures differ:
+
+| Item | [Volcengine Ark native format](/api-reference/videos/seedance-2-0-fast-create) | Unified format |
+|---|---|---|
+| Prompt and media | `content[]` array | `prompt` + `media[]` |
+| Media role field | `role` | `media[].type` |
+| Media URL nesting | Nested `<type>.url` | Flat `media[].url` |
+| Aspect ratio field | `ratio` | `aspect_ratio` |
+| Web search | `tools: [{ type: "web_search" }]` | Boolean `web_search` |
+| End-user identifier | `safety_identifier` | `user` |
+| Terminal callback URL | `callback_url` | `webhook_url` |
+| Settled `cost` on retrieval | No | Yes |
+
+## Parameter ranges
+
+| Parameter | Supported values |
+|---|---|
+| `resolution` | `480p` / `720p` (`1080p` and `4k` are not supported) |
+| `duration` | `-1` or an integer from 4 to 15 |
+| `aspect_ratio` | `adaptive` or one of 6 fixed ratios (fixed ratios are also supported with a first frame) |
+| Media limits | 1 first frame, 1 last frame, 9 reference images, 3 reference videos, 3 reference audio clips (video and audio clips 2–15s each, ≤ 15s combined per modality) |
+| Reference audio alone | Not supported (at least 1 reference image or video is required) |
+| `output_format` | Not supported |
+| `omni_reference_task_type` | Not supported |
+
+`prompt` is optional when `media` is provided.
+
+## Billing
+
+Settlement uses `usage.output_video_tokens`, with `cost` calculated as token volume multiplied by the applicable tier rate. Reference images and audio are free; **requests containing reference video apply a lower token unit rate to the entire task**.
+
+## Polling for results
+
+Submission returns a task `id` immediately. Poll [the unified retrieval endpoint](/api-reference/videos/seedance-2-0-fast-task-retrieve) asynchronously or configure `webhook_url` to receive terminal state notifications.

@@ -1,0 +1,26 @@
+---
+title: Create Message
+description: Anthropic Messages 兼容推理端点，支持使用官方 SDK 调用任意兼容该协议的模型。
+updatedAt: '2026-08-31'
+section: 模型端点
+group: Anthropic 兼容
+order: 20
+method: POST
+openapi: 'gateway.yaml#createMessage'
+---
+
+兼容 Anthropic Messages 协议的对话生成端点。使用 Anthropic 官方 SDK 时，将 `base_url` 指向 Amux AI 并按原生方式传入 `x-api-key: <key>` 即可调用。
+
+下表列出主要请求参数及其取值范围、跨协议转换行为与前置约束。Anthropic 原生字段在同协议直连路由上将尽可能保留；涉及计费档位、地域控制或跨协议不兼容的字段可能会被网关过滤或规范化。
+
+<Operation />
+
+## 与 OpenAI 协议的主要差异
+
+- **`max_tokens` 为必填参数**：未提供或取值非正整数时，网关将直接拒绝请求。
+- **系统提示词位于顶层 `system` 字段**：不作为 `messages` 数组中的消息项传入。
+- **`input_tokens` 不包含缓存部分**：Anthropic 协议中 `input_tokens` 仅统计未命中缓存的新增输入，缓存读取与缓存写入分别在 `cache_read_input_tokens` 与 `cache_creation_input_tokens` 中单独返回（与 OpenAI `prompt_tokens` 已含缓存读取的统计口径不同）。
+
+## 错误处理
+
+错误响应遵循 Anthropic 标准错误结构，`type` 枚举值与重试策略见[错误与重试](/api-reference/errors)。

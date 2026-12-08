@@ -1,0 +1,54 @@
+---
+title: Create image task
+description: "通过阿里云百炼（DashScope）原生异步接口提交 qwen/qwen-image-3.0-pro 图像任务，立即获取 task_id。"
+updatedAt: '2026-09-07'
+section: 图像
+group: Alibaba
+subgroup: qwen-image-3.0-pro
+order: 86
+method: POST
+openapi: 'models-qwen-image-3-0-pro.yaml#imageAsyncQwenImage30Pro'
+---
+
+以阿里云百炼（DashScope）原生格式提交 `qwen/qwen-image-3.0-pro` 异步图像生成任务，立即返回 `output.task_id`，图像在后台生成。业务请求体与[百炼原生同步端点](/api-reference/images/qwen-image-3-0-pro-create)完全一致。
+
+<Operation />
+
+## 协议兼容性说明
+
+- **HTTP 状态码为 `200`**：与阿里云百炼官方异步接口保持一致，确保按官方规范实现的客户端与 SDK 正常解析响应。
+- **`X-DashScope-Async: enable` 请求头可选**：本端点固定以异步模式运行，携带或省略该请求头均可正常受理。
+
+## Webhook 回调扩展
+
+`webhook_url` 为平台扩展字段（阿里云百炼原生请求体不包含此参数），支持在异步任务进入终态时主动推送结果通知，避免客户端持续轮询。
+
+该字段可置于请求体顶层（与 `input`、`parameters` 同级）或 `parameters` 对象内部；若两处同时传入且取值不一致，将返回 `400` 错误。
+
+## 结果查询方式
+
+| 查询端点 | 响应格式 | 适用场景 |
+|---|---|---|
+| [`GET /api/v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-retrieve) | 百炼原生格式 | 供自动拼接查询路径的 DashScope 客户端使用 |
+| [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-task-retrieve) | Amux Tasks 统一格式 | **推荐新接入使用**，额外返回 `usage` 与 `cost` |
+
+两个查询端点读取同一任务记录，仅响应序列化结构不同；用量与费用字段仅在 `GET /v1/tasks/{id}` 中提供。
+
+## 调用方式对比
+
+| 调用方式 | 端点路径 | 交付模式 | 适用场景 |
+|---|---|---|---|
+| 百炼原生同步 | [`POST …/multimodal-generation/generation`](/api-reference/images/qwen-image-3-0-pro-create) | 同步等待（约 35–70 秒） | 复用现有 DashScope 同步代码，且链路超时配置充足 |
+| 百炼原生异步 | [`POST …/image-generation/generation`](/api-reference/images/qwen-image-3-0-pro-create-async) | 异步返回 `task_id` | 复用现有 DashScope 异步代码，避免长时间占用连接 |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/qwen-image-3-0-pro-task) | 异步返回 `id` + 可选 Webhook 回调 | **推荐新接入使用**，协议与厂商解耦 |
+
+## 计费说明
+
+本模型按**图像张数**计费，不按 Token 计费（`usage` 中三个 Token 字段恒为 `0`）。计费项包括**输入参考图**与**输出图像**，文本提示词不计费。具体单价请参见模型详情页与定价页。
+
+- **输出按分辨率分档**：`qwen/qwen-image-3.0-pro` 的输出图像按总像素面积分为 `1K` 与 `2K` 两档计价。
+- **预授权与结算**：请求受理时按高档上限冻结额度（可用余额不足返回 `402`），完成后按实际核定的分辨率档位精确结算并释放差额；失败或过期任务不产生费用。
+
+## 错误处理
+
+错误响应结构与阿里云百炼原生格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

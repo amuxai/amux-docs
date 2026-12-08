@@ -1,0 +1,30 @@
+---
+title: Get video task
+description: '按 xAI 原生格式查询 x-ai/grok-imagine-video-1.5 视频任务状态与生成结果。'
+updatedAt: '2026-09-13'
+section: 视频
+group: xAI
+subgroup: Grok Imagine Video 1.5
+order: 131
+method: GET
+openapi: 'models-grok-imagine-video-1-5.yaml#videoTaskGrokImagineVideo15'
+---
+
+按 **xAI 原生格式**查询 `x-ai/grok-imagine-video-1.5` 视频任务状态与生成结果，兼容 xAI 官方客户端默认轮询路径。
+
+<Operation />
+
+本端点与[统一任务查询端点](/api-reference/videos/grok-imagine-video-1-5-task-retrieve)读取同一任务记录，仅响应结构不同。
+
+## 任务状态说明
+
+- `pending`：任务正在排队或生成中；
+- `done`：生成成功，视频信息位于 `video` 对象下；
+- `failed`：任务失败，错误原因位于 `error` 对象下。
+
+进入 `done` 或 `failed` 终态后状态不再变更，可停止轮询。
+
+## 输出时长与费用查询
+
+- **`video.duration`**：返回模型实际生成的视频秒数（而非请求中的 `duration`），作为输出计费依据；`video.url` 视频链接具有时效性，如需长期保存请及时下载。
+- **用量与费用**：xAI 原生响应结构不包含 `usage` 与 `cost` 字段；如需获取实际扣费金额，请调用[统一任务查询端点](/api-reference/videos/grok-imagine-video-1-5-task-retrieve)。

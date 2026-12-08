@@ -1,0 +1,27 @@
+---
+title: Web Fetch
+description: Unified web page fetch and extraction endpoint converting target URLs into clean LLM-ready Markdown.
+updatedAt: '2026-11-22'
+section: Model endpoints
+group: Amux Tools
+order: 86
+method: POST
+openapi: 'gateway.yaml#toolFetch'
+source:
+  locale: zh-Hans
+  hash: 'sha256:e4695adbfc2884d8'
+---
+
+Unified synchronous web fetch and content extraction endpoint routing by `model` (currently supporting [Jina Fetch](/api-reference/tools/jina-fetch) and [DeepSeek Fetch](/api-reference/tools/deepseek-fetch)) and returning cleaned Markdown, metadata, and token usage.
+
+<Operation />
+
+## Protocol overview
+
+- **URL validation**: Accepts only valid `http://` and `https://` URLs and rejects embedded credentials (`user:pass@host`).
+- **Allowlisted extraction controls**: Control fetch engines (`engine`), output modes (`respond_with`), CSS selectors, and cache bypass via structured JSON fields translated safely by the gateway.
+- **Synchronous, non-streaming**: `stream: true` is rejected with `400`; response payloads are capped at 24 MB.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Invalid URLs or unsupported models return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

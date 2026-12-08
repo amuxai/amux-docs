@@ -1,0 +1,42 @@
+---
+title: Create task
+description: 'Submit asynchronous image generation tasks for google/gemini-3-pro-image and retrieve a task ID immediately.'
+updatedAt: '2026-09-02'
+section: Images
+group: Google
+subgroup: gemini-3-pro-image
+order: 61
+method: POST
+openapi: 'models-gemini-3-pro-image.yaml#taskGeminiThreeProImage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:f9bbbf67fd52d84e'
+---
+
+Submit `google/gemini-3-pro-image` image requests to `/v1/tasks` for asynchronous execution. Returns a task `id` immediately without holding an open HTTP connection—suited to batch workloads and mobile or serverless clients.
+
+**Unified endpoint for generation and editing**: omit `image` for text-to-image generation, or include `image` for reference-based editing using the same parameter set.
+
+<Operation />
+
+## Submission and retrieval
+
+Submission returns HTTP `202` with a `queued` task object. Poll the [retrieve task endpoint](/api-reference/models/get-task) by `id` until the task reaches a terminal state, or supply `webhook_url` at submission to receive a signed completion callback.
+
+When `status` is `succeeded`, `output.images[].url` provides temporary URLs to the generated image files. Hosted files expire after the retention period and return `404` thereafter; download any artifacts required for long-term storage.
+
+To wait inline for fast completions, include the `Prefer: wait=60` request header: if the task finishes within the specified window, the terminal task object is returned directly; otherwise, standard asynchronous processing continues.
+
+## Parameters
+
+Generation parameters and supported ranges match the [synchronous endpoint](/api-reference/images/gemini-3-pro-image-generate): 14 aspect ratios and resolution tiers `1K` · `2K` · `4K`.
+
+As the unified task endpoint, top-level snake_case fields (`aspect_ratio`, `image_size`) are recommended. Gemini's nested forms (`generationConfig.imageConfig` and `generationConfig.responseFormat.image`) are also accepted; top-level fields take precedence over nested forms, and `imageConfig` takes precedence over `responseFormat.image`.
+
+## Billing
+
+Billing matches synchronous calls. **Failed and expired tasks incur no charges**, and any funds reserved at submission are automatically released.
+
+## Errors
+
+Error responses use the standard gateway error schema. See [Errors and retries](/api-reference/errors) for error codes and retry guidance.

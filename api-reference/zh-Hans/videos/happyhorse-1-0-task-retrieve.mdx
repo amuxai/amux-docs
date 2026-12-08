@@ -1,0 +1,47 @@
+---
+title: Retrieve task
+description: '通过统一任务端点查询 alibaba/happyhorse-1.0 任务状态、视频链接、实际用量与结算费用。'
+updatedAt: '2026-09-06'
+section: 视频
+group: Alibaba
+subgroup: HappyHorse 1.0
+order: 98
+method: GET
+openapi: 'models-happyhorse-1-0.yaml#getTaskHappyhorse10'
+---
+
+按统一任务格式查询 `alibaba/happyhorse-1.0` 任务状态、视频产物、实际用量与结算费用。
+
+<Operation />
+
+## 与百炼兼容查询端点的对照
+
+本端点与[百炼兼容查询端点](/api-reference/videos/happyhorse-1-0-retrieve)读取同一任务记录，并额外提供百炼响应结构中未包含的计费对账字段：
+
+- **`usage.output_video_seconds`**：实际输出视频秒数，即计费结算时长；
+- **`cost`**：本次任务实际扣费金额（美元）。
+
+## 输出结构与模态字段
+
+生成成功时，视频文件位于 `output.videos[].url`。`output.images` 为兼容统一任务结构始终保留且恒为空数组，请勿通过 `images` 字段是否存在判断任务模态。
+
+## 任务状态与计费
+
+| `status` | 含义 | 计费说明 |
+|---|---|---|
+| `queued` / `running` | 排队中 / 生成中 | 预留额度冻结中 |
+| `succeeded` | 生成成功，结果位于 `output.videos` | 按实际输出视频秒数结算 |
+| `failed` | 任务失败 | 不计费，预留额度已释放 |
+| `expired` | 任务超时未完成且无法获取结果 | 不计费，预留额度已释放 |
+| `canceled` | 任务已取消 | 不计费，预留额度已释放 |
+
+建议轮询间隔为 15 秒；进入后四个终态之一后状态不再变更，可停止轮询。
+
+## 参数规范化说明与链接时效
+
+- **参数忽略记录**：若提交时传入了本模型不支持的参数（如 `audio`、`prompt_extend`），网关自动忽略并在控制台日志详情与任务说明中记录具体处理项；首帧图生视频模式下，实际输出宽高比跟随输入图片。
+- **视频链接时效**：`output.videos[].url` 为 MP4 视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+
+## 错误处理
+
+任务不存在或不属于当前工作区时返回 HTTP `404`。错误类型码与重试策略见[错误与重试](/api-reference/errors)。

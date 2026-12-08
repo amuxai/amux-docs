@@ -1,0 +1,30 @@
+---
+title: Evaluate Questions
+description: TypeSafeAI System One 兼容决策端点，支持官方 SDK 调用 Jev 等结构化决策模型。
+updatedAt: '2026-10-07'
+section: 模型端点
+group: TypeSafeAI
+order: 70
+method: POST
+openapi: 'gateway.yaml#createSystemOneEvaluation'
+---
+
+兼容 TypeSafeAI System One 协议的结构化决策端点。使用官方 SDK（`typesafe-sdk`、`@typesafe-ai/sdk`）时，只需将 Base URL 指向 Amux AI，并通过 `Authorization: Bearer <key>` 鉴权即可调用。
+
+本页定义所有 System One 决策模型共用的协议请求与响应结构。具体模型的版本别名、上下文窗口与使用建议请参阅对应模型文档，例如 [Jev](/api-reference/decisions/jev)。
+
+<Operation />
+
+## 协议特性说明
+
+决策模型不执行自由文本生成，而是针对给定的上下文 `state` 并行评估一组带类型的问题，并为每个问题返回确定结构的评估结果：
+
+- **`noul`**：返回二元陈述成立的概率（`0`–`1`）。
+- **`choice`**：从预定义候选项中选出最匹配项，并返回各选项概率分布与 `confidence` 置信度。
+- **`score`**：在有序评分档位上计算加权连续分值（可介于相邻档位之间），并返回各档位概率与 `confidence` 置信度。
+
+决策模型不支持通过 `/v1/chat/completions`、`/v1/messages` 等文本对话端点调用。
+
+## 错误处理
+
+错误响应遵循 OpenAI 标准错误结构。`questions` 内部结构由上游模型校验，参数不合法时返回 `400` 错误并指明具体字段路径；完整的 `type` 枚举值与重试规则见[错误与重试](/api-reference/errors)。

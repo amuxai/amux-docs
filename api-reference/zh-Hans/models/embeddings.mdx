@@ -1,0 +1,28 @@
+---
+title: Create Embeddings
+description: OpenAI 兼容向量嵌入端点，支持官方 OpenAI SDK 及 Jina 多模态与任务适配器扩展参数。
+updatedAt: '2026-11-22'
+section: 模型端点
+group: OpenAI 兼容
+order: 15
+method: POST
+openapi: 'gateway.yaml#createEmbedding'
+---
+
+兼容 OpenAI 协议的向量嵌入端点。使用官方 `openai` Python 或 TypeScript SDK 时，只需将 `base_url` 指向 Amux AI 并携带 `Authorization: Bearer <key>` 即可直接调用。
+
+本页定义通用 `POST /v1/embeddings` 协议结构（Jina AI 等遵循 OpenAI 嵌入路径的模型均复用本端点）。各模型在上下文长度、默认维度、Matryoshka 截断范围、任务适配器及多模态输入格式上的差异，请参阅「向量」分区的模型文档，例如 [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small)、[Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small)、[Jina Embeddings v4](/api-reference/embeddings/jina-embeddings-v4) 与 [Jina Embeddings v3](/api-reference/embeddings/jina-embeddings-v3)。
+
+<Operation />
+
+## 协议特性说明
+
+- **同步非流式**：嵌入端点不支持流式输出，传入 `stream: true` 将返回 `400` 错误。
+- **扩展参数直连透传**：除标准 OpenAI 字段（`model`、`input`、`dimensions`、`encoding_format`、`user`）外，网关直接透传厂商扩展参数（如 Jina 的 `task`、`embedding_type`、`normalized`、`truncate`、`late_chunking`、`return_multivector`、`return_tokenized_input`，以及单个多模态对象 `{ pdf }` 或多模态对象数组与 V5 Omni 融合分组 `{ content: [...] }`）。
+- **多模态用量计费**：多模态嵌入请求的 `usage.total_tokens` 聚合了文本（`prompt_tokens`）与图像/PDF（`image_tokens`）、音频（`audio_tokens`）、视频（`video_tokens`）全部输入 token，平台按 `total_tokens` 统一结算，无输出 token 费用。
+- **端点隔离**：嵌入模型不支持通过 `/v1/chat/completions`、`/v1/messages` 等文本对话端点调用。
+- **体积限制**：单次请求体上限 32 MB，单次响应体上限 32 MB（大批量高维向量建议按批次切分或使用 `base64` 编码）。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。上游校验失败（包括 FastAPI `422`）将映射为 `400 invalid_request` 并保留具体字段报错；请求体超限时返回 `400` 且不会触发跨渠道重试。完整错误类型见[错误与重试](/api-reference/errors)。

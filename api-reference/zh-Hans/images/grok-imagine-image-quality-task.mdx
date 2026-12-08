@@ -1,0 +1,72 @@
+---
+title: Create task
+description: "通过统一任务接口 /v1/tasks 提交 x-ai/grok-imagine-image-quality 异步任务，统一支持图像生成与图像编辑。"
+updatedAt: '2026-09-09'
+section: 图像
+group: xAI
+subgroup: grok-imagine-image-quality
+order: 95
+method: POST
+openapi: 'models-grok-imagine-image-quality.yaml#taskGrokImagineImageQuality'
+---
+
+向统一任务入口 `/v1/tasks` 提交 `x-ai/grok-imagine-image-quality` 异步任务，立即返回任务 `id`，图像生成在后台执行。
+
+**本端点不区分图像生成与图像编辑**：不传 `image` 为文生图，传入 `image` 即为图像编辑，共用同一组参数。下方参数表展示 `multipart/form-data` 格式（完整超集）；不传参考图时，亦可使用 `application/json` 提交相同字段。
+
+<Operation />
+
+## 结果获取方式
+
+| 获取方式 | 调用方法 | 适用场景 |
+|---|---|---|
+| **轮询查询** | `GET /v1/tasks/{id}` | 接入简单，建议间隔 2–5 秒 |
+| **Webhook 回调** | 提交时传入 `webhook_url` | 服务端事件驱动，无需保持长连接 |
+| **同步等待** | 提交时携带请求头 `Prefer: wait=60` | 希望单次请求直接等待终态结果 |
+
+关于任务生命周期、Webhook 签名与验签示例及幂等键机制，请参见[创建任务](/api-reference/models/create-task)。
+
+## 与 OpenAI 兼容端点对比
+
+| 维度 | `/v1/images/*` | `/v1/tasks` |
+|---|---|---|
+| 生成与编辑 | 拆分为两个独立端点 | 统一端点，按是否传入参考图自动区分 |
+| 交付模式 | 同步阻塞等待 | 异步返回任务 ID + Webhook 回调 + 可选同步等待 |
+| SDK 兼容性 | 直接兼容 OpenAI 官方 SDK | 平台统一任务协议 |
+
+同步调用链路中，若反向代理、网关或客户端在生成完成前超时断开，客户端将无法获取响应，而已完成的计算仍会正常计费。耗时较长或批量生成场景建议优先使用本端点。
+
+## 参考图规范
+
+参考图为**可选项**（不传为文生图，传入为图像编辑），支持 `image` 或 `image[]` 字段名，须作为文件上传（不支持传入 URL）：
+
+1. **数量上限**：最多 **3 张**；
+2. **单文件大小**：不超过 **25 MiB**；
+3. **请求总大小**：编码后总大小不超过 **48 MB**。
+
+超出任一限制将返回 `400` 错误。输入参考图按实际传入张数独立计费。
+
+## 尺寸、比例与计费档位
+
+- **分辨率档位（`image_size`）**：支持 `1K`（默认，输出 JPEG，`1:1` 下为 1024 × 1024）与 `2K`（输出 PNG，`1:1` 下为 2048 × 2048），不支持 `4K`。单张输出计费档位**仅由 `image_size` 决定**（不支持 `quality` 参数）。
+- **宽高比（`aspect_ratio`）**：默认 `1:1`，支持 `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`2:1`、`1:2`、`21:9`、`5:2`、`19.5:9`、`9:19.5`、`20:9`、`9:20`、`auto` 共 16 种取值。超出取值域时将被忽略并在 `amux.notes` 中说明。宽高比不影响计费档位。
+
+## 不支持的参数
+
+以下参数在本模型上不适用；除 `style` 外，传入时不会报错，将被忽略并在 `amux.notes` 中记录说明：
+
+| 参数 | 说明 |
+|---|---|
+| `size` | 不支持精确像素字符串，请改用 `aspect_ratio` 与 `image_size` |
+| `mask` | 不支持蒙版局部重绘 |
+| `quality` | 对输出分辨率与计费均无影响，本模型不支持该参数 |
+| `background` | 不支持指定透明背景 |
+| `output_format` / `output_compression` | 输出格式随 `image_size` 固定，不支持手动指定 |
+| `input_fidelity` | 不支持输入保真度调节 |
+| `stream` / `partial_images` | 异步任务及本模型均不支持流式输出 |
+| `seed` | OpenAI Images 协议不包含该参数 |
+| `style` | 暂未开放；传入时在请求解析阶段直接忽略，不会出现在 `amux.notes` 中 |
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

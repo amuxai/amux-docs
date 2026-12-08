@@ -1,0 +1,147 @@
+---
+title: Create Seedance task
+description: 兼容火山方舟 v3 视频生成任务提交接口，支持首尾帧与多模态参考，按视频 token 计费。
+updatedAt: '2026-12-02'
+section: 模型端点
+group: Bytedance
+order: 50
+method: POST
+openapi: 'gateway.yaml#createSeedanceTask'
+---
+
+兼容火山方舟（Volcengine Ark）v3 视频生成任务创建接口。现有火山方舟客户端只需将 `base_url` 指向 Amux AI 即可直接接入，请求与响应结构与官方接口保持一致。
+
+<Operation />
+
+## 支持的模型
+
+| 模型 ID | 支持分辨率 | 支持时长 | 参考图 / 视频 / 音频上限 | 专属扩展参数 |
+|---|---|---|---|---|
+| `bytedance/seedance-2.5` | `480p`、`720p`、`1080p`、`4k` | `-1` 或 4–30 秒 | 30 / 10 / 10 | `output_format`、`omni_reference_task_type` |
+| `bytedance/seedance-2.5-flash` | `480p`、`720p` | `-1` 或 4–30 秒 | 10 / 5 / 5 | `output_format`、`omni_reference_task_type` |
+| `bytedance/seedance-2.0` | `480p`、`720p`、`1080p`、`4k` | `-1` 或 4–15 秒 | 9 / 3 / 3 | — |
+| `bytedance/seedance-2.0-fast` | `480p`、`720p` | `-1` 或 4–15 秒 | 9 / 3 / 3 | — |
+| `bytedance/seedance-2.0-mini` | `480p`、`720p` | `-1` 或 4–15 秒 | 9 / 3 / 3 | — |
+| `sandai/magi-2` | `1080p` | 4–30 秒（整数秒，不支持 `-1`） | 10 / 5 / 5（仅多模态参考） | 按秒计费；兼容方舟内联 `--rt`/`--dur` 后缀 |
+
+`duration: -1` 表示由模型在允许范围内自动决定输出视频时长，Seedance 五个模型均支持（亦为 2.5 系列的默认值）；`sandai/magi-2` 不支持 `-1`。
+
+各模型的完整参数范围请参阅对应模型专属文档：
+[Seedance 2.5](/api-reference/videos/seedance-2-5-create) ·
+[2.5 Flash](/api-reference/videos/seedance-2-5-flash-create) ·
+[2.0](/api-reference/videos/seedance-2-0-create) ·
+[2.0 Fast](/api-reference/videos/seedance-2-0-fast-create) ·
+[2.0 Mini](/api-reference/videos/seedance-2-0-mini-create) ·
+[Sand.ai MAGI-2](/api-reference/videos/magi-2-create)。
+
+> **通过本端点调用 `sandai/magi-2` 时的差异说明**：`sandai/magi-2` 按输出秒数计费（不按 token 计费），**必须提供非空文本提示词**，且**不支持** `first_frame` / `last_frame` 首尾帧、`duration: -1`、`ratio: "adaptive"`、`enhance_prompt`、固定 `seed >= 0`、`asset://` 与 `http://` 素材链接（传入将返回 `400`）；`watermark`、`output_format`、`return_last_frame`、`priority`、`execution_expires_after`、`omni_reference_task_type`、`tools` 与 `safety_identifier` 不生效（网关自动丢弃并记入 `notes`）。完整说明见 [MAGI-2 专属文档](/api-reference/videos/magi-2-create)。
+
+- 请求目标模型不支持的参数档位将在提交时直接返回 `400` 错误，不会静默降级。
+- `1080p` 与 `4k` 档位输出视频采用 10-bit H.265/HEVC 编码，请确保播放端支持该编码格式。
+
+## 请求结构与素材规则
+
+本端点的请求体与 [`POST /v2/video_generation`](/api-reference/models/create-video-generation) 结构相似（均使用扁平控制参数配合异构 `content[]` 数组），主要规则如下：
+
+### 1. 文本提示词可选
+
+`content` 数组不可为空，但文本提示词 `text` 项并非必填：支持仅传入首帧、首尾帧或参考素材发起生成。
+
+### 2. 首尾帧与参考素材互斥
+
+首帧模式、首尾帧模式与多模态参考模式三者互斥，不可在同一请求中混合传入首尾帧与参考素材（混用将被拒绝）。各角色素材数量上限按模型区分：
+
+| 素材角色 `role` | Seedance 2.5 | Seedance 2.5 Flash | Seedance 2.0 / Fast / Mini |
+|---|---|---|---|
+| `first_frame` / `last_frame` | 各 1 张（传入尾帧须同时传入首帧） | 各 1 张 | 各 1 张 |
+| `reference_image` | 最多 30 张 | 最多 10 张 | 最多 9 张 |
+| `reference_video` | 最多 10 段（单段 2–30 秒，总长 ≤ 30 秒） | 最多 5 段（单段 2–30 秒，总长 ≤ 30 秒） | 最多 3 段（单段 2–15 秒，总长 ≤ 15 秒） |
+| `reference_audio` | 最多 10 段（时长约束同上） | 最多 5 段（时长约束同上） | 最多 3 段（时长约束同上） |
+| 仅传入音频（无图像与视频） | 支持 | 支持 | 不支持（须至少包含 1 段参考视频或 1 张参考图） |
+
+> **宽高比约束**：Seedance 2.5 系列（`2.5` 与 `2.5-flash`）在传入首帧时，`ratio` 仅支持 `adaptive`（输出比例固定跟随首帧图像），显式传入固定比例将在提交时返回 `400`。Seedance 2.0 系列无此限制。
+
+### 3. `type` 与 `role` 字段区分
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "人物缓步走向镜头" },
+    { "type": "image_url", "role": "first_frame", "image_url": { "url": "https://…/a.png" } }
+  ]
+}
+```
+
+- `type` 表示**媒体编码类型**（`text`、`image_url`、`video_url`、`audio_url`）。
+- `role` 表示**素材用途角色**（`first_frame`、`last_frame`、`reference_image`、`reference_video`、`reference_audio`）。
+- 仅以下三种情形允许省略 `role`：`content` 中仅含唯一一张图片时默认为 `first_frame`；`video_url` 默认为 `reference_video`；`audio_url` 默认为 `reference_audio`。当图片与其他素材同时传入时必须显式声明 `role`，未声明将返回 `400` 错误。
+
+## 全模态参考的三种子任务（仅 2.5 系列）
+
+当 `content` 包含 `reference_image`、`reference_video` 或 `reference_audio` 时，请求进入全模态参考模式。模型会根据提示词语义将任务归类为以下三种子任务之一，并对 `ratio` 与 `duration` 施加对应的约束：
+
+| 子任务类型 | 判定条件 | 强制参数约束 |
+|---|---|---|
+| 参考生成 `reference` | 提示词未包含视频编辑或续写意图 | 无额外约束 |
+| 视频编辑 `edit` | 包含参考视频，且提示词表达新增、删除、替换、修改等编辑意图 | `ratio` 必须为 `adaptive`；`duration` 必须为 `-1`；参考视频时长须为 4–30 秒 |
+| 视频延长 `extend` | 包含参考视频，且提示词表达续写或前后延长意图 | `ratio` 必须为 `adaptive` |
+
+视频编辑与视频延长子任务的输出宽高比固定跟随所选参考视频，视频编辑的输出时长亦固定跟随参考视频。
+
+### `omni_reference_task_type` 与校验时机
+
+| 取值 | 校验时机 | 违反约束时的表现 |
+|---|---|---|
+| 显式指定 `edit` 或 `extend` | 提交时同步校验 | 提交请求立即返回 `400` 错误 |
+| `auto` 或省略 | 任务启动后异步校验 | 任务终态变为 `failed`，错误码 `InvalidParameter.TaskTypeConstraint` |
+
+显式指定子任务类型可将参数约束校验提前至提交阶段；但若模型根据提示词判定的实际意图与指定类型不一致，任务仍会异步失败并返回 `InvalidParameter.TaskTypeMismatch`。
+
+**推荐配置**：当无法预先确定子任务类型时，建议使用 `omni_reference_task_type: "auto"` 并搭配 `ratio: "adaptive"` 与 `duration: -1`，以同时兼容全部三种子任务的约束要求。
+
+## 不支持的旧版参数
+
+Seedance 1.x 参数（`seed`、`camera_fixed`、`frames`、`service_tier=flex`）以及 `draft` 样片模式在 Seedance 2.x 全系模型上均不支持；传入上述参数将在提交时直接返回 `400` 错误，不会被静默忽略。
+
+## 计费规则
+
+Seedance 系列按**输出视频 token 数**计费（而非按秒固定计费）。token 换算公式如下：
+
+```
+tokens = 视频宽 × 视频高 × 总帧数 / 1024
+总帧数 = 视频时长（秒）× 24 + 1
+```
+
+视频宽高由 `resolution` 与实际输出宽高比共同决定；分辨率越高，生成的 token 数量越多。
+
+> **各分辨率档位单价说明**：在支持高分辨率的 `bytedance/seedance-2.5` 与 `bytedance/seedance-2.0` 上，`1080p` 与 `4k` 设有独立单价（其中 `1080p` 单价高于 `480p` / `720p`，`4k` 单价低于其余档位；但由于 `4k` 像素量大幅增加，单次任务总费用仍高于低分辨率档）。具体费率请以定价页与模型详情页为准。
+
+| 计费维度 | 计费方式 |
+|---|---|
+| 生成视频 | `usage.completion_tokens` × 对应档位 token 单价 |
+| 参考视频 | 不单独计费（已折算包含在总 token 用量中） |
+| 参考图 / 参考音频 | 不额外计费 |
+
+包含参考视频的请求适用含视频输入档位的优惠 token 单价，该单价作用于整笔任务的总 token 用量。
+
+提交任务时按用量上界预留额度（常规请求按 15 秒输出视频折算 token，包含参考视频时按 45 秒折算），任务完成后按实际返回的 `completion_tokens` 结算并释放差额。
+
+## 其他请求参数
+
+除上述核心参数外，本端点还支持以下火山方舟协议参数：
+
+| 参数 | 说明 |
+|---|---|
+| `return_last_frame` | 是否额外返回视频尾帧 JPEG 图像（尺寸与视频一致，水印跟随 `watermark`）。当前暂不支持，设置后不生效 |
+| `priority` | 队列优先级（`0`–`9`，数值越大优先级越高），仅影响排队顺序，不中断运行中任务 |
+| `execution_expires_after` | 任务最大排队与执行超时秒数（`3600`–`259200`，默认 48 小时），超时后状态变为 `expired` |
+| `safety_identifier` | 终端用户安全标识（≤ 64 字符），建议传入脱敏哈希值而非明文个人信息 |
+| `tools: [{"type":"web_search"}]` | 启用联网搜索，由模型自主决定是否触发检索 |
+| `output_format` | 输出封装格式（`mp4` / `mov`），仅 2.5 系列定义该参数。当前输出格式固定为 `mp4` |
+| `omni_reference_task_type` | 全模态子任务类型（`auto` / `reference` / `edit` / `extend`），仅 2.5 系列支持；约束规则见[全模态参考的三种子任务](#全模态参考的三种子任务仅-25-系列) |
+
+若通过统一异步入口 [`POST /v1/tasks`](/api-reference/models/create-task) 调用 Seedance 模型，`safety_identifier` 对应字段名为 `user`，`tools` 搜索配置简化为布尔字段 `web_search`，其余参数名称保持一致。
+
+## 任务 ID
+
+提交成功后返回的 `id` 为 Amux AI 任务 ID，可同时用于统一查询端点 [`GET /v1/tasks/{id}`](/api-reference/models/get-task) 与[火山方舟兼容查询端点](/api-reference/models/get-seedance-task)。

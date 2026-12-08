@@ -1,0 +1,192 @@
+# jina/jina-embeddings-v3 模型专属接口规范（简体中文）
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: '`jina/jina-embeddings-v3` 模型专属接口规范。'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 在控制台创建的 Amux AI API 密钥。
+  schemas:
+    Error:
+      type: object
+      description: 标准错误响应对象。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: 错误类型标识。
+            message:
+              type: string
+              example: Invalid request payload.
+              description: 错误描述信息。
+paths:
+  /v1/embeddings:
+    post:
+      operationId: embedJinaV3
+      x-amux-sdk: openai
+      summary: 使用 Jina Embeddings v3 生成向量嵌入
+      description: '通过 `POST /v1/embeddings` 调用 Jina Embeddings v3（570M），支持 5 种任务 LoRA 适配器、8K 上下文与 Late Chunking。'
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: 固定为 `application/json`。
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - input
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-embeddings-v3
+                  description: '模型标识，支持规范 ID `jina/jina-embeddings-v3` 或裸名别名 `jina-embeddings-v3`。'
+                input:
+                  oneOf:
+                    - type: string
+                    - type: object
+                      properties:
+                        text:
+                          type: string
+                          description: 待嵌入的文本内容。
+                    - type: array
+                      items:
+                        oneOf:
+                          - type: string
+                          - type: object
+                            properties:
+                              text:
+                                type: string
+                                description: 待嵌入的文本片段。
+                  example:
+                    - Organic skincare for sensitive skin with aloe vera and chamomile.
+                  description: '待嵌入的文本字符串、`{ text }` 对象或由其组成的数组（单条上限 8K token）。'
+                task:
+                  type: string
+                  enum:
+                    - retrieval.query
+                    - retrieval.passage
+                    - text-matching
+                    - classification
+                    - separation
+                  description: '任务适配器优化方向：`retrieval.query`（检索查询）、`retrieval.passage`（检索文档）、`text-matching`（语义匹配）、`classification`（分类）或 `separation`（聚类）。'
+                dimensions:
+                  type: integer
+                  minimum: 1
+                  maximum: 1024
+                  default: 1024
+                  description: 输出向量维度（API 支持 1–1024，Matryoshka 推荐截断范围 32–1024，默认 1024）。
+                embedding_type:
+                  oneOf:
+                    - type: string
+                      enum:
+                        - float
+                        - base64
+                        - binary
+                        - ubinary
+                    - type: array
+                      items:
+                        type: string
+                        enum:
+                          - float
+                          - base64
+                          - binary
+                          - ubinary
+                  description: '输出编码格式：`float`、`base64`、`binary`、`ubinary`，或由其组成的数组。'
+                normalized:
+                  type: boolean
+                  default: true
+                  description: '是否对输出向量执行 L2 归一化（默认 `true`）。'
+                truncate:
+                  type: boolean
+                  default: false
+                  description: '输入超过 8K 上下文上限时是否自动尾部截断而非报错（默认 `false`）。'
+                late_chunking:
+                  type: boolean
+                  default: false
+                  description: 是否对同批次输入的多个文本块启用 Late Chunking，在切分池化前拼接为单序列共享长文档上下文（仅对文本输入生效）。
+              example:
+                model: jina/jina-embeddings-v3
+                task: retrieval.passage
+                input:
+                  - Organic skincare for sensitive skin with aloe vera and chamomile.
+      responses:
+        '200':
+          description: 向量生成成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: list
+                    description: 响应对象类型，固定为 `list`。
+                  model:
+                    type: string
+                    example: jina/jina-embeddings-v3
+                    description: 实际执行的模型规范 ID。
+                  data:
+                    type: array
+                    description: 按输入顺序返回的向量列表。
+                    items:
+                      type: object
+                      properties:
+                        object:
+                          type: string
+                          example: embedding
+                          description: '元素类型，单向量为 `embedding`（多向量模式下为 `embeddings`）。'
+                        index:
+                          type: integer
+                          example: 0
+                          description: 对应输入元素的索引（从 0 开始）。
+                        embedding:
+                          type: array
+                          description: 输出向量数组（指定 `base64` 时返回编码字符串）。
+                          items:
+                            type: number
+                          example: [0.0123, -0.0456, 0.0789]
+                  usage:
+                    type: object
+                    description: 计费用量信息。
+                    properties:
+                      prompt_tokens:
+                        type: integer
+                        example: 14
+                        description: 文本输入消耗的 token 数。
+                      total_tokens:
+                        type: integer
+                        example: 14
+                        description: 本次请求全模态合计消耗的总 token 数（计费基准）。
+        '400':
+          description: 请求参数不合法或输入超过上下文上限。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: 工作区可用余额不足。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

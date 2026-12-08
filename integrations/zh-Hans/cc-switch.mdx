@@ -1,0 +1,218 @@
+---
+title: CC Switch
+seoTitle: 'CC Switch 添加 Amux AI：一处配置 Claude Code、Codex、Gemini CLI'
+description: 使用 CC Switch 统一管理 Claude Code、Codex、Gemini CLI 等工具的供应商配置，一次添加 Amux AI 即可完成全部接入。
+updatedAt: '2026-11-12'
+group: 最佳实践
+order: 1
+icon: ccswitch
+---
+
+通过 CC Switch 接入 Amux AI：添加 Amux AI 供应商并按各工具协议填写 Base URL 与 API 密钥，即可在一处为 Claude Code、Claude Desktop、Codex、Gemini CLI、OpenCode、OpenClaw、Hermes Agent 与 Pi 完成配置，并可在界面中快速切换不同供应商。
+
+CC Switch 是一款免费开源的桌面应用（MIT 许可），用于集中管理 AI 编程工具的供应商配置。它将配置直接写入各工具自身的配置文件，客户端仍直连目标服务；**默认不代理请求，也不记录请求内容**。
+
+## 适用场景
+
+- **在订阅额度与 API 调用之间切换**：无需修改工具底层配置，即可切换至 Amux AI 按量计费
+- **管理多套供应商配置**：各配置独立保存，可通过界面一键切换
+- **自定义 Claude Code 三档模型映射**：直接使用内置的模型映射界面配置各档位模型
+- **统一接管已有手动配置**：整体切换配置文件，避免残留环境变量造成冲突
+
+## 一、安装
+
+### macOS
+
+```bash
+brew tap farion1231/ccswitch
+brew install --cask cc-switch
+```
+
+也可以从 [GitHub Releases](https://github.com/farion1231/cc-switch/releases) 下载 DMG 或 ZIP 安装包，将 `CC-Switch.app` 移至「应用程序」目录。
+
+### Windows
+
+从 Releases 下载 `.msi` 安装包并运行，或下载免安装 `.zip` 压缩包，解压后运行 `CC-Switch.exe`。
+
+### Linux
+
+```bash
+# Debian / Ubuntu
+sudo dpkg -i cc-switch_*.deb
+
+# AppImage
+chmod +x CC-Switch_*.AppImage
+./CC-Switch_*.AppImage
+```
+
+## 二、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+如需按工具分别统计用量，请为每个工具创建独立的密钥。同一密钥发起的所有请求会汇总统计，无法事后拆分。
+
+## 三、添加 Amux AI 供应商
+
+打开 CC Switch，在顶部导航栏选择目标工具，点击「添加供应商」，填写以下字段：
+
+| 字段 | 配置值 |
+|---|---|
+| 供应商名称 | `Amux`（仅用于列表显示，可自定义） |
+| Base URL | **按工具协议选择**，详见下文各节 |
+| API Key | 你的 Amux AI 密钥 |
+
+下文按工具列出对应配置项以及 CC Switch 写入的配置文件示例。排查问题时，可直接核对对应配置文件，判断配置是否已正确写入或客户端是否尚未重新加载。
+
+### Claude Code、Claude Desktop（Anthropic 协议）
+
+| 字段 | 配置值 |
+|---|---|
+| Base URL | `https://{{GATEWAY_HOST}}` |
+| API Key | 你的 Amux AI 密钥 |
+
+**地址不得包含 `/v1`**：Anthropic 客户端会自动追加 `/v1/messages`，包含 `/v1` 会导致请求路径变为 `/v1/v1/messages` 并返回 404。
+
+模型映射需填写 Amux AI 规范模型 ID：
+
+| 档位 | 示例 |
+|---|---|
+| Haiku（快速） | `anthropic/claude-haiku-4-5` |
+| Sonnet（均衡） | `anthropic/claude-sonnet-5` |
+| Opus（强推理） | `anthropic/claude-opus-5` |
+
+**各档位不限于 Claude 模型。** 协议与模型相互独立，可将 Opus 档位映射为 `openai/gpt-5.6` 或 `deepseek/deepseek-v3.2`，Claude Code 均可正常工作。
+
+写入 Claude Code 的配置示例如下：
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://{{GATEWAY_HOST}}",
+    "ANTHROPIC_AUTH_TOKEN": "<你的 Amux 密钥>",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "anthropic/claude-haiku-4-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "anthropic/claude-sonnet-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "anthropic/claude-opus-5",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}
+```
+
+### Codex（OpenAI 协议）
+
+| 字段 | 配置值 |
+|---|---|
+| Base URL | `{{BASE_URL}}` |
+| API Key | 你的 Amux AI 密钥 |
+
+写入 `~/.codex/config.toml` 的配置示例如下：
+
+```toml
+model_provider = "amux"
+model = "openai/gpt-5.6"
+
+[model_providers.amux]
+name = "Amux"
+base_url = "{{BASE_URL}}"
+wire_api = "responses"
+```
+
+`wire_api` 支持 `responses` 或 `chat`。两个端点均已原生实现，默认推荐使用 Codex 默认的 `responses`。
+
+### Gemini CLI（Gemini 协议）
+
+| 字段 | 配置值 |
+|---|---|
+| Base URL | `https://{{GATEWAY_HOST}}` |
+| API Key | 你的 Amux AI 密钥 |
+
+写入 `~/.gemini/.env` 的配置示例如下：
+
+```env
+GOOGLE_GEMINI_BASE_URL=https://{{GATEWAY_HOST}}
+GEMINI_API_KEY=<你的 Amux 密钥>
+GEMINI_MODEL=google/gemini-3-pro
+```
+
+### OpenCode、OpenClaw、Hermes Agent、Pi（OpenAI 协议）
+
+| 字段 | 配置值 |
+|---|---|
+| Base URL | `{{BASE_URL}}` |
+| API Key | 你的 Amux AI 密钥 |
+
+写入 OpenCode 的配置示例如下：
+
+```json
+{
+  "npm": "@ai-sdk/openai-compatible",
+  "options": {
+    "baseURL": "{{BASE_URL}}",
+    "apiKey": "<你的 Amux 密钥>"
+  },
+  "models": {
+    "anthropic/claude-opus-5": { "name": "Claude Opus 5 (via Amux)" }
+  }
+}
+```
+
+## 四、启用配置
+
+在供应商列表中，点击 Amux AI 条目旁的切换开关。
+
+**Claude Code 支持热切换**，当前会话会立即生效。其余工具在启动时读取配置，切换后需重启终端或应用程序。
+
+### 通用供应商
+
+CC Switch 提供「通用供应商」功能：启用后，同一份 Amux AI 配置可在 Claude Code、Codex、Gemini CLI、OpenCode 之间共享，同时保留各工具独立的模型映射，避免在多工具场景下重复添加。
+
+不同协议的 Base URL 格式存在差异（Anthropic 不含 `/v1`，OpenAI 包含 `/v1`），共享时请以各工具对应的协议格式为准。
+
+## 验证
+
+切换完成后，发送一条测试消息以确认连通性。
+
+在 Claude Code 中，可执行 `/status` 查看当前生效的接口地址与鉴权方式，确认已切换至 Amux AI。
+
+## 常见问题
+
+### CC Switch 是否收费？
+
+免费。CC Switch 是基于 MIT 许可的开源软件。仅模型调用会产生费用，按实际用量从 Amux AI 账户余额中扣除。
+
+### 不同工具的 Base URL 有何区别？
+
+使用 Anthropic 或 Gemini 协议的工具（Claude Code、Claude Desktop、Gemini CLI）填写 `https://{{GATEWAY_HOST}}`（不含 `/v1`）；使用 OpenAI 协议的工具（Codex、OpenCode、OpenClaw、Hermes Agent、Pi）填写 `{{BASE_URL}}`（包含 `/v1`）。
+
+### 多个工具能否共用同一把 Amux AI 密钥？
+
+可以。用量按密钥维度统计，如需分别查看各工具的消耗情况，建议为每个工具创建独立密钥。
+
+## 故障排查
+
+### 鉴权失败 / 密钥无效
+
+请优先核对 Base URL 是否匹配当前工具协议——**协议地址填写错误同样可能触发鉴权类报错**。随后确认密钥已完整复制（避免包含首尾空格或换行符），并在控制台检查密钥处于启用状态、工作区余额充足。
+
+### macOS 提示应用已损坏或无法打开
+
+请确保安装包来自官方 GitHub Releases。打开「系统设置 → 隐私与安全性」，在拦截列表中找到 CC Switch，点击「仍要打开」。
+
+### 切换配置后工具未生效
+
+请按顺序排查：确认 CC Switch 仍在运行；确认供应商列表中 Amux AI 显示为当前激活状态；确认目标工具已重启（除 Claude Code 外均需重启）。若上述均正常，请检查对应配置文件是否已正确写入。
+
+### 模型不可用 / 协议不匹配
+
+模型 ID 必须包含厂商前缀（例如 `anthropic/claude-opus-5`，而非 `claude-opus-5`）。此外，**并非所有模型均支持全部协议**，目标模型须支持对应协议（以模型详情页为准）。调用不支持的协议组合会返回明确错误，不会静默降级。
+
+### 订阅配置与 Amux AI 能否共存？
+
+可以。两套配置均可保存在 CC Switch 中随时切换，同一时刻仅有一套配置生效。
+
+### CC Switch 是否会代理或记录请求？
+
+默认不会。CC Switch 仅负责写入配置文件，请求由工具直接发出。仅在手动启用其可选的本地代理与故障转移模式时，请求才会经过 CC Switch 并可能产生本地日志。
+
+### 如何查看用量？
+
+在 Amux AI 控制台的用量页查看。统计维度为单把密钥，无法自动区分工具来源；如需按工具统计，请为每个工具单独创建密钥。

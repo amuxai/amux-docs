@@ -1,0 +1,32 @@
+---
+title: Rerank Documents
+description: Synchronous document reranking endpoint compatible with Jina AI and standard RAG frameworks.
+updatedAt: '2026-11-22'
+section: Model endpoints
+group: Jina AI
+order: 80
+method: POST
+openapi: 'gateway.yaml#createRerank'
+source:
+  locale: zh-Hans
+  hash: 'sha256:81751af8d96deb51'
+---
+
+Synchronous document reranking endpoint compatible with Jina AI and standard `/v1/rerank` integrations (such as Dify, RAGFlow, LangChain, and LlamaIndex). Point your client base URL to Amux AI and authenticate with `Authorization: Bearer <key>`.
+
+> **Looking for Jina Embeddings?** Jina AI embedding models share the standard OpenAI-compatible `POST /v1/embeddings` endpoint under **OpenAI compatible**: see [Create Embeddings](/api-reference/models/embeddings), or browse model-specific guides under **Embeddings / Jina AI** (such as [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small) and [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small)).
+
+This page documents the shared `POST /v1/rerank` protocol schema. For model-specific context limits, listwise defaults (`max_doc_length`, `return_embeddings`), and multimodal image-text reranking formats, see the per-model guides under the Rerank section: [Jina Reranker v3.5](/api-reference/rerank/jina-reranker-v3-5), [Jina Reranker m0](/api-reference/rerank/jina-reranker-m0), and [Jina Reranker v3](/api-reference/rerank/jina-reranker-v3).
+
+<Operation />
+
+## Protocol overview
+
+- **Synchronous, non-streaming**: Rerank endpoints do not support streaming; passing `stream: true` returns a `400` error.
+- **Descending relevance and bandwidth control**: `results` are sorted from highest to lowest `relevance_score` along with each item's original `index` in `documents`. Set `return_documents: false` in production pipelines to omit echoed document bodies and reduce response payload size.
+- **Input-token billing**: Requests are billed based on the total input tokens (`usage.total_tokens`) across the query and all candidate documents, with no output token charges.
+- **Endpoint isolation**: Rerank models cannot be invoked through `/v1/chat/completions` or `/v1/embeddings`.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Upstream validation failures return `400 invalid_request` with field-level messages. See [Errors and retries](/api-reference/errors) for full error definitions and retry behavior.

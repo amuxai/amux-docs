@@ -1,0 +1,63 @@
+---
+title: Generate image
+description: '通过 Gemini 原生 generateContent 端点调用 google/gemini-2.5-flash-image 生成图像，兼容 Google 官方 SDK。'
+updatedAt: '2026-09-02'
+section: 图像
+group: Google
+subgroup: gemini-2.5-flash-image
+order: 69
+method: POST
+openapi: 'models-gemini-2-5-flash-image.yaml#createGeminiTwoFiveFlashImage'
+---
+
+通过 Gemini 原生 `generateContent` 端点调用 `google/gemini-2.5-flash-image` 生成图像。请求路径与文本对话端点一致，将 Google 官方 SDK 的基础地址指向网关即可直接调用。
+
+Google 官方已将该型号标记为上一代模型；新接入场景建议优先选用 `google/gemini-3.1-flash-image`，同属 Flash 档位且分辨率范围更广、单张成本更低。
+
+<Operation />
+
+## 启用图像输出
+
+`generationConfig.responseModalities` 必须设为 `["TEXT", "IMAGE"]`；若未包含 `IMAGE`，该端点仅返回纯文本内容。
+
+## 支持的参数范围
+
+**宽高比**（14 种）：
+
+`1:1` · `2:3` / `3:2` · `3:4` / `4:3` · `4:5` / `5:4` · `9:16` / `16:9` · `21:9` · `1:4` / `4:1` · `1:8` / `8:1`
+
+**分辨率档位**：`1K`
+
+超出上述支持范围的参数值将被忽略并记录于 `amux.notes`，随后自动采用模型默认值。本原生端点与 [OpenAI 兼容图像端点](/api-reference/models/create-image)及 [异步任务端点](/api-reference/images/gemini-2-5-flash-image-task)共用统一图像处理管线，参数校验与回退行为完全一致。
+
+在跨协议路径上传入 OpenAI 风格的像素尺寸字符串 `size`（如 `1024x1024`）时，系统将在上述合法集合内折算宽高比与分辨率档位，有损折算说明记录于 `amux.notes`；使用 Gemini 原生请求体时请直接指定 `aspectRatio` 与 `imageSize`。
+
+## 参考图像
+
+图生图与文生图共用同一端点：在 `contents[].parts` 中传入 `inline_data`（`data` 为不含 `data:` 前缀的原始 Base64 字符串）即可传入参考图像。
+
+官方文档未对该模型的参考图像张数设定硬性上限。仅支持内联字节与 Files API，不支持通过外部 URL 传入参考图像。
+
+## 计费说明
+
+不同服务商可能采用按 token 或按张计费模式，具体费率以[模型详情页](/models/google/gemini-2.5-flash-image)及[按量计费说明](/pricing/pay-as-you-go)公示的价格表为准。本原生端点、`/v1/images/*` 与 `/v1/tasks` 共用同一计费口径。
+
+按 token 结算时，**图像输出 token 与文本输出 token 按各自单价独立计费**：响应中的 `usageMetadata.candidatesTokensDetails` 按模态分别统计用量，账单严格按分项明细结算。
+
+单张图像的输出 token 消耗由分辨率决定：`1K` 及以下固定为 1,290 token。
+
+## 联网检索限制
+
+当前模型不支持 Google Search 联网检索，传入 `tools: [{ "google_search": {} }]` 将被上游拒绝并返回 `400`。如需结合实时资讯生成图像，请选用 `google/gemini-3-pro-image` 或 `google/gemini-3.1-flash-image`。
+
+## 流式与并发说明
+
+当前模型不支持流式图像输出（`:streamGenerateContent` 请求将被拒绝），请使用非流式请求调用。单次调用返回一张图像，请求体不设批量张数字段。
+
+## 其他调用方式
+
+除本原生端点外，该模型亦可通过 [OpenAI 兼容图像端点](/api-reference/models/create-image)与 [异步任务端点](/api-reference/images/gemini-2-5-flash-image-task)调用，本页列出的参数取值约束在各协议路径上一致生效。
+
+## 错误处理
+
+错误响应遵循 Gemini 原生错误结构，`status` 取值与重试策略见[错误与重试](/api-reference/errors)。

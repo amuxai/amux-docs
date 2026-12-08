@@ -1,0 +1,68 @@
+---
+title: Generate image
+description: 'Generate images with google/gemini-3.1-flash-image on the native Gemini generateContent endpoint using official Google SDKs.'
+updatedAt: '2026-09-02'
+section: Images
+group: Google
+subgroup: gemini-3.1-flash-image
+order: 63
+method: POST
+openapi: 'models-gemini-3-1-flash-image.yaml#createGeminiThreeOneFlashImage'
+source:
+  locale: zh-Hans
+  hash: 'sha256:0044b41f144b5ca0'
+---
+
+Image generation with `google/gemini-3.1-flash-image` via Gemini's native `generateContent` endpoint. Shares the same URL structure as chat generation, allowing official Google SDKs to work unchanged once their base URL points to the gateway.
+
+Offers the widest resolution span in the Gemini image family, uniquely supporting the `512` tier alongside `1K`, `2K`, and `4K`.
+
+<Operation />
+
+## Enabling image output
+
+Set `generationConfig.responseModalities` to `["TEXT", "IMAGE"]`. Without `IMAGE`, this endpoint returns text only.
+
+## Supported parameter ranges
+
+**Aspect ratios** (14):
+
+`1:1` · `2:3` / `3:2` · `3:4` / `4:3` · `4:5` / `5:4` · `9:16` / `16:9` · `21:9` · `1:4` / `4:1` · `1:8` / `8:1`
+
+**Resolution tiers**: `512` · `1K` · `2K` · `4K`
+
+Values outside the supported sets are ignored, recorded in `amux.notes`, and replaced with model defaults. This native endpoint, the [OpenAI-compatible image endpoint](/api-reference/models/create-image), and [Amux Tasks](/api-reference/images/gemini-3-1-flash-image-task) share the same image pipeline and parameter validation rules.
+
+On cross-protocol paths, an OpenAI-style pixel string in `size` (such as `1024x1024`) is mapped to a supported aspect ratio and resolution tier above, with any lossy conversion recorded in `amux.notes`. On native Gemini calls, specify `aspectRatio` and `imageSize` directly.
+
+## Reference images
+
+Image-to-image and text-to-image share this endpoint: include reference images as `inline_data` blocks inside `contents[].parts` (`data` must be raw Base64 without a `data:` prefix).
+
+Up to **14 reference images** are accepted per request (at most 10 object references, 4 character references, and 3 style references). Only inline bytes and the Files API are accepted; external URLs are not supported.
+
+## Billing
+
+Depending on the serving provider, output is metered either per token or per image; refer to the [model page](/models/google/gemini-3.1-flash-image) and [pay-as-you-go pricing](/pricing/pay-as-you-go) for current rates. Billing is consistent across this endpoint, `/v1/images/*`, and `/v1/tasks`.
+
+When billed per token, **image output tokens and text output tokens are priced separately**: `usageMetadata.candidatesTokensDetails` reports per-modality counts, and each modality is billed as a distinct line item.
+
+Output image token consumption depends on resolution: 747 tokens at `512`, 1,120 at `1K`, 1,680 at `2K`, and 2,520 at `4K`.
+
+## Grounding with Google Search
+
+Pass `tools: [{ "google_search": {} }]` to let the model query Google Search before generating an image. The camelCase `googleSearch` emitted by official SDKs is also accepted; when calling through the [OpenAI-compatible image endpoint](/api-reference/models/create-image) or `/v1/tasks`, pass `web_search: true`.
+
+Grounding is billed **per search query**: a single call may issue multiple queries, metered by the deduplicated count of non-empty entries in `candidates[].groundingMetadata.webSearchQueries`.
+
+## Streaming and batching
+
+Streaming image generation (`:streamGenerateContent`) is not supported for this model and is rejected; send non-streaming requests instead. Each request produces one image, with no batch count parameter.
+
+## Alternative endpoints
+
+You can also call this model via the [OpenAI-compatible image endpoint](/api-reference/models/create-image) and [Amux Tasks](/api-reference/images/gemini-3-1-flash-image-task). All parameter constraints documented on this page apply across those endpoints as well.
+
+## Errors
+
+Error responses follow Gemini's native error schema. See [Errors and retries](/api-reference/errors) for `status` codes and retry guidance.

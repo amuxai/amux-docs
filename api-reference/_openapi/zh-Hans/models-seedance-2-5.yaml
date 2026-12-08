@@ -1,0 +1,605 @@
+# Seedance 2.5 专属接口契约 —— 简体中文
+#
+# 与 ../en/models-seedance-2-5.yaml 结构必须完全一致，仅文案不同（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Seedance 2.5 专属接口契约。路径与协议级接口一致，参数取值范围按该模型收窄。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: API 密钥（Bearer Token）。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象，提交与查询接口返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1VD9E8WRYVBR7ES10SNQQQT
+          description: |
+            任务唯一标识，用于所有任务查询接口。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`succeeded`、`failed`、`canceled`、`expired` 为终态；`expired` 表示任务超时未完成，不计费且预扣额度自动释放。
+        model:
+          type: string
+          example: bytedance/seedance-2.5
+          description: |
+            执行本次任务的模型标识，回显请求中传入的模型标识。
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            任务创建时间（ISO 8601 时间戳）。
+        output:
+          type: object
+          description: |
+            生成结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                图像产物列表。视频生成模型不产出图像，此数组固定为空。
+              items:
+                type: object
+                description: |
+                  单张图像产物占位结构。
+            videos:
+              type: array
+              description: |
+                生成的视频产物列表。
+              items:
+                type: object
+                description: |
+                  单段视频产物。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      结果序号，从 0 开始。
+                  url:
+                    type: string
+                    description: |
+                      视频文件访问地址。链接具有时效性，如需长期保存请及时下载。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在终态下返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                文本输入 token 数，视频生成任务固定为 0。
+            output_tokens:
+              type: integer
+              description: |
+                文本输出 token 数，视频生成任务固定为 0。
+            total_tokens:
+              type: integer
+              description: |
+                文本总 token 数，视频生成任务固定为 0。
+            output_video_tokens:
+              type: integer
+              description: |
+                输出视频 token 用量，作为本模型的计费结算依据。
+        cost:
+          type: string
+          example: '0.83'
+          description: |
+            本次任务实际结算金额（美元）。失败或超时任务固定为 `0`。
+        notes:
+          type: array
+          description: |
+            请求参数处理说明，仅在请求参数发生自动修正或忽略时返回。
+          items:
+            type: string
+            description: |
+              单条参数处理说明。
+        error:
+          type: object
+          description: |
+            错误信息，仅在 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因描述。
+            code:
+              type: string
+              description: |
+                错误分类码。
+
+    SeedanceVideoTask:
+      type: object
+      description: |
+        火山方舟原生任务响应结构，任务字段直接位于顶层。
+      properties:
+        id:
+          type: string
+          description: |
+            任务唯一标识，用于任务查询接口。
+        model:
+          type: string
+          description: |
+            执行本次任务的模型标识。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, cancelled, expired]
+          description: |
+            任务状态。`succeeded`、`failed`、`cancelled`、`expired` 为终态（`cancelled` 与火山方舟原生接口一致，拼写为双 `l`）。
+        content:
+          type: object
+          description: |
+            生成结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            video_url:
+              type: string
+              description: |
+                视频文件访问地址（字段名为 `video_url`，与火山方舟原生接口一致）。链接具有时效性，如需长期保存请及时下载。
+        usage:
+          type: object
+          description: |
+            任务成功时的实际资源用量，字段命名与火山方舟原生接口一致。
+          properties:
+            completion_tokens:
+              type: integer
+              description: 输出视频 token 用量，即计费结算依据。
+            total_tokens:
+              type: integer
+              description: 本次任务总 token 用量。
+            tool_usage:
+              type: object
+              description: 工具调用次数统计。
+              properties:
+                web_search:
+                  type: integer
+                  description: 联网搜索调用次数。
+        error:
+          type: object
+          description: |
+            错误信息，仅在任务失败时返回。
+          properties:
+            code:
+              type: string
+              description: |
+                错误码。
+            message:
+              type: string
+              description: |
+                错误详情说明。
+
+    Error:
+      type: object
+      description: |
+        按当前协议原生格式返回的错误响应。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: |
+                错误类型。
+            message:
+              type: string
+              example: '"duration" does not accept 20 on bytedance/seedance-2.5. Accepted range: -1-30.'
+              description: |
+                错误描述信息。
+
+paths:
+  /api/v3/contents/generations/tasks:
+    post:
+      operationId: videoSeedance25
+      summary: 创建视频任务（火山方舟原生格式）
+      description: |
+        按火山方舟原生请求格式提交 `bytedance/seedance-2.5` 异步视频生成任务，文本提示词与输入素材统一放入 `content[]` 数组。
+        现有火山方舟客户端只需更新 `base_url` 即可直接调用。
+
+        Seedance 2.5 系列旗舰模型：支持 `480p` 至 `4k` 四档分辨率、`-1` 或 4–30 秒时长、`output_format` 与 `omni_reference_task_type`，多模态参考上限为 30 张参考图、10 段参考视频、10 段参考音频。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, content]
+              example:
+                model: bytedance/seedance-2.5
+                content:
+                  - type: text
+                    text: A ginger cat running through fresh snow, slow motion
+                resolution: '720p'
+                duration: -1
+              properties:
+                model:
+                  type: string
+                  example: bytedance/seedance-2.5
+                  description: |
+                    模型标识，填写 `bytedance/seedance-2.5`（兼容 `doubao-seedance-2-5`，大小写不敏感）。
+                content:
+                  type: array
+                  description: |
+                    文本提示词与输入素材列表，数组不可为空。`text` 条目为可选项，支持仅传入首帧、首尾帧或参考素材（含纯参考音频）。
+                  items:
+                    type: object
+                    required: [type]
+                    properties:
+                      type:
+                        type: string
+                        enum: [text, image_url, video_url, audio_url]
+                        description: |
+                          内容条目类型。媒体素材的具体用途通过 `role` 字段指定。
+                      text:
+                        type: string
+                        description: |
+                          `type` 为 `text` 时的文本提示词。建议使用自然语言指代输入素材（如“参考图 1 中的人物”）。
+                      role:
+                        type: string
+                        enum: [first_frame, last_frame, reference_image, reference_video, reference_audio]
+                        description: |
+                          素材用途。单次请求上限：首帧 1 张、尾帧 1 张、参考图 30 张、参考视频 10 段、参考音频 10 段（参考视频与音频单段 2–30 秒，各自总时长 ≤ 30 秒）。支持仅传参考音频。
+
+                          ⚠️ 首尾帧（`first_frame` / `last_frame`）与参考素材互斥，不可混用；缺失必填 `role` 时返回 400。
+                      image_url:
+                        type: object
+                        description: |
+                          `type` 为 `image_url` 时的图片地址对象，需为公网可访问的 HTTPS 地址。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可访问的 HTTPS 图片地址。
+                      video_url:
+                        type: object
+                        description: |
+                          `type` 为 `video_url` 时的参考视频地址对象（mp4 / mov，单段 2–30 秒，总时长 ≤ 30 秒）。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可访问的 HTTPS 视频地址。
+                      audio_url:
+                        type: object
+                        description: |
+                          `type` 为 `audio_url` 时的参考音频地址对象（wav / mp3，单段 2–30 秒，总时长 ≤ 30 秒）。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可访问的 HTTPS 音频地址。
+                resolution:
+                  type: string
+                  enum: ['480p', '720p', '1080p', '4k']
+                  default: '720p'
+                  description: |
+                    输出分辨率档位，可选 `480p`、`720p`、`1080p`、`4k`。分辨率越高，输出视频 token 用量越大；其中 `1080p` 与 `4k` 分别适用独立的 token 单价（`1080p` 单价高于 `480p` / `720p`，`4k` 单价低于其余档位，但因 token 用量更高，`4k` 总费用仍高于低分辨率档位）。
+
+                    ⚠️ `1080p` 与 `4k` 输出视频采用 10-bit H.265/HEVC 编码，部分播放器可能不兼容。
+                duration:
+                  type: integer
+                  default: -1
+                  description: |
+                    输出视频时长（秒），支持 `-1`（由模型在有效区间内自动决定）或 4–30 的整数。时长直接决定输出视频 token 用量。
+                ratio:
+                  type: string
+                  enum: [adaptive, '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
+                  default: adaptive
+                  description: |
+                    输出画面宽高比，`adaptive` 表示根据输入素材或提示词自适应。
+
+                    ⚠️ 传入首帧，或执行视频编辑 / 视频延长子任务时，仅支持 `adaptive`（显式传入固定比例将返回 400）。
+                generate_audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否生成同步音频（含人声、音效与背景音乐）。默认开启；如需无声视频请显式传入 `false`。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出视频右下角添加水印。
+                return_last_frame:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否额外返回输出视频尾帧 JPEG 图像（分辨率与输出视频一致，水印状态跟随 `watermark`）。⚠️ 当前暂不支持该参数，设置后不生效。
+                output_format:
+                  type: string
+                  enum: [mp4, mov]
+                  default: mp4
+                  description: |
+                    输出视频封装格式。`mov` 采用 H.264 + yuv444p + PCM 编码，适用于后期调色、抠像与合成。⚠️ 当前暂不支持切换封装格式，输出固定为 `mp4`。
+                omni_reference_task_type:
+                  type: string
+                  enum: [auto, reference, edit, extend]
+                  default: auto
+                  description: |
+                    全模态参考子任务类型。默认 `auto` 由模型自动判定；显式指定 `edit` 或 `extend` 可在提交阶段同步校验参数约束。
+
+                    ⚠️ `edit` 与 `extend` 均要求至少包含 1 段参考视频且 `ratio` 为 `adaptive`；`edit` 同时要求 `duration` 为 `-1`（参考视频时长需为 4–30 秒）。
+                tools:
+                  type: array
+                  description: |
+                    工具配置列表，当前仅支持 `web_search`（联网搜索）。开启后由模型自主判断是否检索实时网页信息。
+                  items:
+                    type: object
+                    required: [type]
+                    properties:
+                      type:
+                        type: string
+                        enum: [web_search]
+                        description: |
+                          工具类型，固定为 `web_search`。
+                priority:
+                  type: integer
+                  minimum: 0
+                  maximum: 9
+                  default: 0
+                  description: |
+                    队列调度优先级（0–9），数值越大越优先调度，仅影响排队顺序，不会中断运行中的任务。
+                execution_expires_after:
+                  type: integer
+                  minimum: 3600
+                  maximum: 259200
+                  default: 172800
+                  description: |
+                    任务超时阈值（秒），自创建时间起计算，默认 172800（48 小时）。超时未完成的任务将终止并置为 `expired`。
+                safety_identifier:
+                  type: string
+                  maxLength: 64
+                  description: |
+                    终端用户唯一标识，用于安全审计（建议传入哈希值，请勿传入明文个人信息）。
+                callback_url:
+                  type: string
+                  description: |
+                    任务到达终态时的公网 HTTPS 回调通知地址，投递载荷与统一接口的 `webhook_url` 一致。
+      responses:
+        '200':
+          description: 任务已受理，返回任务 `id`。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    description: |
+                      任务唯一标识。
+        '400':
+          description: 请求参数越界、素材组合冲突或包含不支持的 Seedance 1.x 参数。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 账户可用余额不足以覆盖任务预扣额度上限。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 服务暂不可用。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v3/contents/generations/tasks/{id}:
+    get:
+      operationId: videoTaskSeedance25
+      summary: 查询视频任务（火山方舟原生格式）
+      description: |
+        按火山方舟原生响应格式查询 `bytedance/seedance-2.5` 任务状态与输出视频。与统一查询接口 `/v1/tasks/{id}` 访问同一任务记录；如需读取实际结算金额 `cost`，请调用 `/v1/tasks/{id}`。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 提交任务时返回的任务 ID。
+      responses:
+        '200':
+          description: 返回当前任务状态与结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedanceVideoTask' }
+        '404':
+          description: 当前工作区下不存在该任务。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskSeedance25
+      summary: 创建视频任务（统一接口格式）
+      description: |
+        通过统一异步任务入口 `/v1/tasks` 提交 `bytedance/seedance-2.5` 视频生成任务，文本提示词、输入素材与生成参数均平铺在顶层。
+        计费与预扣规则与火山方舟原生接口一致，查询时额外返回标准化的 `usage` 与 `cost`。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              example:
+                model: bytedance/seedance-2.5
+                prompt: A ginger cat running through fresh snow, slow motion
+                resolution: '720p'
+                duration: -1
+              properties:
+                model:
+                  type: string
+                  example: bytedance/seedance-2.5
+                  description: |
+                    模型标识，填写 `bytedance/seedance-2.5`（兼容 `doubao-seedance-2-5`，大小写不敏感）。
+                prompt:
+                  type: string
+                  description: |
+                    文本提示词。可选项，仅传入 `media` 时亦可提交任务。
+                media:
+                  type: array
+                  description: |
+                    输入素材列表，通过 `type` 指定素材用途（对应原生接口的 `role`）。需为公网可访问的 HTTPS 地址。
+                  items:
+                    type: object
+                    required: [type, url]
+                    properties:
+                      type:
+                        type: string
+                        enum: [first_frame, last_frame, reference_image, reference_video, reference_audio]
+                        description: |
+                          素材用途。单次请求上限：首帧 1 张、尾帧 1 张、参考图 30 张、参考视频 10 段、参考音频 10 段（参考视频与音频单段 2–30 秒，各自总时长 ≤ 30 秒）。支持仅传参考音频。
+
+                          ⚠️ 首尾帧（`first_frame` / `last_frame`）与参考素材互斥，不可混用。
+                      url:
+                        type: string
+                        description: |
+                          公网可访问的 HTTPS 素材地址。
+                resolution:
+                  type: string
+                  enum: ['480p', '720p', '1080p', '4k']
+                  default: '720p'
+                  description: |
+                    输出分辨率档位，可选 `480p`、`720p`、`1080p`、`4k`。分辨率越高，输出视频 token 用量越大；其中 `1080p` 与 `4k` 分别适用独立的 token 单价（`1080p` 单价高于 `480p` / `720p`，`4k` 单价低于其余档位，但因 token 用量更高，`4k` 总费用仍高于低分辨率档位）。
+
+                    ⚠️ `1080p` 与 `4k` 输出视频采用 10-bit H.265/HEVC 编码，部分播放器可能不兼容。
+                duration:
+                  type: integer
+                  default: -1
+                  description: |
+                    输出视频时长（秒），支持 `-1`（由模型在有效区间内自动决定）或 4–30 的整数。时长直接决定输出视频 token 用量。
+                aspect_ratio:
+                  type: string
+                  enum: [adaptive, '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
+                  default: adaptive
+                  description: |
+                    输出画面宽高比，`adaptive` 表示根据输入素材或提示词自适应。
+
+                    ⚠️ 传入首帧，或执行视频编辑 / 视频延长子任务时，仅支持 `adaptive`（显式传入固定比例将返回 400）。
+                generate_audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否生成同步音频（含人声、音效与背景音乐）。默认开启；如需无声视频请显式传入 `false`。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出视频右下角添加水印。
+                return_last_frame:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否额外返回输出视频尾帧 JPEG 图像（分辨率与输出视频一致，水印状态跟随 `watermark`）。⚠️ 当前暂不支持该参数，设置后不生效。
+                output_format:
+                  type: string
+                  enum: [mp4, mov]
+                  default: mp4
+                  description: |
+                    输出视频封装格式。`mov` 采用 H.264 + yuv444p + PCM 编码，适用于后期调色、抠像与合成。⚠️ 当前暂不支持切换封装格式，输出固定为 `mp4`。
+                omni_reference_task_type:
+                  type: string
+                  enum: [auto, reference, edit, extend]
+                  default: auto
+                  description: |
+                    全模态参考子任务类型。默认 `auto` 由模型自动判定；显式指定 `edit` 或 `extend` 可在提交阶段同步校验参数约束。
+
+                    ⚠️ `edit` 与 `extend` 均要求至少包含 1 段参考视频且 `aspect_ratio` 为 `adaptive`；`edit` 同时要求 `duration` 为 `-1`（参考视频时长需为 4–30 秒）。
+                web_search:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否启用联网搜索（对应火山方舟原生接口的 `tools: [{ type: "web_search" }]`）。
+                priority:
+                  type: integer
+                  minimum: 0
+                  maximum: 9
+                  default: 0
+                  description: |
+                    队列调度优先级（0–9），数值越大越优先调度，仅影响排队顺序，不会中断运行中的任务。
+                execution_expires_after:
+                  type: integer
+                  minimum: 3600
+                  maximum: 259200
+                  default: 172800
+                  description: |
+                    任务超时阈值（秒），自创建时间起计算，默认 172800（48 小时）。超时未完成的任务将终止并置为 `expired`。
+                user:
+                  type: string
+                  maxLength: 64
+                  description: |
+                    终端用户唯一标识（对应原生接口的 `safety_identifier`，建议传入哈希值）。
+                webhook_url:
+                  type: string
+                  description: |
+                    任务到达终态时的公网 HTTPS 回调通知地址（对应原生接口的 `callback_url`）。
+      responses:
+        '200':
+          description: 任务已受理，可通过 `GET /v1/tasks/{id}` 轮询状态。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: 请求参数越界、素材组合冲突或包含不支持的 Seedance 1.x 参数。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 账户可用余额不足以覆盖任务预扣额度上限。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 服务暂不可用。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskSeedance25
+      summary: 查询任务（统一接口格式）
+      description: |
+        按统一响应格式查询 `bytedance/seedance-2.5` 任务状态、输出视频、token 用量与实际结算金额。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 提交任务时返回的任务 ID。
+      responses:
+        '200':
+          description: 返回当前任务状态与结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: 当前工作区下不存在该任务。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

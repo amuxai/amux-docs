@@ -1,0 +1,40 @@
+---
+title: Jina Embeddings v5 Omni Nano
+description: Specifications, Matryoshka dimensions, and API examples for Jina Embeddings v5 Omni Nano (jina/jina-embeddings-v5-omni-nano).
+updatedAt: '2026-11-22'
+section: Embeddings
+group: Jina AI
+order: 163
+method: POST
+openapi: 'models-jina-embeddings-v5-omni-nano.yaml#embedJinaV5OmniNano'
+source:
+  locale: zh-Hans
+  hash: 'sha256:5524644e6afab12c'
+---
+
+Jina Embeddings v5 Omni Nano (1.004B parameters) is a compact fifth-generation omni-modal embedding model extending `jina-embeddings-v5-text-nano` with a SigLIP2 Base vision encoder and Whisper-large-v3 audio encoder. It supports an 8K context window and 768 default dimensions (Matryoshka down to 32) across text, images, audio, video, and PDFs.
+
+Invoke this model via [Create Embeddings](/api-reference/models/embeddings) (`POST /v1/embeddings`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-embeddings-v5-omni-nano` |
+| Aliases | `jina-embeddings-v5-omni-nano` |
+| Context window | 8,192 tokens (8K) |
+| Output dimensions | Default 768 (API range 1–768, Matryoshka recommended 32–768) |
+| Supported inputs | Text, image, audio, video, and PDF (supports `{ content: [...] }` fused groups; PDF must be sent standalone) |
+| Task adapters | `retrieval.query`, `retrieval.passage`, `text-matching`, `clustering`, `classification` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) only with no output token charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Shares its 768-dimensional vector space with [Jina Embeddings v5 Text Nano](/api-reference/embeddings/jina-embeddings-v5-text-nano), ideal for cost-sensitive multimodal retrieval. PDFs must be sent as a standalone top-level object `{"pdf": "..."}`, not inside a list.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Context overflows or schema validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected immediately without cross-channel retries. See [Errors and retries](/api-reference/errors).

@@ -1,0 +1,45 @@
+---
+title: Create image
+description: '通过 OpenAI 兼容端点调用 openai/gpt-image-1.5 生成图像，可直接搭配官方 SDK 使用。'
+updatedAt: '2026-09-01'
+section: 图像
+group: OpenAI
+subgroup: gpt-image-1.5
+order: 50
+method: POST
+openapi: 'models-gpt-image-1-5.yaml#createGptImage15'
+---
+
+通过 OpenAI Images 兼容端点调用 `openai/gpt-image-1.5` 执行文生图。将 OpenAI 官方 SDK 的 `base_url` 指向网关地址即可直接调用。
+
+<Operation />
+
+## 支持的尺寸
+
+仅支持以下固定像素规格及 `auto`：
+
+`1024x1024`（1:1）· `1536x1024`（3:2 横版）· `1024x1536`（2:3 竖版）· `auto`
+
+该模型不支持自定义任意像素尺寸（如 `2048x2048` 或 `3840x2160`，此类规格仅 `gpt-image-2` 及后续型号支持），传入范围外的像素字符串将被上游拒绝。
+
+建议优先通过 `size` 指定精确像素尺寸。若传入 `aspect_ratio` 与 `image_size`，网关会将其折算为上述三种规格之一：请求 2K 或 4K 档位时回退至最接近的合法规格，无法匹配的比例将被忽略，相关转换说明均记录于 `amux.notes`。
+
+## 计费说明
+
+`size` 与 `quality` 直接决定输出图像 token 数量，构成单次请求的主要费用。
+
+此外，`gpt-image-1.5` 在生成过程中会产生内部推理文本 token。这部分 token 不包含在响应正文中，但按输出文本费率计入账单（`gpt-image-2` 无此项开销）。
+
+## 产物保留期限
+
+响应中的 `data[].b64_json` 返回当次生成图像的 Base64 数据，`amux.images` 提供可直接访问的图像文件链接。托管链接具有时效性，到期清理后访问将返回 `404`，如需长期保存请及时下载。
+
+## 流式传输
+
+将 `stream` 设为 `true` 可通过 SSE 接收流式事件。`partial_images`（`0`–`3`）控制生成过程中返回的低清预览图像上限，每张预览图额外计入 100 个输出图像 token；生成较快时实际返回的预览帧数可能少于设定值。
+
+流式模式下 `n` 必须为 `1`。
+
+## 错误处理
+
+错误响应结构与 OpenAI 官方规范一致，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

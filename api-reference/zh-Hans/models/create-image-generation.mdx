@@ -1,0 +1,57 @@
+---
+title: Create image
+description: 兼容阿里云百炼多模态同步图像生成接口，支持 DashScope 客户端直接接入。
+updatedAt: '2026-09-07'
+section: 模型端点
+group: Alibaba
+order: 37
+method: POST
+openapi: 'gateway.yaml#createImageGeneration'
+---
+
+兼容阿里云百炼（DashScope）多模态同步图像生成接口。现有百炼客户端只需将 `base_url` 指向 Amux AI 即可直接调用，请求与响应结构与官方接口保持一致。
+
+提示词与参考图均封装在 `input.messages[].content[]` 多模态消息结构中传入。
+
+<Operation />
+
+## 支持的模型
+
+| 模型 ID | 模型专属文档 |
+|---|---|
+| `qwen/qwen-image-3.0` | [Qwen-Image 3.0](/api-reference/images/qwen-image-3-0-create) |
+| `qwen/qwen-image-3.0-pro` | [Qwen-Image 3.0 Pro](/api-reference/images/qwen-image-3-0-pro-create) |
+
+两个模型的请求参数完全相同，区别在于输出画质与计费分档：`qwen-image-3.0` 输出为统一单价，`qwen-image-3.0-pro` 按输出像素面积分为 `1K` 与 `2K` 两档计费。各档具体费率请查阅模型详情页。
+
+## 同步调用与异步替代方案
+
+本端点为同步接口，连接保持至图像生成完成后返回（常规耗时约 35–70 秒）。在长耗时请求中，若反向代理、网关或客户端发生超时断开，调用方将无法收到图像，而已完成的上游生成仍会产生费用。生产环境推荐使用异步端点提交任务：
+
+| 接入方式 | 端点路径 | 协议格式 |
+|---|---|---|
+| 百炼异步兼容接口 | [`POST /api/v1/services/aigc/image-generation/generation`](/api-reference/models/create-image-generation-async) | 阿里云百炼原生结构 |
+| 统一异步任务接口 | [`POST /v1/tasks`](/api-reference/models/create-task) | 平台统一扁平结构 |
+
+## 文生图与图生图
+
+文生图与图生图共用同一套请求参数：
+
+- **文生图**：`input.messages[].content[]` 中仅包含文本项。
+- **图生图**：在 `content[]` 中附加 `{"image": "…"}` 对象，最多支持传入 **3 张**参考图，支持公网 `https` URL 或 `data:image/png;base64,...` 格式的 Data URI。
+
+## 计费说明
+
+本端点按**图像张数**计费，不按 token 计费（响应中的 token 统计字段恒为 `0`）：
+
+- 输入参考图与输出生成图分别按张计费，文本提示词不单独计费。
+- `qwen-image-3.0-pro` 的输出图像由上游按实际像素面积判定为 `1K` 或 `2K` 档位并在 `usage` 中返回。提交请求时按高档位上界预留额度，完成后按实际档位结算并退还差额。
+
+## 接口行为说明
+
+- **产物链接有效期**：响应返回的图像链接具有存储时效性，系统会定期清理过期文件，如需长期保存请及时下载至自有存储。
+- **提交时参数校验**：网关在提交时同步校验 `size` 的像素面积范围（`262,144`–`6,553,600`）与宽高比范围（`1:8`–`8:1`）；超出合法区间时立即返回 `400` 错误并说明允许范围，不会静默改写输出尺寸。
+
+## 错误处理
+
+错误响应遵循阿里云百炼标准错误结构，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

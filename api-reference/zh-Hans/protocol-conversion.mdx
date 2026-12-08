@@ -1,0 +1,161 @@
+---
+title: 文本协议转换
+description: OpenAI Chat、Responses、Anthropic Messages 与 Gemini 之间的兼容范围和参数差异。
+updatedAt: '2026-11-09'
+order: 2
+group: 统一接口
+redirectFrom:
+  - /docs/protocols
+---
+
+Amux AI 支持四种文本生成协议之间的双向转换。客户端可直接使用现有 SDK 发起调用，网关会将请求转换为目标供应商支持的协议，并按原调用协议返回响应。
+
+本页仅适用于文本生成协议。OpenAI Images 与 Amux Tasks 不参与文本协议转换。
+
+## 支持范围
+
+| 简称 | 协议 | 端点 |
+|---|---|---|
+| Chat | OpenAI Chat Completions | `POST /v1/chat/completions` |
+| Responses | OpenAI Responses | `POST /v1/responses` |
+| Messages | Anthropic Messages | `POST /v1/messages` |
+| Gemini | Google Gemini | `POST /v1beta/models/{model}:generateContent` |
+
+四种协议支持任意方向转换：
+
+| 调用协议 ↓ / 上游协议 → | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| Chat | 直连 | 转换 | 转换 | 转换 |
+| Responses | 转换 | 直连 | 转换 | 转换 |
+| Messages | 转换 | 转换 | 直连 | 转换 |
+| Gemini | 转换 | 转换 | 转换 | 直连 |
+
+网关优先选择与调用协议一致的上游协议直连；当目标路由未启用该协议时，自动转换为已启用的上游协议。同协议直连不执行协议结构转换，但仍执行模型路由、参数过滤与响应规范化。
+
+协议转换能力不等同于所有模型均开放全部协议入口。各模型实际支持的调用协议以模型详情页为准；不支持的组合直接返回错误，不会静默切换入口。
+
+## 请求参数映射
+
+表中「—」表示目标协议无直接对应字段，跨协议转换时无法保留。
+
+| 参数 | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| 系统提示词 | `system` 消息 | `instructions` | `system` | `systemInstruction` |
+| 最大输出 | `max_tokens` | `max_output_tokens` | `max_tokens`（必填） | `maxOutputTokens` |
+| `temperature` | 0–2 | 0–2 | 0–1 | 0–2 |
+| `top_p` | ✓ | ✓ | ✓ | ✓ |
+| `top_k` | — | — | `top_k` | `topK` |
+| 停止词 | `stop`（最多 4 条） | — | `stop_sequences` | `stopSequences`（最多 5 条） |
+| `seed` | ✓ | — | — | ✓ |
+| `presence_penalty` | ✓ | — | — | ✓ |
+| `frequency_penalty` | ✓ | — | — | ✓ |
+| 工具定义 | `tools` | `tools` | `tools` | `functionDeclarations` |
+| 工具选择 | `tool_choice` | `tool_choice` | `tool_choice` | `functionCallingConfig` |
+| 并行工具调用 | `parallel_tool_calls` | `parallel_tool_calls` | `disable_parallel_tool_use`（反义） | — |
+| JSON 输出 | `response_format` | `text.format` | — | `responseMimeType` |
+| 推理档位 | `reasoning_effort` | `reasoning.effort` | `thinking`、`output_config.effort` | `thinkingConfig` |
+| 推理摘要 | — | `reasoning.summary` | — | `includeThoughts` |
+| 推理模式 | — | `reasoning.mode` | — | — |
+| 推理上下文 | — | `reasoning.context` | — | — |
+| 输出详略 | `verbosity` | `text.verbosity` | — | — |
+| 终端用户标识 | `user` | `user` | `metadata.user_id` | — |
+| 图片输入 | base64 / URL | base64 / URL | base64 / URL | base64 / Files API URI |
+| 提示缓存 | 自动 | 自动 | `cache_control` | 自动 |
+
+推理参数的有效取值取决于具体模型。网关会在目标协议可表达的范围内转换上述字段，参数取值的合法性由上游模型校验。转换为 Messages 协议时，网关按 Claude 模型代际生成对应的推理配置，详见[转为 Messages](#转为-messages)。
+
+以下字段无稳定的跨协议映射关系，通常仅在同协议直连时保留：`logprobs`、`top_logprobs`、`n`、`candidateCount`、`logit_bias`、`safety_identifier`、`prompt_cache_options`、`prompt_cache_retention`、`max_tool_calls`、`prediction`、`moderation`，以及各协议内置的联网搜索工具。
+
+Claude Opus 4.7、Opus 4.8、Opus 5、Opus 5.5、Sonnet 5、Sonnet 5.5、Haiku 5.5、Fable 5 与 Fable 5.1 不接受采样参数，网关会自动过滤 `temperature`、`top_p` 与 `top_k`（同协议直连同样适用）。
+
+`service_tier`、`serviceTier` 与 Anthropic `inference_geo` 在所有路径（含同协议直连）均会被过滤。请勿依赖这些字段指定计费档位或推理地域；如需限定特定供应商，请使用模型后缀语法指定供应商。
+
+网关主动过滤的参数会通过非流式响应中的 `amux.droppedParams` 字段或流式响应中的 `x-amux-dropped-params` 响应头返回。因目标协议不支持而无法保留的字段不一定包含在该列表中，请以本页兼容说明为准。
+
+## 转换差异
+
+### 转为 Messages
+
+- `temperature` 大于 1 时截断为 1。
+- 启用推理时自动移除 `temperature`、`top_p` 与 `top_k`。
+- Claude Opus 4.6 与 Sonnet 4.6 同时传入 `temperature` 与 `top_p` 时移除 `top_p`。
+- Claude 4.6 及后续模型使用 `thinking.type: adaptive`，推理档位写入 `output_config.effort`：`minimal` 映射为 `low`；模型不支持的档位降级为最接近的较低档位；仅提供推理预算时，按与[转为 Chat](#转为-chat) 相同的规则换算为档位。
+- Claude 4.5 及更早模型使用 `thinking.budget_tokens`，推理档位基于 `max_tokens` 换算为 token 预算并调整至有效范围。
+- 推理档位为 `none` 时省略 `thinking` 字段。Claude Opus 5.5、Fable 5 与 Fable 5.1 始终启用推理。
+- 对于 Claude 4.5 及更早模型，若工具调用循环中上一条助手消息不含带签名的思考块，该次请求不启用推理（Chat 与 Responses 协议无法回传思考块签名）。
+- 未指定 `max_tokens` 时按模型输出上限自动补齐。
+- `parallel_tool_calls` 取反后写入 `disable_parallel_tool_use`。
+- `seed`、惩罚参数、JSON 输出、输出详略及 Responses 特有的推理选项无法保留。
+- 音频、视频与文件内容块不支持跨协议转换，传入会导致请求报错；图片输入正常支持。
+- 请求未包含 `cache_control` 时，部分路由会自动在系统提示词末尾与最近两轮对话处添加缓存断点。命中缓存部分按缓存读取计费，新写入部分按缓存写入计费。
+
+### 转为 Chat
+
+- 超过 4 条的停止词将被截断。
+- `top_k`、推理签名与缓存断点无法保留。
+- Messages 的 `output_config.effort` 转换为 `reasoning_effort`。
+- 仅提供 token 预算形式的推理配置时，换算为 `reasoning_effort`：低于 4000 为 `low`，4000 至 15999 为 `medium`，16000 及以上为 `high`。
+- Messages 的 `thinking.type` 为 `disabled` 时不发送 `reasoning_effort`，按上游默认行为处理。
+- `text.verbosity` 转换为顶层 `verbosity`。
+- Responses 特有的推理摘要、推理模式与推理上下文无法保留。
+
+### 转为 Gemini
+
+- 超过 5 条的停止词将被截断。
+- 公网 URL 形式的媒体输入无法保留，请改用 base64 或 Gemini Files API URI。
+- 并行工具调用、终端用户标识与输出详略无法保留。
+- 推理摘要仅保留是否返回思考内容，摘要详略、推理模式与推理上下文无法保留。
+- `reasoning.effort: none` 转换为 `thinkingBudget: 0`。
+- Messages 的 `thinking.type: adaptive` 转换为返回思考内容；`output_config.effort` 转换为 `thinkingLevel`，其中 `xhigh` 与 `max` 映射为 `HIGH`。
+
+### 转为 Responses
+
+- 停止词、`seed`、惩罚参数与 `top_k` 无法保留。
+- 顶层 `verbosity` 转换为 `text.verbosity`。
+- Messages 的 `output_config.effort` 转换为 `reasoning.effort`。
+- 仅提供 token 预算形式的推理配置时，按与转为 Chat 相同的规则换算为 `reasoning_effort`。
+
+## 消息结构规范化
+
+为满足目标协议的消息结构要求，跨协议转换可能会执行以下规范化处理：
+
+- 合并连续的同角色消息
+- 移除缺少对应调用记录的工具结果，或包含工具调用但缺少对应结果的助手消息
+- 为空消息内容补充占位符
+- 将 Anthropic 缓存断点数量限制在最多 4 个
+
+上述规范化在保持语义一致的前提下进行，但在工具调用链不完整等场景下可能影响模型行为。Anthropic `document`（PDF）内容块不支持跨协议转换。
+
+## 响应字段映射
+
+响应按调用协议格式返回，`model` 字段统一返回 Amux AI 模型规范 ID。
+
+| 字段类别 | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| 输出内容 | `choices[0].message.content` | `output[]` | `content[]` | `candidates[0].content.parts` |
+| 助手角色 | `assistant` | `assistant` | `assistant` | `model` |
+| 结束原因 | `finish_reason` | `status` + `incomplete_details` | `stop_reason` | `finishReason` |
+| 工具调用 | `tool_calls` | `output[].function_call` | `content[].tool_use` | `parts[].functionCall` |
+
+Gemini 与 Responses 无独立的「因工具调用结束」枚举值，网关会根据响应中是否包含工具调用自动映射结束原因。
+
+## 用量字段映射
+
+| 用量项 | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| 输入 token | `prompt_tokens` | `input_tokens` | `input_tokens` | `promptTokenCount` |
+| 输出 token | `completion_tokens` | `output_tokens` | `output_tokens` | `candidatesTokenCount` |
+| 缓存读取 | `prompt_tokens_details.cached_tokens` | `input_tokens_details.cached_tokens` | `cache_read_input_tokens` | `cachedContentTokenCount` |
+| 缓存写入 | — | — | `cache_creation_input_tokens` | — |
+| 推理 token | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | 计入输出 token | `thoughtsTokenCount` |
+
+跨协议转换时按各协议标准口径对齐：
+
+- Chat 与 Responses 的输入 token 包含缓存读取与缓存写入；Gemini 的输入 token 包含缓存读取；Messages 的 `input_tokens` 不包含缓存读取与缓存写入。
+- Gemini 的 `candidatesTokenCount` 不包含推理 token；其余三种协议的输出 token 均包含推理 token。
+
+## 流式响应
+
+四种协议均支持流式输出。跨协议调用时，网关会按调用协议重新生成 SSE 事件序列，并补齐该协议要求的结束标记与内容块边界。
+
+客户端中途断开连接后，已产生的 token 用量仍正常计费。

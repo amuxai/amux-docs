@@ -1,0 +1,903 @@
+# Qwen-Image 3.0 模型专属接口规范（简体中文）
+#
+# 与 ../en/ 同名文件的结构必须完全一致（仅文案不同），由 CI 校验。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: |
+    Qwen-Image 3.0 模型专属接口规范。端点路径与协议级规范一致，参数范围收窄至本模型支持的子集。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Amux AI API 密钥。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象。提交任务与查询任务返回相同的结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            任务唯一标识符，用于查询任务结果及检索日志。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`queued` 与 `running` 为进行中状态；`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且结果不可获取；该状态不产生费用，预授权冻结额度已自动释放。
+        model:
+          type: string
+          example: qwen/qwen-image-3.0
+          description: |
+            本次任务使用的模型名称，原样回显请求中传入的值。
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-09-07T11:25:44Z'
+          description: |
+            任务提交时间（RFC 3339 格式）。
+        output:
+          type: object
+          description: |
+            任务输出结果，仅当 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                生成的图像列表。图像生成任务请读取此字段。
+              items:
+                type: object
+                description: |
+                  单张生成图像。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      图像在本次生成结果中的序号，从 0 开始。
+                  url:
+                    type: string
+                    example: https://cdn.amux.ai/gen/20260907/task_01M1CG35C16CJ790D00BV1RBVM-0.png
+                    description: |
+                      图像文件访问地址（PNG 格式）。链接具有时效性，如需长期保存请及时下载。
+            videos:
+              type: array
+              description: |
+                视频输出列表。本模型不生成视频，此数组恒为空，仅为兼容统一任务结构而保留，不可用于判断任务模态。
+              items:
+                type: object
+                description: |
+                  单个视频结果项（本模型恒为空数组）。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在终态下返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                输入 Token 数量。本模型按图像张数计费，此字段恒为 0。
+            output_tokens:
+              type: integer
+              description: |
+                输出 Token 数量。本模型按图像张数计费，此字段恒为 0。
+            total_tokens:
+              type: integer
+              description: |
+                总 Token 数量。本模型恒为 0。
+        cost:
+          type: string
+          example: '0.033'
+          description: |
+            本次任务实际扣费金额（美元）。任务失败或过期时为 `0`。
+        error:
+          type: object
+          description: |
+            错误信息，仅当 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因说明。
+            code:
+              type: string
+              description: |
+                错误类型码。
+
+    ImageResult:
+      type: object
+      description: |
+        同步图像生成响应，兼容阿里云百炼（DashScope）原生结构。
+      properties:
+        output:
+          type: object
+          description: |
+            生成结果主体。
+          properties:
+            choices:
+              type: array
+              description: |
+                生成结果列表，每张输出图像对应一个元素。
+              items:
+                type: object
+                description: |
+                  单张图像的生成结果。
+                properties:
+                  finish_reason:
+                    type: string
+                    example: stop
+                    description: |
+                      结束原因，成功生成时恒为 `stop`。
+                  message:
+                    type: object
+                    description: |
+                      输出消息对象，沿用多模态对话消息结构。
+                    properties:
+                      role:
+                        type: string
+                        example: assistant
+                        description: |
+                          消息角色，恒为 `assistant`。
+                      content:
+                        type: array
+                        description: |
+                          消息内容数组，包含一项 `type` 为 `image` 的元素。
+                        items:
+                          type: object
+                          description: |
+                            单项内容元素。
+                          properties:
+                            type:
+                              type: string
+                              example: image
+                              description: |
+                                内容类型，恒为 `image`。
+                            image:
+                              type: string
+                              example: https://cdn.amux.ai/gen/20260907/task_01M1CG35C16CJ790D00BV1RBVM-0.png
+                              description: |
+                                图像文件访问地址。链接具有时效性，如需长期保存请及时下载。
+        request_id:
+          type: string
+          example: gen_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            请求唯一标识符，可用于检索调用日志。
+
+    DashScopeTask:
+      type: object
+      description: |
+        阿里云百炼（DashScope）兼容的任务响应结构。任务状态与结果位于 `output` 下，`request_id` 与任务 ID 一致。
+      properties:
+        output:
+          type: object
+          description: |
+            任务详情，返回的具体字段取决于 `task_status`。
+          properties:
+            task_id:
+              type: string
+              example: task_01M1CG35C16CJ790D00BV1RBVM
+              description: |
+                任务唯一标识符，可用于任意任务查询端点。
+            task_status:
+              type: string
+              enum: [PENDING, RUNNING, SUCCEEDED, FAILED, CANCELED, UNKNOWN]
+              description: |
+                任务状态。`SUCCEEDED`、`FAILED`、`CANCELED` 为终态，达到终态后即可停止轮询。
+
+                `UNKNOWN` 仅用于无法映射的异常状态；平台持久保留任务记录，不会因超时清理而变为 `UNKNOWN`。
+            choices:
+              type: array
+              description: |
+                图像结果列表，仅当 `task_status` 为 `SUCCEEDED` 时返回，结构与同步生成端点一致。每张输出图像对应一个元素。
+              items:
+                type: object
+                description: |
+                  单张图像的生成结果。
+                properties:
+                  finish_reason:
+                    type: string
+                    example: stop
+                    description: |
+                      结束原因，成功生成时恒为 `stop`。
+                  message:
+                    type: object
+                    description: |
+                      输出消息对象，沿用多模态对话消息结构。
+                    properties:
+                      role:
+                        type: string
+                        example: assistant
+                        description: |
+                          消息角色，恒为 `assistant`。
+                      content:
+                        type: array
+                        description: |
+                          消息内容数组，包含一项 `type` 为 `image` 的元素。
+                        items:
+                          type: object
+                          description: |
+                            单项内容元素。
+                          properties:
+                            type:
+                              type: string
+                              example: image
+                              description: |
+                                内容类型，恒为 `image`。
+                            image:
+                              type: string
+                              example: https://cdn.amux.ai/gen/20260907/task_01M1CG35C16CJ790D00BV1RBVM-0.png
+                              description: |
+                                图像文件访问地址。链接具有时效性，如需长期保存请及时下载。
+            code:
+              type: string
+              description: |
+                错误码，仅当 `task_status` 为 `FAILED` 时返回。
+            message:
+              type: string
+              description: |
+                错误说明，仅当 `task_status` 为 `FAILED` 时返回。
+        request_id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            请求标识符，与 `output.task_id` 一致，可用于检索调用日志。
+
+    Error:
+      type: object
+      description: |
+        错误响应体，按当前调用协议的原生格式返回，现有 SDK 无需调整错误处理逻辑。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情。
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: |
+                错误类型标识。
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: |
+                错误描述信息。
+
+paths:
+  /api/v1/services/aigc/multimodal-generation/generation:
+    post:
+      operationId: imageQwenImage30
+      summary: 生成图像（百炼原生格式，同步）
+      description: |
+        调用 `qwen/qwen-image-3.0` 同步生成图像，请求体与响应体均兼容**阿里云百炼（DashScope）原生嵌套结构**。现有 DashScope 代码仅需将 `base_url` 指向平台网关即可直接调用。
+
+        **同步连接说明**：连接将保持打开直至图像生成完毕（通常耗时 35–70 秒）。若反向代理、网关或客户端在生成完成前超时断开，客户端将无法收到响应，但已完成的计算仍会正常计费。生产环境建议使用异步端点 `POST /api/v1/services/aigc/image-generation/generation` 或统一任务端点 `POST /v1/tasks`。
+
+        **文生图与图生图共用同一接口**：`content` 中不传入 `image` 为文生图，传入 `image` 为图生图（图像编辑），其余参数一致。
+
+        ## 计费规则
+
+        本模型按**图像张数**计费，不按 Token 计费（`usage` 中各 Token 字段恒为 0）。计费项包括**输入参考图**与**输出图像**，文本提示词不计费。具体单价请参见模型详情页与定价页。
+
+        - **输出统一单价**：`qwen/qwen-image-3.0` 的输出图像不按分辨率分档计价，`size` 仅改变输出画面尺寸，不影响单张输出费用。
+        - **预授权与结算**：请求受理时按预计上限冻结额度（余额不足返回 `402`），完成后按实际用量结算并释放差额；失败或过期任务不产生费用。
+
+        ## 不支持的参数
+
+        以下来自其他图像协议的参数在本模型上不适用：`quality`、`background`、`output_format`、`image_size`、`mask`。传入时将被忽略并在响应中说明（尺寸通过 `size` 指定，输出格式固定为 PNG，不支持蒙版局部重绘）。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              example:
+                model: qwen-image-3.0
+                input:
+                  messages:
+                  - role: user
+                    content:
+                    - text: 一只戴着墨镜的柴犬坐在冲浪板上，阳光明媚的海滩
+                parameters:
+                  size: '1024*1024'
+              properties:
+                model:
+                  type: string
+                  example: qwen-image-3.0
+                  description: |
+                    模型名称。支持传入百炼原生模型名 `qwen-image-3.0` 或平台模型 ID `qwen/qwen-image-3.0`。
+                input:
+                  type: object
+                  required: [messages]
+                  description: |
+                    输入载荷，包含文本提示词与可选参考图，沿用多模态对话消息结构。
+                  properties:
+                    messages:
+                      type: array
+                      description: |
+                        消息数组。图像生成仅需传入一条 `role` 为 `user` 的消息。
+                      items:
+                        type: object
+                        description: |
+                          单条输入消息。
+                        properties:
+                          role:
+                            type: string
+                            example: user
+                            description: |
+                              消息角色，恒为 `user`。
+                          content:
+                            type: array
+                            description: |
+                              消息内容项数组。图生图场景建议按官方规范将**参考图置于前、文本提示词置于后**：
+
+                              - `{"image": "..."}`：参考图（可选，**1–3 张**）。支持公网 HTTPS URL 或 `data:image/png;base64,...` 格式的 Data URL。支持 JPG、JPEG、PNG、BMP、TIFF、WEBP、GIF 格式，单张大小 ≤ 10 MB，建议边长 384–2048 像素。
+                              - `{"text": "..."}`：文本提示词。若传入多项文本，将按换行符拼接。
+
+                              图生图示例：
+
+                              ```json
+                              "content": [
+                                { "image": "https://example.com/ref.png" },
+                                { "text": "把这只狗换成一只橘猫" }
+                              ]
+                              ```
+
+                              注意：单个内容对象中请勿同时包含 `image` 与 `text`，应拆分为独立元素。
+                            items:
+                              type: object
+                              description: |
+                                单项输入内容（图像或文本）。
+                              properties:
+                                text:
+                                  type: string
+                                  example: 一只戴着墨镜的柴犬坐在冲浪板上
+                                  description: |
+                                    文本提示词，建议长度不超过 **4,500 Token**。
+                parameters:
+                  type: object
+                  description: |
+                    可选生成参数。未指定的字段使用模型默认值。
+                  properties:
+                    size:
+                      type: string
+                      example: '1024*1024'
+                      description: |
+                        输出图像像素尺寸，格式为 `宽*高`（亦兼容 `宽x高`，将自动归一化）。
+
+                        尺寸须同时满足以下约束，超出范围将直接返回 `400` 错误：
+
+                        - 总像素面积（`宽 × 高`）介于 **262,144（`512*512`）至 6,553,600（`2560*2560`）** 之间；
+                        - 宽高比介于 **1:8 至 8:1** 之间。
+
+                        常用比例与分辨率参考值如下（任何满足上述两条约束的自定义尺寸均受支持）：
+
+                        | 比例 | 1K 档参考尺寸 | 2K 档参考尺寸 |
+                        |---|---|---|
+                        | 1:1 | `1024*1024` | `2048*2048` |
+                        | 16:9 | `1280*720` | `2560*1440` |
+                        | 9:16 | `720*1280` | `1440*2560` |
+                        | 4:3 | `1152*864` | `2304*1728` |
+                        | 3:4 | `864*1152` | `1728*2304` |
+                        | 3:2 | `1248*832` | `2496*1664` |
+                        | 2:3 | `832*1248` | `1664*2496` |
+
+                        注：表中的 1K / 2K 仅表示像素面积区间（按总像素面积而非最长边划分，例如 `2048*512` 面积为 1,048,576，归入 1K 区间），本模型不支持 `image_size` 参数。
+                    n:
+                      type: integer
+                      minimum: 1
+                      maximum: 6
+                      default: 1
+                      description: |
+                        生成图像张数（1–6，默认 `1`）。按实际输出张数计费，预授权金额亦按张数线性计算。
+                    seed:
+                      type: integer
+                      minimum: 0
+                      maximum: 2147483647
+                      description: |
+                        随机种子，用于提升结果可复现性。未指定时随机生成。
+                    negative_prompt:
+                      type: string
+                      description: |
+                        反向提示词，用于指定画面中不希望出现的元素或特征。
+                    prompt_extend:
+                      type: boolean
+                      default: true
+                      description: |
+                        是否在生成前自动改写并扩充提示词。
+                    prompt_extend_mode:
+                      type: string
+                      enum: [direct, agent]
+                      default: direct
+                      description: |
+                        提示词改写模式，仅当 `prompt_extend` 为 `true` 时生效：
+
+                        - `direct`：标准扩写，适用于文生图与图生图；
+                        - `agent`：深度智能改写，**仅支持文生图**。传入参考图时指定 `agent` 将返回 `400` 错误。
+                    enable_thinking:
+                      type: boolean
+                      default: true
+                      description: |
+                        是否在图像生成前启用思考推理阶段。开启有助于提升复杂构图质量，关闭可缩短响应耗时。
+                    watermark:
+                      type: boolean
+                      default: false
+                      description: |
+                        是否在输出图像右下角添加「AI 生成」水印。
+
+      responses:
+        '200':
+          description: |
+            图像生成成功。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: |
+            请求参数不合法。参数超出模型取值范围时，错误信息将说明有效范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次请求的预授权金额。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/services/aigc/image-generation/generation:
+    post:
+      operationId: imageAsyncQwenImage30
+      summary: 创建图像任务（百炼原生格式，异步）
+      description: |
+        以阿里云百炼（DashScope）原生格式提交 `qwen/qwen-image-3.0` 异步生成任务，立即返回 `output.task_id`，图像在后台异步生成。业务参数结构与同步生成端点一致。
+
+        - **状态码兼容**：任务受理成功返回 HTTP `200`（而非 `202`），与阿里云百炼官方接口保持一致。
+        - **请求头兼容**：本端点固定以异步模式执行，`X-DashScope-Async: enable` 请求头为可选项，传入与省略均可正常受理。
+        - **结果获取**：可通过 `GET /api/v1/tasks/{id}`（百炼原生格式）或 `GET /v1/tasks/{id}`（Amux Tasks 统一格式，含 `usage` 与 `cost`）查询同一任务，也可在提交时配置 `webhook_url` 接收回调通知。
+
+        ## 计费规则
+
+        本模型按**图像张数**计费，不按 Token 计费（`usage` 中各 Token 字段恒为 0）。计费项包括**输入参考图**与**输出图像**，文本提示词不计费。具体单价请参见模型详情页与定价页。
+
+        - **输出统一单价**：`qwen/qwen-image-3.0` 的输出图像不按分辨率分档计价，`size` 仅改变输出画面尺寸，不影响单张输出费用。
+        - **预授权与结算**：请求受理时按预计上限冻结额度（余额不足返回 `402`），完成后按实际用量结算并释放差额；失败或过期任务不产生费用。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              example:
+                model: qwen-image-3.0
+                input:
+                  messages:
+                  - role: user
+                    content:
+                    - text: 一只戴着墨镜的柴犬坐在冲浪板上，阳光明媚的海滩
+                parameters:
+                  size: '1024*1024'
+              properties:
+                model:
+                  type: string
+                  example: qwen-image-3.0
+                  description: |
+                    模型名称。支持传入百炼原生模型名 `qwen-image-3.0` 或平台模型 ID `qwen/qwen-image-3.0`。
+                input:
+                  type: object
+                  required: [messages]
+                  description: |
+                    输入载荷，包含文本提示词与可选参考图，沿用多模态对话消息结构。
+                  properties:
+                    messages:
+                      type: array
+                      description: |
+                        消息数组。图像生成仅需传入一条 `role` 为 `user` 的消息。
+                      items:
+                        type: object
+                        description: |
+                          单条输入消息。
+                        properties:
+                          role:
+                            type: string
+                            example: user
+                            description: |
+                              消息角色，恒为 `user`。
+                          content:
+                            type: array
+                            description: |
+                              消息内容项数组。图生图场景建议按官方规范将**参考图置于前、文本提示词置于后**：
+
+                              - `{"image": "..."}`：参考图（可选，**1–3 张**）。支持公网 HTTPS URL 或 `data:image/png;base64,...` 格式的 Data URL。支持 JPG、JPEG、PNG、BMP、TIFF、WEBP、GIF 格式，单张大小 ≤ 10 MB，建议边长 384–2048 像素。
+                              - `{"text": "..."}`：文本提示词。若传入多项文本，将按换行符拼接。
+
+                              图生图示例：
+
+                              ```json
+                              "content": [
+                                { "image": "https://example.com/ref.png" },
+                                { "text": "把这只狗换成一只橘猫" }
+                              ]
+                              ```
+
+                              注意：单个内容对象中请勿同时包含 `image` 与 `text`，应拆分为独立元素。
+                            items:
+                              type: object
+                              description: |
+                                单项输入内容（图像或文本）。
+                              properties:
+                                text:
+                                  type: string
+                                  example: 一只戴着墨镜的柴犬坐在冲浪板上
+                                  description: |
+                                    文本提示词，建议长度不超过 **4,500 Token**。
+                parameters:
+                  type: object
+                  description: |
+                    可选生成参数。未指定的字段使用模型默认值。
+                  properties:
+                    size:
+                      type: string
+                      example: '1024*1024'
+                      description: |
+                        输出图像像素尺寸，格式为 `宽*高`（亦兼容 `宽x高`，将自动归一化）。
+
+                        尺寸须同时满足以下约束，超出范围将直接返回 `400` 错误：
+
+                        - 总像素面积（`宽 × 高`）介于 **262,144（`512*512`）至 6,553,600（`2560*2560`）** 之间；
+                        - 宽高比介于 **1:8 至 8:1** 之间。
+
+                        常用比例与分辨率参考值如下（任何满足上述两条约束的自定义尺寸均受支持）：
+
+                        | 比例 | 1K 档参考尺寸 | 2K 档参考尺寸 |
+                        |---|---|---|
+                        | 1:1 | `1024*1024` | `2048*2048` |
+                        | 16:9 | `1280*720` | `2560*1440` |
+                        | 9:16 | `720*1280` | `1440*2560` |
+                        | 4:3 | `1152*864` | `2304*1728` |
+                        | 3:4 | `864*1152` | `1728*2304` |
+                        | 3:2 | `1248*832` | `2496*1664` |
+                        | 2:3 | `832*1248` | `1664*2496` |
+
+                        注：表中的 1K / 2K 仅表示像素面积区间（按总像素面积而非最长边划分，例如 `2048*512` 面积为 1,048,576，归入 1K 区间），本模型不支持 `image_size` 参数。
+                    n:
+                      type: integer
+                      minimum: 1
+                      maximum: 6
+                      default: 1
+                      description: |
+                        生成图像张数（1–6，默认 `1`）。按实际输出张数计费，预授权金额亦按张数线性计算。
+                    seed:
+                      type: integer
+                      minimum: 0
+                      maximum: 2147483647
+                      description: |
+                        随机种子，用于提升结果可复现性。未指定时随机生成。
+                    negative_prompt:
+                      type: string
+                      description: |
+                        反向提示词，用于指定画面中不希望出现的元素或特征。
+                    prompt_extend:
+                      type: boolean
+                      default: true
+                      description: |
+                        是否在生成前自动改写并扩充提示词。
+                    prompt_extend_mode:
+                      type: string
+                      enum: [direct, agent]
+                      default: direct
+                      description: |
+                        提示词改写模式，仅当 `prompt_extend` 为 `true` 时生效：
+
+                        - `direct`：标准扩写，适用于文生图与图生图；
+                        - `agent`：深度智能改写，**仅支持文生图**。传入参考图时指定 `agent` 将返回 `400` 错误。
+                    enable_thinking:
+                      type: boolean
+                      default: true
+                      description: |
+                        是否在图像生成前启用思考推理阶段。开启有助于提升复杂构图质量，关闭可缩短响应耗时。
+                    watermark:
+                      type: boolean
+                      default: false
+                      description: |
+                        是否在输出图像右下角添加「AI 生成」水印。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后的 Webhook 回调地址（平台扩展字段，阿里云百炼原生请求无此参数）。回调载荷与 `POST /v1/tasks` 完全一致，包含 `{event, sent_at, task}` 信封、`Amux-Signature` 请求头签名及退避重试机制。
+
+                    支持在顶层（与 `input`、`parameters` 同级）或 `parameters` 内传入；若两处同时传入且值不一致，将返回 `400` 错误。仅支持公网 HTTPS 地址，提交时即进行格式与网络可达性校验。
+
+      responses:
+        '200':
+          description: |
+            任务已受理，请使用 `output.task_id` 查询生成结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '400':
+          description: |
+            请求参数不合法。参数超出模型取值范围时，错误信息将说明有效范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次请求的预授权金额。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/tasks/{id}:
+    get:
+      operationId: imageTaskQwenImage30
+      summary: 查询图像任务（百炼原生格式）
+      description: |
+        以阿里云百炼（DashScope）原生响应格式查询异步任务状态与生成结果，供自动拼接该路径的 DashScope SDK 直接使用。
+
+        本端点与 `GET /v1/tasks/{id}` 查询同一任务记录，仅响应序列化格式不同。新接入建议优先使用 `GET /v1/tasks/{id}`，以获取百炼响应结构中不包含的 `usage` 与 `cost` 账单信息。
+
+        ## 任务保留说明
+
+        阿里云百炼原生接口在 24 小时后返回 `UNKNOWN`；平台持久保留任务记录，始终返回真实终态。
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            提交任务时返回的任务 ID。
+
+      responses:
+        '200':
+          description: |
+            查询成功（无论任务是否完成均返回 `200`），请读取 `output.task_status` 判断当前状态。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '404':
+          description: |
+            任务不存在，或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskQwenImage30
+      summary: 创建图像任务（Amux Tasks）
+      description: |
+        通过平台统一异步任务入口提交 `qwen/qwen-image-3.0` 图像任务，立即返回任务 `id`，图像在后台异步生成。
+
+        本端点与厂商无关，路由、计费、预授权、幂等及限流策略与百炼原生端点完全一致，仅请求格式不同：
+
+        | 维度 | 百炼原生端点 | `POST /v1/tasks` |
+        |---|---|---|
+        | 请求结构 | 嵌套（`input.*` / `parameters.*`） | **扁平字段** |
+        | 参考图传入方式 | `content` 数组中的 `image` URL / Data URL | **`multipart/form-data` 文件上传**（`image` 字段） |
+
+        下方参数表展示 `multipart/form-data` 请求格式（完整超集）；纯文生图（不传参考图）时，亦可使用 `application/json` 提交相同字段。
+
+        关于任务生命周期、Webhook 验签、幂等键（`Idempotency-Key`）及 `Prefer: wait` 同步等待机制，请参见[创建任务](/api-reference/models/create-task)。
+
+        ## 计费规则
+
+        本模型按**图像张数**计费，不按 Token 计费（`usage` 中各 Token 字段恒为 0）。计费项包括**输入参考图**与**输出图像**，文本提示词不计费。具体单价请参见模型详情页与定价页。
+
+        - **输出统一单价**：`qwen/qwen-image-3.0` 的输出图像不按分辨率分档计价，`size` 仅改变输出画面尺寸，不影响单张输出费用。
+        - **预授权与结算**：请求受理时按预计上限冻结额度（余额不足返回 `402`），完成后按实际用量结算并释放差额；失败或过期任务不产生费用。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              example:
+                model: qwen/qwen-image-3.0
+                prompt: 把这只狗换成一只戴红围巾的橘猫
+                image: [reference.png]
+                size: '1024*1024'
+                webhook_url: https://hooks.example.com/amux
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  example: qwen/qwen-image-3.0
+                  description: |
+                    平台模型 ID，可追加 `:provider` 后缀指定服务供应商。
+                prompt:
+                  type: string
+                  example: 一只戴着墨镜的柴犬坐在冲浪板上
+                  description: |
+                    文本提示词；传入参考图时用于描述编辑指令。
+                image:
+                  type: array
+                  maxItems: 3
+                  description: |
+                    参考图文件（可选，**最多 3 张**）。不传为文生图，传入则为图生图。支持 `image` 或 `image[]` 字段名。
+
+                    注：在本端点上传参考图须使用 `multipart/form-data` 的 `image` 文件字段；请勿使用仅面向视频角色素材的 `media` 字段，否则将返回 `400` 错误。
+                  items: { type: string, format: binary }
+                size:
+                  type: string
+                  example: '1024*1024'
+                  description: |
+                    输出图像像素尺寸，格式为 `宽*高`（亦兼容 `宽x高`，将自动归一化）。
+
+                    尺寸须同时满足以下约束，超出范围将直接返回 `400` 错误：
+
+                    - 总像素面积（`宽 × 高`）介于 **262,144（`512*512`）至 6,553,600（`2560*2560`）** 之间；
+                    - 宽高比介于 **1:8 至 8:1** 之间。
+
+                    常用比例与分辨率参考值如下（任何满足上述两条约束的自定义尺寸均受支持）：
+
+                    | 比例 | 1K 档参考尺寸 | 2K 档参考尺寸 |
+                    |---|---|---|
+                    | 1:1 | `1024*1024` | `2048*2048` |
+                    | 16:9 | `1280*720` | `2560*1440` |
+                    | 9:16 | `720*1280` | `1440*2560` |
+                    | 4:3 | `1152*864` | `2304*1728` |
+                    | 3:4 | `864*1152` | `1728*2304` |
+                    | 3:2 | `1248*832` | `2496*1664` |
+                    | 2:3 | `832*1248` | `1664*2496` |
+
+                    注：表中的 1K / 2K 仅表示像素面积区间（按总像素面积而非最长边划分，例如 `2048*512` 面积为 1,048,576，归入 1K 区间），本模型不支持 `image_size` 参数。
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 6
+                  default: 1
+                  description: |
+                    生成图像张数（1–6，默认 `1`）。按实际输出张数计费，预授权金额亦按张数线性计算。
+                seed:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: |
+                    随机种子，用于提升结果可复现性。未指定时随机生成。
+                negative_prompt:
+                  type: string
+                  description: |
+                    反向提示词，用于指定画面中不希望出现的元素或特征。
+                prompt_extend:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否在生成前自动改写并扩充提示词。
+                prompt_extend_mode:
+                  type: string
+                  enum: [direct, agent]
+                  default: direct
+                  description: |
+                    提示词改写模式，仅当 `prompt_extend` 为 `true` 时生效：
+
+                    - `direct`：标准扩写，适用于文生图与图生图；
+                    - `agent`：深度智能改写，**仅支持文生图**。传入参考图时指定 `agent` 将返回 `400` 错误。
+                enable_thinking:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否在图像生成前启用思考推理阶段。开启有助于提升复杂构图质量，关闭可缩短响应耗时。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出图像右下角添加「AI 生成」水印。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后的 Webhook 回调地址，推送 `{event, sent_at, task}` 信封并附带 `Amux-Signature` 签名头及退避重试。仅支持公网 HTTPS 地址，提交时校验。
+
+      responses:
+        '202':
+          description: |
+            任务已创建，请使用返回的 `id` 轮询结果或等待 Webhook 回调。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            请求参数不合法。参数超出模型取值范围时，错误信息将说明有效范围。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次请求的预授权金额。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskQwenImage30
+      summary: 查询图像任务结果（Amux Tasks）
+      description: |
+        根据任务 ID 查询图像任务状态与结果。无论任务是否完成均返回 HTTP `200`，请通过 `status` 字段判断执行进度；到达 `succeeded`、`failed`、`expired` 或 `canceled` 后状态不再变更。
+
+        ## 轮询建议
+
+        图像生成通常耗时 35–70 秒。建议提交任务 20 秒后开始轮询，轮询间隔设为 5–10 秒。
+
+        ## 输出与计费字段
+
+        - **图像结果**：位于 `output.images`，每项包含 `url`（链接具有时效性，如需长期保存请及时下载）。`output.videos` 恒为空数组，不可用于判断任务模态。
+        - **用量与费用**：本模型按图像张数计费，`usage` 中的三个 Token 字段恒为 `0`，实际扣费金额见 `cost`。
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            提交任务时返回的任务 ID。
+
+      responses:
+        '200':
+          description: |
+            返回任务当前状态；`status` 为 `succeeded` 时包含 `output`。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: |
+            任务不存在，或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

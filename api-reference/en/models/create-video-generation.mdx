@@ -1,0 +1,92 @@
+---
+title: Create video generation
+description: Submit asynchronous video generation tasks in the MiniMax v2 schema with prompts and media in a shared content array.
+updatedAt: '2026-09-06'
+section: Model endpoints
+group: MiniMax
+order: 40
+method: POST
+openapi: 'gateway.yaml#createVideoGeneration'
+source:
+  locale: zh-Hans
+  hash: 'sha256:de45a48fe4d5134c'
+---
+
+Compatible with the MiniMax video generation v2 API. Existing MiniMax clients can integrate directly by pointing `base_url` to Amux AI without modifying request or response schemas.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Resolutions | Duration | Supported modes | Bills input media |
+|---|---|---|---|---|
+| `minimax/minimax-h3` | `768P`, `2K` | 4–15s | Text-to-video, first/last frame, multimodal reference | Yes |
+| `minimax/minimax-h3-max` | `480P`, `768P` | **5**–15s | Text-to-video, first/last frame (no multimodal reference) | No |
+
+Refer to each model's dedicated reference page for full parameter domains and unit pricing:
+[MiniMax H3](/api-reference/videos/minimax-h3-create) ·
+[MiniMax H3 Max](/api-reference/videos/minimax-h3-max-create).
+
+> **Note**: `minimax-h3-max` does not accept reference images, videos, or audio (supplying them fails at submission), and its minimum duration is **5 seconds** rather than 4 seconds.
+
+## Request structure and Model Studio comparison
+
+When migrating from [`POST /api/v1/services/aigc/video-generation/video-synthesis`](/api-reference/models/create-video-synthesis), note three structural differences:
+
+### 1. Text prompt is required
+
+`content` must always contain at least one non-empty `text` entry, even when a `first_frame` image is provided.
+
+### 2. `type` vs. `role`
+
+| Aspect | Model Studio schema | MiniMax v2 schema (this endpoint) |
+|---|---|---|
+| Media location | `input.media[]` | `content[]`, alongside text prompts |
+| Functional role field | `type` | **`role`** |
+| Meaning of `type` | Functional role | **Media container type** (`text`, `image_url`, `video_url`, `audio_url`) |
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "Have the subject walk slowly toward the camera" },
+    { "type": "image_url", "role": "first_frame", "url": "https://…/a.png" },
+    { "type": "video_url", "role": "reference_video", "url": "https://…/b.mp4" }
+  ]
+}
+```
+
+**`role` is required** on every media item; omitting `role` returns `400` immediately.
+
+### 3. Combining frames and reference media (`minimax-h3`)
+
+On `minimax-h3`, first/last frames can be combined with multimodal reference items in a single request, subject to the following per-role limits:
+
+| Media `role` | Limit |
+|---|---|
+| `first_frame` / `last_frame` | Up to 1 each |
+| `reference_image` | Up to 9 images |
+| `reference_video` | Up to 3 clips (2–15s each, ≤ 15s total) |
+| `reference_audio` | Up to 3 clips |
+
+## Referencing media in prompts
+
+MiniMax models do not use bracketed markers such as `[Image 1]`. Reference specific media items in natural language within your prompt (for example, "follow the camera motion from the first reference video").
+
+## Billing
+
+In addition to generated output duration, `minimax-h3` bills input reference videos and reference images:
+
+| Component | `minimax-h3` | `minimax-h3-max` |
+|---|---|---|
+| Generated video | Output seconds × output resolution tier rate | Output seconds × output resolution tier rate |
+| Reference video | **Input clip seconds × output resolution tier rate** | N/A (reference video unsupported) |
+| Reference image | Per input image | Not billed |
+| Reference audio | No additional charge | No additional charge |
+
+Note that reference videos are priced at the **requested output resolution tier**, regardless of the input clip's source resolution.
+
+Submitting a task reserves an upper bound (15 seconds of output video, plus 15 seconds of input video when reference videos are supplied, plus the exact count of reference images) and settles against actual reported usage upon completion, releasing any difference.
+
+## Task ID
+
+The `task_id` returned upon submission is an Amux AI task ID and can be queried via either [`GET /v1/tasks/{id}`](/api-reference/models/get-task) or the [MiniMax compatible retrieval endpoint](/api-reference/models/get-video-generation-task).

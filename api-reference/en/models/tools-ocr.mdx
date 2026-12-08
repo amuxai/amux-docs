@@ -1,0 +1,30 @@
+---
+title: Document OCR
+description: Synchronous document and image OCR endpoint accepting multipart/form-data uploads and returning per-page text or Markdown.
+updatedAt: '2026-11-24'
+section: Model endpoints
+group: Amux Tools
+order: 87
+method: POST
+openapi: 'gateway.yaml#toolOcr'
+source:
+  locale: zh-Hans
+  hash: 'sha256:264afc15f76210dd'
+---
+
+Unified synchronous document and image OCR endpoint routing by `model` (currently supporting [DeepSeek OCR](/api-reference/tools/deepseek-ocr)). Upload PDF, Office documents, or images via `multipart/form-data` and receive per-page plain text or layout-preserving Markdown.
+
+> For vision-chat OCR models such as [Jina OCR v1](/api-reference/tools/jina-ocr-v1), call [Chat Completions](/api-reference/models/chat-completions) (`POST /v1/chat/completions`) instead of this endpoint.
+
+<Operation />
+
+## Protocol overview
+
+- **Supported formats and limits**: Accepts PDF, DOC, DOCX, PPT, PPTX, PNG, JPEG, WebP, GIF, BMP, and TIFF up to 100 MiB and 1,000 pages per file.
+- **Dual recognition modes**: Set form field `purpose` to `text_recognition` (plain text) or `rich_layout_recognition` (Markdown preserving headings, tables, and math formulas).
+- **Long-running resilience**: For large multi-page files, leading keep-alive whitespace before the JSON payload is transparently stripped and validated by the gateway.
+- **Billing**: Billed strictly per recognized page (`page_count`); 0 pages or failed calls are free. Token counts in `usage` are informational only.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Non-multipart requests, invalid `purpose`, oversized files, or model mismatches return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

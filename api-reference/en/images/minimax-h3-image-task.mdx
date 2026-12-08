@@ -1,0 +1,49 @@
+---
+title: Create task
+description: 'Submit asynchronous minimax/minimax-h3-image tasks via /v1/tasks for both image generation and image editing.'
+updatedAt: '2026-11-23'
+section: Images
+group: MiniMax
+subgroup: minimax-h3-image
+order: 107
+method: POST
+openapi: 'models-minimax-h3-image.yaml#taskMiniMaxH3Image'
+source:
+  locale: zh-Hans
+  hash: 'sha256:d63823201e2f940a'
+---
+
+Submit an asynchronous `minimax/minimax-h3-image` task to `/v1/tasks`. Returns a task `id` immediately while generation executes in the background—recommended for 4K or batch workloads to avoid long HTTP connection timeouts.
+
+**This endpoint unifies image generation and image editing**: omit reference images for text-to-image, or include reference images for image editing using the same parameter set. The parameter table below shows `application/json` (using `images: [{ "image_url": "..." }]` with public HTTPS URLs or base64 data URLs); you may also upload local files via `multipart/form-data` (`image` / `image[]`), though the two input forms cannot be combined in the same request.
+
+<Operation />
+
+## Retrieving results
+
+| Method | How to call | Best for |
+|---|---|---|
+| **Polling** | [`GET /v1/tasks/{id}`](/api-reference/images/minimax-h3-image-task-retrieve) | Simple integration; poll every 3–5 seconds |
+| **Webhook callback** | Pass `webhook_url` on submission | Event-driven server workflows without open connections |
+| **Synchronous wait** | Send header `Prefer: wait=60` | Wait inline within a single request window (returns `202` if still running) |
+
+For full task lifecycle details, webhook signature verification, and `Idempotency-Key` replay semantics, see [Create task](/api-reference/models/create-task).
+
+## Comparison with synchronous endpoints
+
+| Aspect | `/v1/images/generations` & `/v1/images/edits` | `/v1/tasks` |
+|---|---|---|
+| Generation & editing | Two separate endpoints | Single unified endpoint based on presence of reference images |
+| Delivery mode | Synchronous blocking wait (up to 600s for 4K) | Async task ID + webhook callback + optional `Prefer: wait` |
+| Idempotency | No `Idempotency-Key` support | Supports `Idempotency-Key` to avoid duplicate charges on client retries |
+
+## Key parameter constraints
+
+- **Default resolution**: Defaults to **`4K`** when neither `size` nor `area` / `image_size` is set; explicitly specify `area: "1K"` or `"2K"` for previews.
+- **Mutually exclusive dimensions**: Explicit pixel `size` (655,360–20,000,000 pixels, aspect ratio 1:3–3:1) cannot be combined with `aspect_ratio`, `area`, or `image_size`.
+- **Prompt enhancement**: Text-to-image tasks may pass `disable_prompt_enhanced: true` (or `prompt_extend: false`) when paired with an explicit `size` or fixed `aspect_ratio`; edit tasks reject disabling prompt enhancement with `400`.
+- **No streaming**: Neither `/v1/tasks` nor this model supports `stream` or `partial_images`.
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

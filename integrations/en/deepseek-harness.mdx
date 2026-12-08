@@ -1,0 +1,83 @@
+---
+title: DeepSeek Harness
+description: Connect DeepSeek Harness to Amux AI by configuring baseURL and an API key environment variable in settings.yaml.
+updatedAt: '2026-08-26'
+group: Best practices
+order: 60
+icon: deepseek
+source:
+  locale: zh-Hans
+  hash: 'sha256:a0adc6de8dd5168b'
+---
+
+DeepSeek Harness (the `dsh` CLI) uses the OpenAI-compatible protocol. Configuring its `baseURL` and API key environment variable connects it to Amux AI.
+
+## 1. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+Export the key as an environment variable:
+
+```bash
+export AMUX_API_KEY=<your Amux key>
+```
+
+Add this export to `~/.zshrc` or `~/.bashrc` to persist it across sessions.
+
+## 2. Configure
+
+Edit `~/.dsh/settings.yaml` (or `$DSH_HOME/settings.yaml` if `DSH_HOME` is set):
+
+<ToolSnippet id="deepseek-harness" models={[]} />
+
+| Field | Description |
+|---|---|
+| `apiKeyEnv` | The **environment variable name**, not the key value itself. Entering the raw key causes the client to look up an undefined variable and fail authentication |
+| `baseURL` | **Must include `/v1`** |
+
+## 3. Launch
+
+```bash
+source ~/.zshrc
+dsh web
+```
+
+Select a model in the model picker and send a test message to verify connectivity.
+
+## Choosing models
+
+Use canonical model IDs. Despite the tool's name, **usage is not limited to DeepSeek models**—`anthropic/claude-opus-5`, `openai/gpt-5.6`, and other compatible models are also supported.
+
+To pin a specific provider or routing strategy, append a colon and suffix to the model ID. See the [API reference](/api-reference#model-identifiers).
+
+## Troubleshooting
+
+### Authentication failure
+
+Confirm that `apiKeyEnv` specifies the environment variable name rather than the key value, then verify the variable is exported:
+
+```bash
+echo $AMUX_API_KEY
+```
+
+If a value is printed, confirm the key is enabled in the console and the workspace has sufficient balance.
+
+### Configuration not taking effect
+
+Run `source ~/.zshrc` and open a new terminal. Verify the configuration path is `~/.dsh/settings.yaml` (or `$DSH_HOME/settings.yaml` if `DSH_HOME` is set).
+
+### Connection failure behind a proxy
+
+Node.js does not read system proxy environment variables by default. Enable proxy support explicitly:
+
+```bash
+export NODE_USE_ENV_PROXY=1
+export HTTPS_PROXY=http://127.0.0.1:7890
+dsh web
+```
+
+Replace the port number with your local proxy port.
+
+### Model unavailable
+
+Confirm the model ID includes the vendor prefix (`deepseek/deepseek-v3.2`, not `deepseek-v3.2`) and that the target model supports the OpenAI protocol (listed on the model details page).

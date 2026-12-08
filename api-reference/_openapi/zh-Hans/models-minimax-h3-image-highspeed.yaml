@@ -1,0 +1,640 @@
+# minimax/minimax-h3-image-highspeed 模型专属接口规范（中文）
+#
+# 结构必须与 ../en/models-minimax-h3-image-highspeed.yaml 逐键一致（CI 会校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI 网关接口
+  version: 1.0.0
+  description: "minimax/minimax-h3-image-highspeed 模型专属规范。面向低延迟、高吞吐出图与编辑场景，共享 OpenAI Images 兼容路径并完整支持 MiniMax H3 Image 原生参数与网关跨模型别名。"
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: "Amux AI API 密钥。"
+
+  schemas:
+    Task:
+      type: object
+      description: "异步图像任务对象。任务提交与状态查询均返回此结构。"
+      properties:
+        id:
+          type: string
+          example: task_01M8H3IMGHS000000000000001
+          description: "任务唯一标识，用于查询进度、获取结果与检索日志。"
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`queued`、`running` 为进行中；`succeeded`、`failed`、`canceled`、`expired` 为终态，进入后不再变化。
+
+            `expired` 表示任务超时未完成且无法取回产物；超时任务不计费，预扣额度自动释放。
+        model:
+          type: string
+          example: minimax/minimax-h3-image-highspeed
+          description: "本次任务使用的模型标识，按请求原样回显。"
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-11-23T08:00:00Z'
+          description: "任务提交时间（RFC 3339 格式）。"
+        output:
+          type: object
+          description: "任务产物载荷，仅在 `status` 为 `succeeded` 时出现。"
+          properties:
+            images:
+              type: array
+              description: "生成的图像列表。"
+              items:
+                type: object
+                description: "单张输出图像。"
+                properties:
+                  index:
+                    type: integer
+                    description: "该图像在本次结果中的从 0 开始的索引（若批量生成中出现单项过滤失败，保留其原始序号）。"
+                  url:
+                    type: string
+                    example: https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg
+                    description: "图像文件访问链接。链接具有时效性，如需长期保存请及时下载。"
+            videos:
+              type: array
+              description: "视频产物列表。图像模型上恒为空数组，保留该字段以维持跨模态结构一致。"
+              items:
+                type: object
+                description: "视频产物项（图像模型上恒为空）。"
+        usage:
+          type: object
+          description: "实际资源用量（按 Token 计量），仅在终态时出现。"
+          properties:
+            input_tokens:
+              type: integer
+              example: 3500
+              description: "输入 Token 总数，包含文本提示词（含自动扩写后的提示词）Token 与编辑场景下的参考图输入 Token。"
+            output_tokens:
+              type: integer
+              example: 4080
+              description: "输出图像 Token 数（2K/4K 约等于输出像素宽 × 高 ÷ 1024，例如 2K 16:9 约 4,080 Token、4K 16:9 约 16,320 Token；1K 档单张按约 4,096 Token 保底）。"
+            total_tokens:
+              type: integer
+              example: 7580
+              description: "总 Token 数（`input_tokens + output_tokens`）。"
+        cost:
+          type: string
+          example: '0.039058'
+          description: "实际扣费金额（美元字符串），按 Highspeed 档位的输入文本 Token、输入图像 Token 与输出图像 Token 分别计费汇总。失败与超时任务为 `0`。"
+        notes:
+          type: array
+          items: { type: string }
+          example:
+            - 'dropped seed: MiniMax H3 Image does not support seed'
+          description: "网关对不支持参数的忽略说明或部分成功时的单项失败提示；无额外说明时省略。"
+        error:
+          type: object
+          description: "错误详情，仅在 `status` 为 `failed` 或 `expired` 时出现。"
+          properties:
+            message:
+              type: string
+              description: "人类可读的错误描述。"
+            code:
+              type: string
+              description: "机器可读的错误码。"
+
+    Error:
+      type: object
+      description: "错误响应结构，与 OpenAI 协议错误格式一致。"
+      properties:
+        error:
+          type: object
+          description: "错误详情对象。"
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: "错误类别标识。重试策略见「错误与重试」。"
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: "人类可读的错误说明。"
+
+    ImageResult:
+      type: object
+      description: "同步图像生成与编辑响应。顶层 `data`、`usage`、`size`、`output_format` 兼容 OpenAI / MiniMax 风格，`amux` 提供平台扩展元数据。"
+      example:
+        created: 1795334400
+        size: 2720x1536
+        output_format: jpeg
+        data:
+          - revised_prompt: Cinematic wide shot of a snowy pine forest at golden hour, warm sunbeams filtering through mist, ultra-detailed photography.
+            url: https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg
+        usage:
+          input_tokens: 3500
+          output_tokens: 4080
+          total_tokens: 7580
+        amux:
+          task_id: task_01M8H3IMGHS000000000000001
+          generation_id: gen_01M8H3IMGHS000000000000001
+          provider: minimax
+          cost_nano: '39058000'
+          images:
+            - index: 0
+              url: https://cdn.amux.ai/gen/20261123/task_01M8H3IMGHS000000000000001-0.jpg
+      properties:
+        created:
+          type: integer
+          example: 1795334400
+          description: "生成完成的 Unix 时间戳（秒）。"
+        size:
+          type: string
+          example: 2720x1536
+          description: "实际生成的图像像素尺寸（当本次返回的图像尺寸一致时回显，便于在使用 `auto` 或 `aspect_ratio` + `area` 时确认最终分辨率）。"
+        output_format:
+          type: string
+          enum: [jpeg, png, webp]
+          example: jpeg
+          description: "实际输出的图像编码格式。"
+        data:
+          type: array
+          description: "成功生成的图像列表。批量生成（`n > 1`）时若个别图像因安全审查失败，仅返回成功项，并在 `amux.notes` 中记录失败项序号与原因；若全部失败则返回错误状态码。"
+          items:
+            type: object
+            description: "单张成功生成的图像。"
+            properties:
+              url:
+                type: string
+                description: "平台托管的图像访问链接（`response_format` 为默认 `url` 时返回）。链接具有时效性，如需长期保存请及时下载。"
+              b64_json:
+                type: string
+                description: "Base64 编码的图像数据（仅在 `response_format` 为 `b64_json` 时返回，此时不包含 `url`）。"
+              revised_prompt:
+                type: string
+                description: "上游自动扩写后的提示词（启用提示词优化时返回）。"
+        usage:
+          type: object
+          description: "本次请求的 Token 用量汇总。计费按输入文本 Token、输入图像 Token 与输出图像 Token 分别结算。"
+          properties:
+            input_tokens:
+              type: integer
+              description: "输入 Token 总数（输入文本 Token 与编辑场景下的参考图输入 Token 之和）。"
+            output_tokens:
+              type: integer
+              description: "输出图像 Token 总数（2K/4K 约等于单张像素宽 × 高 ÷ 1024 × 成功张数；1K 档单张按约 4,096 Token 保底）。"
+            total_tokens:
+              type: integer
+              description: "总 Token 数（`input_tokens + output_tokens`）。"
+        amux:
+          type: object
+          description: "Amux AI 平台扩展元数据。"
+          properties:
+            task_id:
+              type: string
+              description: "关联的任务 ID，可在控制台日志中检索。"
+            generation_id:
+              type: string
+              description: "生成记录 ID，用于账单核对与技术支持定位。"
+            provider:
+              type: string
+              description: "实际承接本次请求的供应商标识。"
+            cost_nano:
+              type: string
+              description: "本次请求的实际扣费（单位：nano-USD，1 美元 = 10^9 nano-USD）。"
+            images:
+              type: array
+              description: "带索引与托管链接的输出图像列表。链接具有时效性，如需长期保存请及时下载。"
+              items:
+                type: object
+                description: "单张托管图像记录。"
+                properties:
+                  index:
+                    type: integer
+                    description: "该图像在原始批次中的从 0 开始的索引。"
+                  url:
+                    type: string
+                    description: "平台托管的图像文件访问链接。"
+            notes:
+              type: array
+              description: "被网关忽略的不支持参数说明，以及批量生成部分失败时的单项错误提示。"
+              items:
+                type: string
+
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createMiniMaxH3ImageHighspeed
+      summary: 同步生成图像
+      description: |
+        通过 `/v1/images/generations` 同步调用 `minimax/minimax-h3-image-highspeed` 执行高速文生图。参数契约与 MiniMax H3 Image 系列完全一致，优先优化出图速度，适合交互式预览与低延迟工作流。
+
+        ## 端点行为
+
+        - **尺寸与默认分辨率**：支持精确像素 `size` 或比例档位 `aspect_ratio` + `area`（`1K` / `2K` / `4K`），两者不可混用。未指定尺寸与档位时，上游默认按 **`4K`** 生成（约 16.6 MP）。
+        - **耗时与非幂等**：极高分辨率或大批量生成仍可能耗时较长（上游超时上限 **600 秒**），且生成操作非幂等；发生网络超时时网关不会自动重放以免重复扣费。高分辨率或批量任务建议使用异步端点 [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task)。
+        - **计费与预扣**：按 Highspeed 档位的 **输入文本 Token + 输出图像 Token** 计费。提交时按最大输出与扩写上界预扣额度（余额不足立即返回 `402`），完成后按上游实际返回的 Token 用量多退少补；全部失败不计费。
+        - **不支持流式**：本模型当前仅支持非流式调用，传入 `stream: true` 将返回 `400`。
+
+        ## 不支持的参数
+
+        以下常见图像协议参数在本模型上不适用；传入时不会中断非流式请求（`stream: true` 除外），网关会自动移除并在 `amux.notes` 中记录说明：
+
+        | 参数 | 说明 |
+        |---|---|
+        | `quality` | 本模型无渲染质量档位 |
+        | `background` | 不支持指定透明背景 |
+        | `output_compression` | 不支持手动设置压缩质量 |
+        | `moderation` | 不支持调节内容审核等级 |
+        | `seed` | 不支持固定随机种子 |
+        | `user` | 上游不接收该字段 |
+        | `negative_prompt` | 不支持反向提示词 |
+        | `stream` / `partial_images` | 暂不支持流式预览输出 |
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3-image-highspeed
+                  description: "平台模型 ID。可附加 `:供应商` 后缀（例如 `minimax/minimax-h3-image-highspeed:minimax`）锁定供应商。"
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "文本提示词（最多 32,000 字符）。当 `disable_prompt_enhanced: true` 关闭提示词优化时，官方限制提示词不超过 4,096 Token。"
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "单次生成的图像张数（1–10，默认 `1`）。预扣额度随 `n` 线性增长。"
+                size:
+                  type: string
+                  description: |
+                    精确像素尺寸或 `"auto"`，格式为 `"宽x高"`（例如 `"2720x1536"`、`"4096x4096"`）。
+
+                    约束：总像素须介于 **655,360 – 20,000,000** 之间，宽高比须介于 **1:3 – 3:1** 之间。指定具体 `"宽x高"` 时，**不能**同时传入 `aspect_ratio`、`area` 或 `image_size`（否则返回 `400`）。
+                aspect_ratio:
+                  type: string
+                  description: |
+                    输出宽高比，支持 `"auto"` 或 `"X:Y"` 整数比例（X、Y 均为 1–300 的整数，比值须介于 1:3 – 3:1 之间，常用值如 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`21:9`、`9:21`）。
+
+                    不可与具体像素串 `size` 同时传入。当关闭提示词优化（`disable_prompt_enhanced: true`）时，必须指定具体 `size` 或非 `"auto"` 的固定 `aspect_ratio`。
+                area:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: |
+                    分辨率面积档位（MiniMax 原生字段）：`1K`（约 1 MP）、`2K`（约 4 MP）或 `4K`（默认，约 16.6 MP）。与 `aspect_ratio` 搭配使用，不可与具体像素串 `size` 同时传入。
+
+                    与跨模型别名 `image_size` 等价；两者同时传入时以 `image_size` 为准。
+                image_size:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "分辨率面积档位的跨模型别名，取值与语义同 `area`（`1K` / `2K` / `4K`，默认 `4K`）。同时传入 `image_size` 与 `area` 时以 `image_size` 为准。"
+                output_format:
+                  type: string
+                  enum: [jpeg, jpg, png, webp]
+                  default: jpeg
+                  description: "输出图像格式：`jpeg`（默认）、`png` 或 `webp`（传入 `jpg` 时网关自动归一化为 `jpeg`）。"
+                response_format:
+                  type: string
+                  enum: [url, b64_json]
+                  default: url
+                  description: |
+                    返回形式：`url`（默认，返回平台托管链接）或 `b64_json`（返回 Base64 字符串）。
+
+                    使用 `b64_json` 时受总像素上限约束（`n × 单图面积`）：PNG 不超过 **20,000,000** 像素，JPEG/WebP 不超过 **80,000,000** 像素；超出将直接返回 `400`。
+                disable_prompt_enhanced:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否关闭内置提示词优化（MiniMax 原生字段，默认 `false`，即开启优化）。
+
+                    设为 `true` 时，必须显式传入具体像素 `size` 或非 `"auto"` 的固定 `aspect_ratio`，否则返回 `400`。与跨模型别名 `prompt_extend` 语义相反；两者同时传入时以 `prompt_extend` 为准。
+                prompt_extend:
+                  type: boolean
+                  default: true
+                  description: "是否开启提示词优化的跨模型别名（默认 `true`），等价于 `disable_prompt_enhanced: false`。设为 `false` 时须显式指定 `size` 或固定 `aspect_ratio`。"
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: "是否在输出图像中添加 AIGC 水印标识（MiniMax 原生字段，默认 `false`）。与跨模型别名 `watermark` 等价；同时传入时以 `watermark` 为准。"
+                watermark:
+                  type: boolean
+                  default: false
+                  description: "是否添加 AIGC 水印的跨模型别名（默认 `false`），等价于 `aigc_watermark`。"
+              example:
+                model: minimax/minimax-h3-image-highspeed
+                prompt: A cinematic wide shot of a snowy pine forest at golden hour, warm sunbeams filtering through mist
+                aspect_ratio: '16:9'
+                area: 2K
+
+      responses:
+        '200':
+          description: "图像生成成功（批量请求部分成功时同样返回 `200`，失败项详见 `amux.notes`）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "请求参数不合法（如像素面积或宽高比越界、`size` 与 `aspect_ratio`/`area` 混用、关闭提示词优化但未指定固定尺寸、`b64_json` 超出总像素上限，或传入不支持的 `stream: true`）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "工作区可用余额不足以覆盖本次预扣额度。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "服务暂时不可用或并发队列已满。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/images/edits:
+    post:
+      operationId: createMiniMaxH3ImageHighspeedEdit
+      summary: 基于参考图编辑图像
+      description: |
+        通过 `/v1/images/edits` 同步调用 `minimax/minimax-h3-image-highspeed` 基于 1–16 张参考图执行高速图像编辑与多图融合。
+
+        - **双编码支持**：下方参数表展示与 MiniMax 官方一致的 **`application/json`** 请求格式（通过 `images: [{ "image_url": "..." }]` 传入公网 HTTPS 链接或 Base64 Data URL）；本端点同时兼容 **`multipart/form-data`**（通过 `image` / `image[]` 上传本地文件，可直接复用 OpenAI 官方 SDK）。
+        - **提示词优化恒定开启**：图像编辑模式始终启用提示词优化，**不支持**传入 `disable_prompt_enhanced: true` 或 `prompt_extend: false`（传入将直接返回 `400`）。
+        - **计费与预扣**：除输入文本 Token 与输出图像 Token 外，输入参考图按 Highspeed 档位的 **输入图像 Token** 单独计费。提交时按参考图张数、最大输出与扩写上界预扣额度，完成后按上游实际用量结算并释放差额。
+        - **耗时与异步建议**：4K 或批量编辑仍建议使用异步端点 [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task)。
+
+        ## 不支持的参数
+
+        编辑模式下不支持 `disable_prompt_enhanced: true` / `prompt_extend: false`（直接返回 `400`）与 `stream: true`（直接返回 `400`）。其余常见协议参数（`mask`、`markup`、`input_fidelity`、`quality`、`background`、`output_compression`、`moderation`、`seed`、`user`）传入后不会报错，将被网关移除并记录在 `amux.notes` 中。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt, images]
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3-image-highspeed
+                  description: "平台模型 ID。可附加 `:供应商` 后缀锁定供应商。"
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "图像编辑指令（最多 32,000 字符）。"
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  description: |
+                    参考图列表（必填，1–16 张）。每项为包含 `image_url` 的对象，支持公网 HTTPS 图片链接或 Base64 Data URL（`data:image/jpeg;base64,...` / `png` / `webp`）。
+
+                    限制：单张 Base64 图片建议不超过 25 MiB，全部参考图编码总大小不超过 **60 MiB**（对应上游 64 MiB 请求体上限），超出返回 `400`。若需直接上传二进制文件，可改用 `multipart/form-data` 并以 `image` / `image[]` 字段提交。
+                  items:
+                    type: object
+                    required: [image_url]
+                    description: "单张参考图对象。"
+                    properties:
+                      image_url:
+                        type: string
+                        example: https://example.com/reference.jpg
+                        description: "参考图的公网 HTTPS URL 或 Base64 Data URL（`data:image/...;base64,...`）。"
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "单次生成的图像张数（1–10，默认 `1`）。"
+                size:
+                  type: string
+                  description: "精确像素尺寸或 `\"auto\"`，格式为 `\"宽x高\"`（总像素 655,360 – 20,000,000，宽高比 1:3 – 3:1）。指定具体像素串时不可与 `aspect_ratio`、`area` 或 `image_size` 混用。"
+                aspect_ratio:
+                  type: string
+                  description: "输出宽高比：`\"auto\"` 或 `\"X:Y\"` 整数比例（1–300，比值 1:3 – 3:1）。不可与具体像素串 `size` 同时传入。"
+                area:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "分辨率面积档位（MiniMax 原生字段）：`1K`、`2K` 或 `4K`（默认）。与跨模型别名 `image_size` 等价。"
+                image_size:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "分辨率面积档位的跨模型别名（`1K` / `2K` / `4K`，默认 `4K`）。同时传入 `image_size` 与 `area` 时以 `image_size` 为准。"
+                output_format:
+                  type: string
+                  enum: [jpeg, jpg, png, webp]
+                  default: jpeg
+                  description: "输出图像格式：`jpeg`（默认）、`png` 或 `webp`。"
+                response_format:
+                  type: string
+                  enum: [url, b64_json]
+                  default: url
+                  description: "返回形式：`url`（默认）或 `b64_json`（PNG 总像素 ≤ 20,000,000，JPEG/WebP 总像素 ≤ 80,000,000）。"
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: "是否在输出图像中添加 AIGC 水印标识（MiniMax 原生字段，默认 `false`）。"
+                watermark:
+                  type: boolean
+                  default: false
+                  description: "是否添加 AIGC 水印的跨模型别名（默认 `false`），等价于 `aigc_watermark`。"
+              example:
+                model: minimax/minimax-h3-image-highspeed
+                prompt: Replace the background with a warm sunset beach while keeping the subject unchanged
+                images:
+                  - image_url: https://example.com/reference.jpg
+                area: 2K
+
+      responses:
+        '200':
+          description: "图像编辑成功，返回结构与生成端点一致。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: "请求参数不合法（如缺少参考图、参考图数量或总大小超限、尺寸约束冲突、尝试关闭提示词优化，或传入 `stream: true`）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "工作区可用余额不足以覆盖本次预扣额度。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "服务暂时不可用或并发队列已满。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskMiniMaxH3ImageHighspeed
+      summary: 创建异步图像任务
+      description: |
+        向平台统一异步入口 `/v1/tasks` 提交 `minimax/minimax-h3-image-highspeed` 任务，立即返回任务 `id`，图像在后台执行。高分辨率或大批量生成推荐使用本端点。
+
+        - **不区分生成与编辑**：不传参考图为文生图，传入 `images`（JSON）或 `image` / `image[]`（multipart 文件上传）即为图像编辑，共用同一套参数。
+        - **双编码支持**：下方参数表展示 `application/json` 形态（支持 `images: [{ "image_url": "..." }]`）；如需直接上传本地文件，也可使用 `multipart/form-data` 提交相同字段。
+        - **回调与等待**：支持 `webhook_url` 终态推送、轮询 `GET /v1/tasks/{id}`、请求头 `Prefer: wait=60` 同步等待以及 `Idempotency-Key` 幂等去重，详见[创建任务](/api-reference/models/create-task)。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3-image-highspeed
+                  description: "平台模型 ID。可附加 `:供应商` 后缀锁定供应商。"
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: "文生图提示词或图像编辑指令（最多 32,000 字符）。"
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  description: "可选参考图列表（1–16 张）。省略为文生图，传入为图像编辑。每项需包含公网 HTTPS URL 或 Base64 Data URL；也可改用 `multipart/form-data` 的 `image` / `image[]` 上传文件（两者不可同时传入）。"
+                  items:
+                    type: object
+                    required: [image_url]
+                    description: "单张参考图对象。"
+                    properties:
+                      image_url:
+                        type: string
+                        example: https://example.com/reference.jpg
+                        description: "参考图的公网 HTTPS URL 或 Base64 Data URL。"
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: "单次生成的图像张数（1–10，默认 `1`）。"
+                size:
+                  type: string
+                  description: "精确像素尺寸或 `\"auto\"`（总像素 655,360 – 20,000,000，宽高比 1:3 – 3:1）。指定具体像素串时不可与 `aspect_ratio`、`area` 或 `image_size` 混用。"
+                aspect_ratio:
+                  type: string
+                  description: "输出宽高比：`\"auto\"` 或 `\"X:Y\"` 整数比例（1–300，比值 1:3 – 3:1）。"
+                area:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "分辨率面积档位（`1K` / `2K` / `4K`，默认 `4K`），与 `image_size` 等价。"
+                image_size:
+                  type: string
+                  enum: [1K, 2K, 4K]
+                  default: 4K
+                  description: "分辨率面积档位的跨模型别名（`1K` / `2K` / `4K`，默认 `4K`）。"
+                output_format:
+                  type: string
+                  enum: [jpeg, jpg, png, webp]
+                  default: jpeg
+                  description: "输出图像格式：`jpeg`（默认）、`png` 或 `webp`。"
+                disable_prompt_enhanced:
+                  type: boolean
+                  default: false
+                  description: "是否关闭内置提示词优化（仅文生图支持，默认 `false`）。编辑任务传入 `true` 将返回 `400`；文生图设为 `true` 时须指定具体 `size` 或固定 `aspect_ratio`。"
+                prompt_extend:
+                  type: boolean
+                  default: true
+                  description: "提示词优化开关的跨模型别名（仅文生图支持关闭，默认 `true`）。"
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: "是否添加 AIGC 水印标识（默认 `false`）。"
+                watermark:
+                  type: boolean
+                  default: false
+                  description: "是否添加 AIGC 水印的跨模型别名（默认 `false`）。"
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: "任务进入终态时回调的公网 HTTPS 地址，提交时校验可达性与格式。"
+              example:
+                model: minimax/minimax-h3-image-highspeed
+                prompt: A cinematic wide shot of a snowy pine forest at golden hour, warm sunbeams filtering through mist
+                aspect_ratio: '16:9'
+                area: 2K
+                webhook_url: https://hooks.example.com/amux
+
+      responses:
+        '200':
+          description: "任务在 `Prefer: wait` 窗口内已到达终态，或命中了 `Idempotency-Key` 幂等重放。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '202':
+          description: "任务已受理并完成额度预扣，请使用返回的 `id` 轮询结果或等待 Webhook 回调。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: "请求参数不合法（包括传入不支持的 `stream` 或 `partial_images`）。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: "工作区可用余额不足以覆盖本次预扣额度。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "并发任务队列已满，请按 `Retry-After` 响应头间隔重试。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskMiniMaxH3ImageHighspeed
+      summary: 查询异步图像任务
+      description: |
+        按任务 ID 查询 `minimax/minimax-h3-image-highspeed` 异步任务的状态、输出图像链接、Token 用量与实际费用。无论任务处于进行中还是终态，HTTP 状态码均为 `200`，请以响应体的 `status` 字段为准。
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: '{id}'
+          description: "提交任务时返回的任务唯一标识。"
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: "成功返回任务当前视图；进入终态后携带 `usage` 与 `cost`，成功时携带 `output.images`。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: "未找到该任务 ID，或任务不属于当前工作区。"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

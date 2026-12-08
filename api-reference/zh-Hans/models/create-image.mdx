@@ -1,0 +1,71 @@
+---
+title: Create image
+description: OpenAI Images 兼容文生图端点，支持使用官方 SDK 直接调用。
+updatedAt: '2026-09-01'
+section: 模型端点
+group: OpenAI 兼容
+order: 13
+method: POST
+openapi: 'gateway.yaml#createImage'
+---
+
+兼容 OpenAI Images 协议的文生图端点。使用 OpenAI 官方 SDK 时，将 `base_url` 与 API 密钥指向 Amux AI 即可直接调用。
+
+下表列出本端点的请求参数、取值范围与前置条件。
+
+<Operation />
+
+## 支持的模型与参数差异
+
+本端点当前支持十个模型：`gpt-image-2.6-flare`、`gpt-image-2.6-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2`、`gpt-image-1.5`、`x-ai/grok-imagine-image-2.0`、`x-ai/grok-imagine-image-quality`、`minimax/minimax-h3-image` 与 `minimax/minimax-h3-image-highspeed`。
+
+> **注意**：上方参数面板展示的是本端点的协议并集，不同厂商及代际模型的参数范围存在差异。例如 OpenAI 系列模型通过像素字符串 `size` 指定尺寸；xAI 系列模型使用 `aspect_ratio` + `image_size` 且**不接受 `size` 参数**；MiniMax H3 Image 系列同时支持 `size`（最高 20MP）与 `aspect_ratio` + `area` / `image_size`（默认 `4K`，二者互斥），并支持 `disable_prompt_enhanced` / `prompt_extend` 与 `aigc_watermark` / `watermark`；`svg` / `gif` 输出、`frame_count`、`frame_duration_ms` 与 `complexity` 仅适用于 GPT-Image-2.6 系列。
+
+`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 的请求参数完全一致，区别仅在于生成延迟与图像质量倾向；`minimax/minimax-h3-image` 与 `minimax/minimax-h3-image-highspeed` 的请求参数亦完全一致，区别在于生成速度与单价档位。
+
+| 能力 / 参数 | gpt-image-2.6（flare / sunburst） | gpt-image-2.5（flare / sunburst） | gpt-image-2 | gpt-image-1.5 | grok-imagine-image-2.0 | grok-imagine-image-quality | minimax-h3-image（标准 / highspeed） |
+|---|---|---|---|---|---|---|---|
+| 尺寸参数 | 标准档位及任意合法像素尺寸（最高 4K） | 同左 | 同左 | 仅支持 `1024x1024`、`1536x1024`、`1024x1536`、`auto` | `aspect_ratio` + `image_size`（`1K` / `2K`） | 同左 | `size`（0.65–20MP）或 `aspect_ratio` + `area`/`image_size`（`1K`/`2K`/`4K`，默认 `4K`，互斥） |
+| `quality` | `low` / `medium` / `high` / `xhigh` / `max` / `auto` | 同左 | `low` / `medium` / `high` / `auto` | 同 gpt-image-2 | `low` / `medium` / `auto` | 不支持 | 不支持 |
+| `complexity` | `low` / `medium` / `high`（默认 `high`） | 不支持 | 不支持 | 不支持 | 不支持 | 不支持 | 不支持 |
+| `output_format` | `png` / `jpeg` / `webp` / `svg` / `gif`（渠道差异见专属文档） | `png` / `jpeg` / `webp` | 同左 | 同左 | `png` / `jpeg` / `webp` | 同左 | `jpeg`（默认）/ `png` / `webp` |
+| `input_fidelity` | 不支持 | 不支持 | 不支持 | 支持 | — | — | 不支持 |
+| 流式输出 | `openai` 支持（`amux-special` / `adobe` 暂不支持） | 支持 | 支持 | 支持 | 不支持 | 不支持 | 不支持 |
+| 文本输出 token | 无 | 无 | 无 | 有（内部推理 token，按输出文本单价计费） | 无 | 无 | 无（扩写提示词计入输入文本 token） |
+
+`quality` 的 `xhigh` 与 `max` 档位仅适用于 GPT-Image-2.5 / 2.6 系列，传给 `gpt-image-2` 或 `gpt-image-1.5` 将由上游拒绝。
+
+针对单一模型接入时，建议直接查阅对应的模型专属文档：
+[gpt-image-2.6-flare](/api-reference/images/gpt-image-2-6-flare-create) ·
+[gpt-image-2.6-sunburst](/api-reference/images/gpt-image-2-6-sunburst-create) ·
+[gpt-image-2.5-flare](/api-reference/images/gpt-image-2-5-flare-create) ·
+[gpt-image-2.5-sunburst](/api-reference/images/gpt-image-2-5-sunburst-create) ·
+[gpt-image-2](/api-reference/images/gpt-image-2-create) ·
+[gpt-image-1.5](/api-reference/images/gpt-image-1-5-create) ·
+[grok-imagine-image-2.0](/api-reference/images/grok-imagine-image-2-0-create) ·
+[grok-imagine-image-quality](/api-reference/images/grok-imagine-image-quality-create) ·
+[minimax-h3-image](/api-reference/images/minimax-h3-image-create) ·
+[minimax-h3-image-highspeed](/api-reference/images/minimax-h3-image-highspeed-create)。
+
+## 产物存储与额度预留
+
+- **产物托管与有效期**：生成的图像会自动转存并提供在响应的 `amux.images` 字段中。产物链接具有时效性，系统会定期清理过期文件（过期后返回 `404`），如需长期保存请及时下载。
+- **提交时额度预留**：提交请求时按用量上界预留额度，生成完成后按实际用量结算并释放差额；若可用余额不足以覆盖预留金额，请求将立即返回 `402` 错误。
+
+## 流式输出
+
+设置 `stream: true` 时按 SSE 格式返回事件流，事件结构与 OpenAI 官方协议一致：依次推送若干 `image_generation.partial_image` 预览事件，最后推送携带最终图像与 `usage` 的 `image_generation.completed` 事件。
+
+流式调用包含两项限制：
+
+- **`n` 必须为 `1`**（流式事件结构不包含多图序号字段）。
+- **仅路由至支持流式的供应商**：若当前无支持流式的可用供应商，网关将直接返回错误，不会静默降级为非流式调用。
+
+## 不支持与过滤的参数
+
+- `response_format`（GPT-Image 固定返回 base64）、`style`（DALL·E 专用参数）与 `seed` 不受支持；传入时将被网关移除并记录于响应的 `amux.notes` 中。
+- 图像端点不启用未知字段透传，未在参数面板定义的字段不会转发至上游。
+
+## 错误处理
+
+错误响应遵循 OpenAI 标准错误结构，`type` 枚举值与重试策略见[错误与重试](/api-reference/errors)。

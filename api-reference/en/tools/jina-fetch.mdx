@@ -1,0 +1,39 @@
+---
+title: Jina Fetch
+description: Specifications, engine options, and API examples for Jina Fetch (jina/jina-fetch).
+updatedAt: '2026-11-22'
+section: Tools
+group: Jina AI
+order: 241
+method: POST
+openapi: 'models-jina-fetch.yaml#toolFetchJina'
+source:
+  locale: zh-Hans
+  hash: 'sha256:3e8bf04c1f79afe0'
+---
+
+Jina Fetch (backed by `https://r.jina.ai/`) converts any public web page or document URL into clean Markdown, plain text, or HTML, supporting headless browser rendering, CSS selectors, screenshots, and enhanced `readerlm-v2` / `jina-ocr-v1` extraction modes.
+
+Invoke it via [Web Fetch](/api-reference/models/tools-fetch) (`POST /v1/tools/fetch`) using `Authorization: Bearer <key>`.
+
+## Tool specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-fetch` |
+| Aliases | `jina-fetch`, `jina-ai/jina-fetch` |
+| Engines | `direct`, `browser`, `cf-browser-rendering`, `readerlm-v2` |
+| Output modes | `markdown`, `html`, `text`, `screenshot`, `pageshot`, `readerlm-v2`, `jina-ocr-v1` |
+| Billing | Billed by Jina’s final scaled token count (`usage.total_tokens` / `scaled_tokens`); see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+- Standard fetches are billed by extracted output tokens. Specialized modes such as `respond_with: "readerlm-v2"`, `"screenshot"`, or `"jina-ocr-v1"` report their multiplier- and floor-adjusted count in `usage.scaled_tokens` (equal to `usage.total_tokens`), which is used directly for billing.
+- For client-rendered SPAs, combine `engine: "browser"` with `wait_for_selector`; for static pages, `engine: "direct"` minimizes latency.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Invalid URLs, non-HTTP(S) schemes, or embedded credentials return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

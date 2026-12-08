@@ -1,0 +1,50 @@
+---
+title: Retrieve task
+description: '通过统一任务查询端点 /v1/tasks/{id} 获取 sandai/magi-2 任务状态、视频直链、实际用量与结算费用。'
+updatedAt: '2026-12-02'
+section: 视频
+group: Sand.ai
+subgroup: MAGI-2
+order: 148
+method: GET
+openapi: 'models-magi-2.yaml#getTaskMagi2'
+---
+
+按 Amux AI 统一任务结构查询 `sandai/magi-2` 的执行状态、1080p MP4 视频下载链接、实际输出秒数与结算费用。
+
+<Operation />
+
+## 任务状态与计费
+
+任务进行中与进入终态后均返回 HTTP `200`，通过 `status` 字段判断任务阶段：
+
+| `status` | 含义 | 计费说明 |
+|---|---|---|
+| `queued` | 排队中 | 额度已预留 |
+| `running` | 正在生成 | 额度已预留 |
+| `succeeded` | 生成完成，视频直链位于 `output.videos[0].url` | 按实际输出秒数结算 |
+| `failed` | 任务失败，详情位于 `error` | 不计费，预留额度自动释放 |
+| `canceled` | 任务已取消 | 已进入上游执行后取消仍可能产生费用 |
+| `expired` | 超时未完成且无可用产物 | 不计费，预留额度自动释放 |
+
+## 用量与结算费用
+
+- `usage.output_video_seconds` 记录本次成片的计费秒数；`input_tokens`、`output_tokens` 与 `total_tokens` 恒为 `0`。
+- `cost` 为本次任务实际结算费用（美元字符串），失败或过期时为 `'0'`。
+- 开启音频或附加参考图片 / 视频 / 音频均不产生额外计费项。
+
+## 请求规范化说明（`notes`）
+
+当网关替请求补全缺失的必填默认值，或忽略不适用于 `sandai/magi-2` 的方舟扩展参数（如 `watermark`、`output_format`）时，会在 `notes` 数组中逐条列出，例如：
+
+```
+defaulted duration to 5s: Sand.ai MAGI-2 requires an explicit duration
+defaulted aspect_ratio to 16:9: Sand.ai MAGI-2 requires an explicit aspect ratio
+```
+
+若请求参数完整且未发生改写，`notes` 字段将省略。
+
+## 产物结构与链接有效期
+
+- `output.videos[].url` 为 Amux AI 托管转存并签发的 MP4 直链，可直接播放或下载（无需额外鉴权头）；链接具有时效性，如需长期留存请及时转存至自有存储。
+- `output.images` 为兼容统一任务结构始终返回空数组，不代表任务模态为图像。

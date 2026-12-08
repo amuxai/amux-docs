@@ -1,0 +1,546 @@
+# Sand.ai MAGI-2 模型专属接口规范（简体中文）
+#
+# 路径与 gateway.yaml 中的协议级端点一致，参数范围按 sandai/magi-2 实际开放能力收窄。
+# 与 ../en/ 下同名文件结构保持完全一致（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Sand.ai MAGI-2 模型专属接口规范，定义该模型实际支持的请求参数与响应结构。
+
+servers:
+  # 网关域名占位符，站点渲染时替换为实际网关地址。
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: API 密钥（Bearer Token）。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1VD9E8WRYVBR7ES10SNQQQT
+          description: |
+            Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。`expired` 表示任务超时未完成且无法获取结果，此类任务不计费，预留额度自动释放。
+        model:
+          type: string
+          example: sandai/magi-2
+          description: |
+            本次任务使用的模型名称，原样回显请求中传入的值。
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            任务创建时间（ISO 8601 格式）。
+        updated_at:
+          type: string
+          format: date-time
+          description: |
+            任务状态最后更新时间（ISO 8601 格式）。终态任务对应完成或回调投递更新时间。
+        resolution:
+          type: string
+          example: 1080p
+          description: |
+            视频分辨率档位，当前固定为 `1080p`。
+        duration:
+          type: number
+          example: 5
+          description: |
+            视频时长（秒）。任务完成前为请求时长（未指定时默认 `5`），完成后为结算视频秒数。
+        aspect_ratio:
+          type: string
+          example: '16:9'
+          description: |
+            画面宽高比。任务完成前为请求值（未指定时默认 `'16:9'`），完成后为实际输出比例。
+        output:
+          type: object
+          description: |
+            生成结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                图像结果列表。本模型仅生成视频，该数组恒为空，为兼容统一任务结构始终保留。
+              items:
+                type: object
+                description: |
+                  单张图像产物对象（视频模型下该数组恒为空）。
+            videos:
+              type: array
+              description: |
+                生成的视频结果列表。
+              items:
+                type: object
+                description: |
+                  单个视频结果对象。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      结果序号，从 `0` 开始。
+                  url:
+                    type: string
+                    description: |
+                      1080p MP4 视频下载链接（由 Amux AI 托管转存并签发，可直接访问，无需额外鉴权头）。链接具有时效性，如需长期保存请及时下载。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在任务处于终态时返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                输入 Token 数量，视频生成任务恒为 `0`。
+            output_tokens:
+              type: integer
+              description: |
+                输出 Token 数量，视频生成任务恒为 `0`。
+            total_tokens:
+              type: integer
+              description: |
+                总 Token 数量，视频生成任务恒为 `0`。
+            output_video_seconds:
+              type: number
+              description: |
+                实际输出视频秒数，作为按秒计费的结算依据。
+        cost:
+          type: string
+          example: '0.40'
+          description: |
+            本次任务实际结算费用（美元）。任务失败或过期时为 `'0'`。
+        notes:
+          type: array
+          description: |
+            请求参数规范化说明列表，仅在网关自动填充缺失默认值（如省略 `duration` 或 `aspect_ratio`）或忽略不适用的扩展字段时返回。
+          items:
+            type: string
+            description: |
+              单条参数处理说明。
+        error:
+          type: object
+          description: |
+            错误信息，仅在 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因说明。
+            code:
+              type: string
+              description: |
+                错误分类码。
+
+    SandaiVideoTask:
+      type: object
+      description: |
+        Sand.ai 原生 v2 视频生成任务响应对象（`GET /v2/generations/{id}`），五个顶层字段始终齐全。
+      properties:
+        id:
+          type: string
+          example: task_01M1VD9E8WRYVBR7ES10SNQQQT
+          description: |
+            提交任务时返回的 Amux AI 任务 ID。
+        status:
+          type: string
+          enum: [queued, processing, succeeded, failed, canceled]
+          description: |
+            当前任务状态。`succeeded`、`failed` 与 `canceled`（单 `l` 拼写）为终态，到达终态后即可停止轮询。
+        output:
+          type: object
+          nullable: true
+          description: |
+            生成的视频产物对象（仅在 `status` 为 `succeeded` 时非空，其余状态为 `null`）。
+          properties:
+            videoUrl:
+              type: string
+              description: |
+                生成的 1080p MP4 视频下载链接（由 Amux AI 托管转存并签发，可直接访问）。
+            urlExpiresAt:
+              type: string
+              format: date-time
+              description: |
+                下载链接的 ISO-8601 过期时间。
+        error:
+          type: object
+          nullable: true
+          description: |
+            错误信息对象（仅在 `status` 为 `failed` 时非空，其余状态为 `null`）。
+          properties:
+            code:
+              type: string
+              description: |
+                错误码。
+            message:
+              type: string
+              description: |
+                错误原因描述。
+        createdAt:
+          type: string
+          format: date-time
+          description: |
+            任务创建时间的 ISO-8601 UTC 时间戳。
+
+    Error:
+      type: object
+      description: |
+        与当前调用协议一致的标准错误响应结构。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: |
+                错误类型码。
+            message:
+              type: string
+              example: '"duration" must be an integer between 4 and 30 seconds on Sand.ai MAGI-2, got 3.'
+              description: |
+                错误原因描述。
+
+paths:
+  /v2/generations:
+    post:
+      operationId: videoMagi2
+      summary: 创建视频生成任务（Sand.ai 原生 v2）
+      description: |
+        使用 Sand.ai 原生 v2 请求结构（`parts[]` 与驼峰参数）提交 `sandai/magi-2` 异步视频生成任务。现有 Sand.ai v2 客户端只需将 `base_url` 指向网关地址即可直接调用。
+
+        提交成功立即返回 HTTP `202 Accepted` 与 Amux AI 任务 ID（`id`）。
+
+        ## 关键约束
+
+        1. **文本提示词必填**：`parts[]` 必须包含恰一条非空 `type: "text"` 项（最多 15,000 Unicode 字符）；
+        2. **仅支持文生视频与多模态参考**：支持 `reference_image`（≤ 10 张）、`reference_video`（≤ 5 段，单段 2–30 秒）、`reference_audio`（≤ 5 段），总素材 ≤ 20 项；**不支持 `first_frame` / `last_frame` 首尾帧**；
+        3. **素材链接要求**：仅接受公网可直接访问的 `https://` URL（≤ 8,192 字符，无需登录或额外请求头）；不支持 `assetId`、`asset://`、`http://` 或 Base64 Data URL；
+        4. **当前不支持的参数**：不支持提示词增强（`enhancePrompt`）与固定种子（`seed >= 0`），传入将直接返回 HTTP `400`。
+      security:
+        - bearer: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+          description: |
+            可选幂等键（按工作区隔离）。使用相同键重试提交会直接返回原任务 ID，避免超时重放重复创建任务。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, parts]
+              example:
+                model: sandai/magi-2
+                parts:
+                  - type: text
+                    text: Ocean waves crashing onto volcanic rocks at golden hour, cinematic camera pan
+                duration: 5
+                aspectRatio: '16:9'
+                resolution: 1080p
+                generateAudio: true
+              properties:
+                model:
+                  type: string
+                  example: sandai/magi-2
+                  description: |
+                    模型 ID，可传 `sandai/magi-2` 或 `magi-2`（大小写不敏感）。
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 21
+                  description: |
+                    有序输入分片列表（1–21 项）：必须包含恰一条非空 `text` 项，以及可选的多模态参考素材（`reference_image` ≤ 10、`reference_video` ≤ 5、`reference_audio` ≤ 5）。不支持 `first_frame` / `last_frame`。
+                  items:
+                    type: object
+                    required: [type]
+                    properties:
+                      type:
+                        type: string
+                        enum: [text, reference_image, reference_video, reference_audio]
+                        description: |
+                          分片类型。提示词中可按同类素材出现顺序使用 `@Image1`、`@Video1`、`@Audio1` 进行指代。
+                      text:
+                        type: string
+                        description: |
+                          提示词文本（`type: "text"` 时必填，非空，最多 15,000 Unicode 字符）。
+                      image:
+                        type: object
+                        description: |
+                          参考图片对象（`type: "reference_image"` 时必填）。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可直接读取的 HTTPS 图片地址（≤ 8,192 字符，不支持 `assetId` / `asset://`）。
+                      video:
+                        type: object
+                        description: |
+                          参考视频对象（`type: "reference_video"` 时必填，单段时长须为 2–30 秒）。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可直接读取的 HTTPS 视频地址（≤ 8,192 字符，单段 2–30 秒）。
+                      audio:
+                        type: object
+                        description: |
+                          参考音频对象（`type: "reference_audio"` 时必填）。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可直接读取的 HTTPS 音频地址（≤ 8,192 字符）。
+                duration:
+                  type: integer
+                  minimum: 4
+                  maximum: 30
+                  default: 5
+                  description: |
+                    输出视频时长（整数秒，`4`–`30`；不支持智能时长 `-1`）。未传入时网关默认填充 `5` 并在任务 `notes` 中记录。
+                aspectRatio:
+                  type: string
+                  enum: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
+                  default: '16:9'
+                  description: |
+                    输出画面宽高比（不支持 `adaptive`）。未传入时网关默认填充 `'16:9'` 并在任务 `notes` 中记录。
+                resolution:
+                  type: string
+                  enum: [1080p]
+                  default: 1080p
+                  description: |
+                    输出分辨率档位，当前固定仅支持 `1080p`。
+                generateAudio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否同步生成原生人声、音效与配乐，默认 `true`（不额外加价）。
+                seed:
+                  type: integer
+                  enum: [-1]
+                  description: |
+                    随机种子。当前仅支持省略或传入 `-1`（随机种子）；传入固定种子（`seed >= 0`）将返回 HTTP `400`。
+                webhook_url:
+                  type: string
+                  description: |
+                    可选的 Amux AI 异步回调通知地址，任务进入终态时发送带签名的 POST 通知。必须为公网可访问的 HTTPS URL。
+      responses:
+        '202':
+          description: 任务已受理，返回 Amux AI 任务 ID。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: task_01M1VD9E8WRYVBR7ES10SNQQQT
+                    description: |
+                      Amux AI 任务 ID，可用于 `GET /v2/generations/{id}`、`GET /api/v3/contents/generations/tasks/{id}` 与 `GET /v1/tasks/{id}`。
+        '400':
+          description: 请求参数非法、包含不支持的参数（如 `enhancePrompt`、固定 `seed`、`first_frame` / `last_frame`、`assetId`、`http://` 链接）或缺少文本提示词。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v2/generations/{id}:
+    get:
+      operationId: videoTaskMagi2
+      summary: 查询视频生成任务（Sand.ai 原生 v2）
+      description: |
+        按 Sand.ai 原生 v2 响应结构（`{ id, status, output, error, createdAt }`）查询 `sandai/magi-2` 任务状态与成片链接，响应携带 `Cache-Control: no-store`。本端点与 `GET /v1/tasks/{id}` 读取同一任务记录；如需查询实际结算秒数与费用（`cost`），请调用 `GET /v1/tasks/{id}`。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 创建任务时返回的 Amux AI 任务 ID。
+      responses:
+        '200':
+          description: 返回任务当前状态（进行中与终态均返回 HTTP 200，状态见 `status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SandaiVideoTask' }
+        '404':
+          description: 任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskMagi2
+      summary: 创建视频生成任务（Amux Tasks 统一格式）
+      description: |
+        通过统一异步任务接口提交 `sandai/magi-2` 视频生成任务，请求体采用顶层平铺结构（`prompt`、`media` 与控制参数均位于顶层）。
+
+        本端点与 Sand.ai 原生 v2、火山方舟兼容端点的路由、计费与额度预留规则完全一致，通过 `GET /v1/tasks/{id}` 查询时额外返回标准化 `usage.output_video_seconds` 与结算费用 `cost`。
+      security:
+        - bearer: []
+      parameters:
+        - name: Prefer
+          in: header
+          required: false
+          schema: { type: string, example: wait=60 }
+          description: |
+            同步等待偏好（`wait=N`，上限 `90` 秒）。若任务在等待窗口内到达终态则直接返回 `200` 及完整任务对象；超时未完成则返回 `202`。
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+          description: |
+            幂等键（按工作区隔离）。相同键重试不会重复创建任务或重复冻结额度。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              example:
+                model: sandai/magi-2
+                prompt: Ocean waves crashing onto volcanic rocks at golden hour, cinematic camera pan
+                duration: 5
+                aspect_ratio: '16:9'
+                resolution: 1080p
+                audio: true
+              properties:
+                model:
+                  type: string
+                  example: sandai/magi-2
+                  description: |
+                    模型 ID，可传 `sandai/magi-2` 或 `magi-2`（大小写不敏感）。
+                prompt:
+                  type: string
+                  description: |
+                    视频内容文本描述（必填，非空，最多 15,000 Unicode 字符）。可使用 `@Image1`、`@Video1`、`@Audio1` 指代 `media[]` 中的同类参考素材。
+                media:
+                  type: array
+                  maxItems: 20
+                  description: |
+                    可选多模态参考素材列表（最多 20 项）：支持 `reference_image`（≤ 10 张）、`reference_video`（≤ 5 段，单段 2–30 秒）、`reference_audio`（≤ 5 段）。不支持 `first_frame` / `last_frame`，且仅接受公网可直接读取的 HTTPS URL（≤ 8,192 字符）。
+                  items:
+                    type: object
+                    required: [type, url]
+                    properties:
+                      type:
+                        type: string
+                        enum: [reference_image, reference_video, reference_audio]
+                        description: |
+                          素材用途角色。
+                      url:
+                        type: string
+                        description: |
+                          公网可直接读取的 HTTPS 素材地址（≤ 8,192 字符，不支持 `asset://` 或 `http://`）。
+                duration:
+                  type: integer
+                  minimum: 4
+                  maximum: 30
+                  default: 5
+                  description: |
+                    输出视频秒数，取值范围 `4`–`30` 的整数（不支持 `-1` 智能时长）。未传入时网关默认填充 `5` 并在任务 `notes` 中记录。
+                aspect_ratio:
+                  type: string
+                  enum: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
+                  default: '16:9'
+                  description: |
+                    输出画面宽高比（不支持 `adaptive`）。未传入时网关默认填充 `'16:9'` 并在任务 `notes` 中记录。
+                resolution:
+                  type: string
+                  enum: [1080p]
+                  default: 1080p
+                  description: |
+                    输出视频分辨率档位，当前固定仅支持 `1080p`。
+                audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否同步生成原生音轨（人声、音效与配乐），默认 `true`（不额外加价）。
+                seed:
+                  type: integer
+                  enum: [-1]
+                  description: |
+                    随机种子。当前仅支持省略或传入 `-1`（随机种子）；传入固定种子（`seed >= 0`）将返回 HTTP `400`。
+                webhook_url:
+                  type: string
+                  description: |
+                    任务进入终态后的回调通知地址，必须为公网可访问的 HTTPS URL。
+      responses:
+        '202':
+          description: 任务已创建，请使用 `id` 调用 `GET /v1/tasks/{id}` 轮询结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: 请求参数无效、缺少文本提示词或包含本模型不支持的参数与素材角色。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskMagi2
+      summary: 查询任务（Amux Tasks 统一格式）
+      description: |
+        按统一任务结构查询 `sandai/magi-2` 任务状态、视频下载链接、实际输出秒数与结算费用（进行中与已完成均返回 HTTP 200，状态见 `status`）。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 创建任务时返回的 Amux AI 任务 ID。
+      responses:
+        '200':
+          description: 返回任务当前状态（见 `status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: 任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

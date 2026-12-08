@@ -1,0 +1,193 @@
+---
+title: Claude Code
+seoTitle: 'Claude Code 配置自定义 API 与任意模型教程'
+description: 通过环境变量将 Claude Code 接入 Amux AI，即可在其中调用支持 Anthropic 协议的任意模型。
+updatedAt: '2026-11-12'
+group: 最佳实践
+order: 10
+icon: claudecode
+---
+
+在 Claude Code 中使用自定义 API 或非 Claude 模型，需配置三个环境变量：将 `ANTHROPIC_BASE_URL` 设为 `https://{{GATEWAY_HOST}}`，将 `ANTHROPIC_AUTH_TOKEN` 设为你的 Amux AI 密钥，并将 `ANTHROPIC_API_KEY` 置空。完成配置后，可通过 `ANTHROPIC_MODEL` 指定 Claude、GPT、DeepSeek 等支持 Anthropic 协议的模型。
+
+Claude Code 使用 Anthropic Messages 协议，Amux AI 对该协议提供原生兼容。接入后，除 Claude 系列外，亦可调用其他支持 Anthropic 协议路径的模型。
+
+## 推荐：使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 Claude Code。添加供应商并填入 Base URL `https://{{GATEWAY_HOST}}` 后，即可通过界面配置三档模型映射。
+
+**Claude Code 支持热切换**：在 CC Switch 中切换配置后，当前会话会立即生效，无需重启终端。
+
+下文为手动配置步骤。
+
+## 一、安装 Claude Code
+
+官方已不再推荐使用 npm / pnpm 安装，请改用原生安装脚本：
+
+```bash
+# macOS / Linux / WSL
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Homebrew
+brew install --cask claude-code
+```
+
+```powershell
+# Windows PowerShell
+irm https://claude.ai/install.ps1 | iex
+```
+
+如之前通过 npm 安装，可执行 `claude install` 迁移至原生版本。安装完成后运行 `claude doctor` 检查环境状态。
+
+## 二、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+## 三、配置环境变量
+
+### macOS / Linux / WSL
+
+<ToolSnippet id="claude-code" models={[]} />
+
+建议将上述配置写入 `~/.zshrc` 或 `~/.bashrc`，以持久化生效。
+
+### Windows PowerShell
+
+<ToolSnippet id="claude-code" variant="powershell" models={[]} />
+
+如需持久化生效，请写入 PowerShell 配置文件（`$PROFILE`）。
+
+### 环境变量说明
+
+| 变量 | 说明 |
+|---|---|
+| `ANTHROPIC_BASE_URL` | 接口地址。**不得包含 `/v1`**，客户端会自动追加 `/v1/messages` |
+| `ANTHROPIC_AUTH_TOKEN` | 你的 Amux AI 密钥 |
+| `ANTHROPIC_API_KEY` | **必须置空**。若同时存在，Claude Code 会优先使用该变量，导致请求携带无效密钥并触发鉴权失败 |
+
+### 可选优化配置
+
+```bash
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export API_TIMEOUT_MS=600000
+```
+
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`：关闭与推理无关的非必要网络请求
+- `API_TIMEOUT_MS`：延长请求超时阈值。默认超时对于长上下文与强推理模型较短，适当调大可避免等待首字输出时提前超时
+
+## 四、启动
+
+打开一个**新终端**使刚写入的环境变量生效，随后进入项目目录启动：
+
+```bash
+cd my-project
+claude
+```
+
+## 五、验证
+
+在 Claude Code 中执行：
+
+```
+/status
+```
+
+重点核对两项输出：鉴权方式应显示为 auth token（而非官方账号登录），base URL 应为 `https://{{GATEWAY_HOST}}`。若显示不符，请确认已打开新终端并正确加载环境变量。
+
+## 选择模型
+
+```bash
+export ANTHROPIC_MODEL=anthropic/claude-opus-5
+```
+
+也可以分别为三个模型档位指定默认模型，由 Claude Code 按任务复杂度自动选择：
+
+```bash
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=anthropic/claude-haiku-4-5
+export ANTHROPIC_DEFAULT_SONNET_MODEL=anthropic/claude-sonnet-5
+export ANTHROPIC_DEFAULT_OPUS_MODEL=anthropic/claude-opus-5
+```
+
+**各档位不限于 Claude 模型。** 协议与模型相互独立，`openai/gpt-5.6`、`deepseek/deepseek-v3.2` 等均可正常运行，前提是目标模型须支持 Anthropic 协议（以模型详情页为准）。
+
+启动后可通过 `/model` 命令随时切换模型。
+
+### 锁定供应商或指定路由策略
+
+同一模型通常由多家供应商提供，价格与延迟存在差异。如需锁定特定供应商，可在模型 ID 后添加冒号及供应商标识：
+
+```bash
+export ANTHROPIC_MODEL=anthropic/claude-opus-5:anthropic
+```
+
+未锁定供应商时，可使用 `@` 后缀指定本次请求的路由策略，例如 `:@price`（价格优先）或 `:@latency`（延迟优先）。完整语法见 [API 参考](/api-reference#模型标识)。
+
+## 常见问题
+
+### Claude Code 能否使用 GPT、DeepSeek 等非 Claude 模型？
+
+可以。Claude Code 仅要求服务端兼容 Anthropic Messages 协议，与模型厂商无关。将 `ANTHROPIC_MODEL` 或三档模型变量设为对应的规范模型 ID（例如 `openai/gpt-5.6`）即可。目标模型须支持 Anthropic 协议（以模型详情页为准）。
+
+### 是否需要 Anthropic 账号或 Claude 订阅？
+
+不需要。接入仅需 Amux AI 密钥，费用按实际用量从 Amux AI 账户余额中扣除，定价以模型页公示为准。已有的 Claude 订阅不受影响，可在 [CC Switch](/integrations/cc-switch) 中与 Amux AI 配置并存并随时切换。
+
+### 与官方 API 相比价格如何？
+
+同一模型通常由多家供应商提供，各供应商定价均在[模型目录](/models)中公开列出，多数低于官方定价。如对输出质量有严格要求，可在密钥或账户设置中将货源范围设为「仅官方质量层」，详见[供应商与货源层级](/docs/providers)。
+
+### 切换模型是否需要重启 Claude Code？
+
+不需要。运行期间可直接使用 `/model` 切换模型；通过 CC Switch 切换供应商时，当前会话同样立即生效。
+
+## 故障排查
+
+### 返回 404 错误
+
+`ANTHROPIC_BASE_URL` 误包含了 `/v1`。Claude Code 会自动追加 `/v1/messages`，导致请求路径变为 `/v1/v1/messages`。移除末尾的 `/v1` 即可。
+
+### 鉴权失败
+
+请按顺序排查：
+
+1. 确认 `ANTHROPIC_API_KEY` 已置空，该变量优先级高于 `ANTHROPIC_AUTH_TOKEN`
+2. 确认密钥复制完整，无首尾空格或换行符
+3. 确认密钥在控制台中处于启用状态，且工作区余额充足
+
+```bash
+echo $ANTHROPIC_BASE_URL
+echo $ANTHROPIC_AUTH_TOKEN
+```
+
+### 从其他平台切换后行为异常
+
+Claude Code 会缓存历史登录凭据。请清理 `~/.claude/` 目录下的凭据缓存后重新启动，再使用 `/status` 核对状态。
+
+### 模型不可用
+
+模型 ID 必须包含厂商前缀（例如 `anthropic/claude-opus-5`，而非 `claude-opus-5`）。此外，**并非所有模型均支持全部协议**，目标模型须支持 Anthropic 协议（以模型详情页为准）。调用不支持的协议组合会返回明确错误，不会静默降级。
+
+### Windows 提示找不到 `claude` 命令
+
+若此前通过 npm 安装，npm 全局目录可能未加入 `PATH`。建议改用上文的原生安装脚本，或将 `npm config get prefix` 输出的路径添加至系统 `PATH`。
+
+### PowerShell 禁止运行脚本
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+`RemoteSigned` 策略仅要求远程下载的脚本具备数字签名，允许运行本地脚本，安全性高于 `Unrestricted`。
+
+### PowerShell Profile 中的环境变量未生效
+
+```powershell
+Test-Path $PROFILE   # 检查文件是否存在
+Get-Content $PROFILE # 检查文件内容
+```
+
+若 Profile 文件采用非 UTF-8 编码保存，非 ASCII 字符或中文注释可能导致文件解析失败并被静默跳过。请将其保存为 UTF-8 编码。
+
+### 响应缓慢或超时
+
+长上下文与强推理模型的首字延迟（TTFT）较高。请适当调大 `API_TIMEOUT_MS`，或切换至响应更快的模型档位；也可通过 `:@latency` 后缀优先路由至低延迟供应商。

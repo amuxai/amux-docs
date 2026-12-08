@@ -1,0 +1,24 @@
+---
+title: Web Fetch
+description: 统一网页抓取与正文提取端点，将目标 URL 转换为适配大模型的干净 Markdown 或结构化内容。
+updatedAt: '2026-11-22'
+section: 模型端点
+group: Amux Tools
+order: 86
+method: POST
+openapi: 'gateway.yaml#toolFetch'
+---
+
+统一的同步网页抓取与正文提取端点，按 `model` 字段路由至对应抓取引擎（当前支持 [Jina Fetch](/api-reference/tools/jina-fetch) 与 [DeepSeek Fetch](/api-reference/tools/deepseek-fetch)），输出清洗后的 Markdown 文本、元信息及计费用量。
+
+<Operation />
+
+## 协议特性说明
+
+- **安全 URL 校验**：仅接受合法的 `http://` 与 `https://` URL，拒绝内嵌账密凭据（`user:pass@host`）或非 HTTP 协议。
+- **高阶能力白名单翻译**：支持通过 JSON 字段控制抓取引擎（`engine`）、输出形态（`respond_with`）、CSS 选择器与缓存开关，由网关安全转换为对应上游参数。
+- **同步非流式**：不支持 `stream: true`；单次响应体上限 24 MB。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。非法 URL、不支持的协议或模型类型不匹配均返回 `400 invalid_request`。完整错误类型见[错误与重试](/api-reference/errors)。

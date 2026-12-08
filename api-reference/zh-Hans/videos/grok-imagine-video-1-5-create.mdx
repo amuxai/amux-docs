@@ -1,0 +1,53 @@
+---
+title: Create video
+description: '使用 x-ai/grok-imagine-video-1.5 创建异步视频生成任务（xAI 原生格式），兼容现有 xAI 客户端。'
+updatedAt: '2026-09-13'
+section: 视频
+group: xAI
+subgroup: Grok Imagine Video 1.5
+order: 130
+method: POST
+openapi: 'models-grok-imagine-video-1-5.yaml#videoGrokImagineVideo15'
+---
+
+使用 `x-ai/grok-imagine-video-1.5` 提交异步视频生成任务，请求体采用 **xAI 原生格式**。现有 xAI 客户端只需将 `base_url` 指向网关地址即可直接调用，请求构造与响应解析无需修改。
+
+<Operation />
+
+## 参数取值范围
+
+| 参数项 | 支持范围 |
+|---|---|
+| `resolution` | `480p` / `720p` / `1080p` |
+| `duration` | `1`–`15` 秒（四种生成模式一致） |
+| `reference_images` | 最多 14 张 |
+| `prompt` | 可选（已提供任意图片素材时可省略） |
+
+参数超出合法取值范围时同步返回 HTTP `400` 并提示有效取值，不会静默降级或替换默认值。
+
+## 生成模式选择
+
+生成模式根据请求中传入的字段自动确定：
+
+| 生成模式 | 请求字段组合 |
+|---|---|
+| 文生视频 | 仅 `prompt` |
+| 首帧图生视频 | `image`（可选配合 `prompt`） |
+| 参考图生视频 | `reference_images`（可选配合 `prompt`） |
+| 首尾帧生视频 | `image` + `last_frame`（可选配合 `prompt`） |
+
+在图生视频模式下，输出视频宽高比固定跟随输入图片，`aspect_ratio` 不改变输出画面比例；计费仍按请求的 `resolution` 档位执行。
+
+## 计费与额度预留
+
+```
+总费用 = 实际输出视频秒数 × 分辨率档位单价 + 输入图片张数 × 单张图片单价
+```
+
+- **输出计费**：按模型实际生成的视频秒数（而非请求参数 `duration`）乘以所选分辨率档位单价计算；
+- **输入计费**：首帧、尾帧与参考图均按张计入输入图片张数；
+- **额度预留**：提交任务时按请求参数预留额度，完成后按实际用量结算并释放差额。实时单价以模型详情页与定价页为准。
+
+## 任务查询
+
+返回的 `request_id` 为 Amux AI 任务 ID，可通过 [xAI 兼容查询端点](/api-reference/videos/grok-imagine-video-1-5-retrieve)或[统一任务查询端点](/api-reference/videos/grok-imagine-video-1-5-task-retrieve)（含 `usage` 与 `cost`）查询同一任务记录。

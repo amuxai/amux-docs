@@ -1,0 +1,53 @@
+---
+title: Create image task
+description: 兼容阿里云百炼异步图像生成接口，提交任务后立即返回 task_id。
+updatedAt: '2026-09-07'
+section: 模型端点
+group: Alibaba
+order: 38
+method: POST
+openapi: 'gateway.yaml#createImageGenerationAsync'
+---
+
+兼容阿里云百炼（DashScope）异步图像生成接口。请求体结构与[同步图像生成端点](/api-reference/models/create-image-generation)一致，提交后立即返回 `task_id`，图像生成任务在后台异步执行。
+
+<Operation />
+
+## 支持的模型
+
+| 模型 ID | 模型专属文档 |
+|---|---|
+| `qwen/qwen-image-3.0` | [Qwen-Image 3.0](/api-reference/images/qwen-image-3-0-create-async) |
+| `qwen/qwen-image-3.0-pro` | [Qwen-Image 3.0 Pro](/api-reference/images/qwen-image-3-0-pro-create-async) |
+
+## 协议兼容说明
+
+- **HTTP 状态码**：任务创建成功时返回 `200`（与百炼官方异步接口保持一致，确保现有 DashScope SDK 正常解析）。
+- **异步请求头**：本端点固定以异步模式运行，`X-DashScope-Async: enable` 请求头可传可省略。
+- **结果查询路径**：与百炼视频任务共用 [`GET /api/v1/tasks/{id}`](/api-reference/models/get-video-synthesis-task)，查询接口会根据任务模态返回对应的百炼图像任务结构。
+
+## 提交时参数校验
+
+网关在接收请求时同步校验 `size` 等输入参数的合法范围；参数不合规时立即返回 `400` 错误并说明允许取值范围，不会创建无效任务或预留额度。
+
+## Webhook 回调支持
+
+本端点支持扩展参数 `webhook_url`，可在任务进入终态时主动推送结果（回调请求格式与签名校验规则同 [Create task](/api-reference/models/create-task)）：
+
+- `webhook_url` 可放置在请求体顶层（与 `input`、`parameters` 同级）或 `parameters` 对象内部；若两处同时传入且值不一致，将返回 `400` 错误。
+- 仅支持公网 `https` 地址，禁止指向私有网络地址，提交时同步执行合法性校验。
+
+## 查询接口说明
+
+响应返回的 `task_id` 为 Amux AI 任务 ID，支持通过以下任一端点查询同一任务：
+
+| 查询端点 | 响应格式 | 适用场景 |
+|---|---|---|
+| [`GET /api/v1/tasks/{id}`](/api-reference/models/get-video-synthesis-task) | 阿里云百炼原生结构 | 现有 DashScope 客户端兼容接入 |
+| [`GET /v1/tasks/{id}`](/api-reference/models/get-task) | 平台统一任务结构 | 新接入推荐，额外包含 `usage` 与 `cost` 字段 |
+
+由于百炼原生任务结构未定义费用字段，如需通过 API 读取任务实际扣费金额，请使用统一查询端点 `GET /v1/tasks/{id}`。
+
+## 错误处理
+
+错误响应遵循阿里云百炼标准错误结构，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

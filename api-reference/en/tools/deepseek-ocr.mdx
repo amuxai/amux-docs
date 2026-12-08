@@ -1,0 +1,42 @@
+---
+title: DeepSeek OCR
+description: Recognition modes, supported file formats, timeout rules, and request examples for DeepSeek OCR (deepseek/deepseek-ocr).
+updatedAt: '2026-11-24'
+section: Tools
+group: DeepSeek
+order: 247
+method: POST
+openapi: 'models-deepseek-ocr.yaml#toolOcrDeepSeek'
+source:
+  locale: zh-Hans
+  hash: 'sha256:d211930137794036'
+---
+
+DeepSeek OCR (official `/v1/tools/ocr` endpoint) performs high-accuracy text and layout recognition across multi-page PDFs, Office documents, and images up to 100 MiB and 1,000 pages, outputting either plain text or Markdown with headings, tables, and mathematical formulas intact.
+
+Invoke it through the [Document OCR](/api-reference/models/tools-ocr) (`POST /v1/tools/ocr`) endpoint with `Authorization: Bearer <key>`.
+
+## Tool specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `deepseek/deepseek-ocr` |
+| Aliases | `deepseek-ocr` |
+| Recognition modes (`purpose`) | `text_recognition` (extracts text directly from Word/PowerPoint without images, other formats page-by-page), `rich_layout_recognition` (recognizes every file page-by-page preserving headings, tables, formulas, and layout structure) |
+| Supported formats | PDF, DOC, DOCX, PPT, PPTX, PNG, JPEG, WebP, GIF, BMP, TIFF |
+| File and page limits | Max 100 MiB file size, up to 1,000 pages |
+| Timeout rules | Upload ≤ 120 s, idle pause ≤ 30 s, total timeout ≤ 180 s |
+| Billing | Billed strictly per recognized page (`page_count`); 0 pages or failed requests are free; `usage` tokens are informational only; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+- **Choosing a mode**: Use `text_recognition` for plain scans and continuous text; use `rich_layout_recognition` for multi-column layouts, financial tables, or documents containing LaTeX math.
+- **Transparent keep-alive handling**: For large PDFs, the service may emit leading newline keep-alives before the JSON body. The gateway trims leading whitespace and validates the payload so callers always receive clean JSON.
+- **Comparison with Jina OCR v1**: `deepseek/deepseek-ocr` uses `POST /v1/tools/ocr` with multipart file upload and per-page billing, ideal for multi-page PDF/Office files. If you want OpenAI vision-chat OCR via `image_url` billed per token, see [Jina OCR v1](/api-reference/tools/jina-ocr-v1).
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Missing `file` or `purpose`, invalid `purpose`, files exceeding 100 MiB, or unsupported file types return `400 invalid_request`. See [Errors and retries](/api-reference/errors).

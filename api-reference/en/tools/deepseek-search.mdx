@@ -1,0 +1,39 @@
+---
+title: DeepSeek Search
+description: Specifications, response schema, billing rules, and request examples for DeepSeek Web Search (deepseek/deepseek-search).
+updatedAt: '2026-11-22'
+section: Tools
+group: DeepSeek
+order: 245
+method: POST
+openapi: 'models-deepseek-search.yaml#toolSearchDeepSeek'
+source:
+  locale: zh-Hans
+  hash: 'sha256:e88ee684fb0a6a75'
+---
+
+DeepSeek Search (official `/v1/tools/search` endpoint) delivers low-latency real-time web search with original-question semantic reranking (`ori_question`), IP-based localization (`localization`), and optional full-page content extraction (`need_content`).
+
+Invoke it through the [Web Search](/api-reference/models/tools-search) (`POST /v1/tools/search`) endpoint with `Authorization: Bearer <key>`.
+
+## Tool specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `deepseek/deepseek-search` |
+| Aliases | `deepseek-search` |
+| Capabilities | Real-time web search, up to 50 results, semantic rerank score (`rerank_score`), site authority (`authority`), optional page body (`need_content`) |
+| Billing | Billed per successful request; failed requests and empty result lists are free; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+- `need_content` defaults to `false`, returning titles, URLs, semantic summaries, and rerank scores with minimal latency; set `need_content: true` to fetch full page content alongside each hit.
+- In multi-turn or agentic retrieval flows, passing the user's original question in `ori_question` (up to 128 characters) improves semantic reranking relevance.
+- To fetch the full cleaned body of specific high-value URLs, pair this tool with [DeepSeek Fetch](/api-reference/tools/deepseek-fetch).
+
+## Error handling
+
+Errors follow the standard OpenAI error schema. Missing `query` or out-of-range `count` (outside 1–50) returns `400 invalid_request`. See [Errors and retries](/api-reference/errors).

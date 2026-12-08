@@ -1,0 +1,38 @@
+---
+title: DeepSeek ASR
+description: DeepSeek 语音识别（deepseek/deepseek-asr）的音频格式要求、语种支持、计费规则与调用示例。
+updatedAt: '2026-11-24'
+section: 音频
+group: DeepSeek
+order: 76
+method: POST
+openapi: 'models-deepseek-asr.yaml#toolAsrDeepSeek'
+---
+
+DeepSeek ASR（官方端点 `/v1/tools/asr`）可将短音频文件高精度转写为文本，支持 20 余种语言自动检测与混合语种识别，返回转写文本以及精确到毫秒的音频时长。
+
+该模型通过 [Speech to Text](/api-reference/models/audio-transcriptions)（`POST /v1/tools/asr`）端点调用，使用 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `deepseek/deepseek-asr` |
+| 可用别名 | `deepseek-asr` |
+| 支持音频格式 | 16-bit PCM WAV（采样率 8000 / 16000 / 22050 / 24000 / 32000 / 44100 / 48000 Hz，单/双声道；双声道仅处理左声道）、Ogg Opus |
+| 自动检测语种（21 种） | 中文、粤语、英语、日语、韩语、德语、法语、西班牙语、葡萄牙语、意大利语、俄语、阿拉伯语、印地语、印尼语、越南语、泰语、土耳其语、马来语、菲律宾语、波兰语、匈牙利语 |
+| 单次输入限制 | 文件大小上限 8 MiB；音频时长上限 120 秒 |
+| 计费方式 | 按音频时长计费（取响应中的 `duration_ms`，不足 1 秒向上取整为整秒）；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+- **音频转码建议**：若源音频为 MP3、M4A 或超过 8 MiB，建议先通过 `ffmpeg` 转为 16 kHz 单声道 16-bit PCM WAV 或 Ogg Opus 后再上传，以兼顾识别精度与传输速度。
+- **超过 120 秒的音频**：单次请求音频不得超过 120 秒，长音频请先在客户端按静音切分后分段提交。
+- **按秒向上取整计费**：例如 `duration_ms` 为 `2450`（2.45 秒），结算计费时长为 `3` 秒；`duration_ms` 为 `0` 或请求失败时不计费。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。缺少 `file`、音频格式不受支持、文件超过 8 MiB 或时长超过 120 秒均返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

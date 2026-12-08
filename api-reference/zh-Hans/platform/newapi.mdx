@@ -1,0 +1,32 @@
+---
+title: new-api 格式
+description: 兼容 new-api 令牌余额接口，用于以「New API」类型接入的实例同步余额。
+updatedAt: '2026-11-19'
+section: 账户与平台
+group: 中转兼容
+order: 9
+method: GET
+openapi: 'gateway.yaml#getNewApiTokenUsage'
+---
+
+兼容 new-api 令牌余额查询接口。当 new-api 以「New API」渠道类型接入 Amux AI 时，会依次调用以下两个接口获取余额。
+
+<Operation />
+
+<Operation src="gateway.yaml#getNewApiStatus" />
+
+## 额度换算规则
+
+new-api 内部以额度点数计量余额。将 `total_available` 除以 `/api/status` 返回的 `quota_per_unit` 即可换算为美元金额：
+
+```
+余额（美元）= total_available ÷ 500000
+```
+
+`total_available` 对应当前密钥的[可用额度](/api-reference/platform/credits#可用额度)。当可用额度不受限时，`unlimited_quota` 返回 `true` 且 `total_available` 为 `0`，此时 new-api 界面会提示无法获取具体余额数值。如需展示明确余额，请使用个人工作区的密钥、归属人为组织所有者 / 管理员 / 财务成员的密钥、所属工作区配置了配额或消费限额的工作区管理员密钥，或配置了密钥自身消费限额的密钥。
+
+`/api/status` 接口无需鉴权，仅用于返回额度换算率。
+
+## 在 new-api 中配置
+
+在渠道管理中选择渠道类型为「New API」，将 Base URL 设为 `https://{{GATEWAY_HOST}}`，并填入 Amux AI 的 API 密钥。保存后即可在渠道列表中刷新同步余额。

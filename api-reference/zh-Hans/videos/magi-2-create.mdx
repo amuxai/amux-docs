@@ -1,0 +1,81 @@
+---
+title: Create video
+description: '使用 sandai/magi-2 创建异步视频生成任务（Sand.ai 原生 v2 格式），支持文生视频与多模态参考。'
+updatedAt: '2026-12-02'
+section: 视频
+group: Sand.ai
+subgroup: MAGI-2
+order: 145
+method: POST
+openapi: 'models-magi-2.yaml#videoMagi2'
+---
+
+使用 `sandai/magi-2` 提交异步视频生成任务，请求体采用 **Sand.ai 原生 v2 格式**（`parts[]` 数组配合驼峰参数）。现有 Sand.ai 客户端只需将 `base_url` 指向网关地址即可直接调用；您也可以通过[统一任务端点](/api-reference/videos/magi-2-task)（`POST /v1/tasks`）或[方舟兼容端点](/api-reference/models/create-seedance-task)（`POST /api/v3/contents/generations/tasks`）调用同一模型。
+
+<Operation />
+
+## 关键参数约束
+
+### 1. 文本提示词必填
+
+`parts[]` 数组中**必须**包含且仅包含一条非空的 `type: "text"` 项（最多 15,000 Unicode 字符），即使提供了参考素材也不可省略；缺少提示词或传入多条 `text` 项将返回 HTTP `400`。
+
+### 2. 多模态参考素材与 `@` 指代语法
+
+```json
+{
+  "model": "sandai/magi-2",
+  "parts": [
+    { "type": "text", "text": "参考 @Image1 的海岸色调，按 @Video1 的节奏缓慢推镜，保留 @Audio1 的海浪声。" },
+    { "type": "reference_image", "image": { "url": "https://example.com/coast.jpg" } },
+    { "type": "reference_video", "video": { "url": "https://example.com/camera.mp4" } },
+    { "type": "reference_audio", "audio": { "url": "https://example.com/waves.mp3" } }
+  ],
+  "duration": 8,
+  "aspectRatio": "16:9",
+  "generateAudio": true
+}
+```
+
+| `parts[].type` | 内容字段 | 数量上限与规格要求 |
+|---|---|---|
+| `text` | `text` | 恰好 1 项非空文本，最多 15,000 Unicode 字符 |
+| `reference_image` | `image.url` | 最多 10 张，公网可直接读取的 HTTPS 链接（≤ 8,192 字符） |
+| `reference_video` | `video.url` | 最多 5 段，**单段时长须为 2–30 秒**，公网 HTTPS 链接（≤ 8,192 字符） |
+| `reference_audio` | `audio.url` | 最多 5 段，公网 HTTPS 链接（≤ 8,192 字符） |
+
+- `parts[]` 总长度最多 21 项（1 条文本 + 最多 20 条参考素材）。
+- 提示词中可使用 `@Image1`、`@Image2`、`@Video1`、`@Audio1` 按同类素材在 `parts[]` 中的出现顺序进行精确指代。
+- 所有素材链接必须为无需登录或额外请求头的公网 `https://` 地址。
+
+## 参数取值范围与默认补全
+
+| 参数 | 支持取值 | 缺省行为 |
+|---|---|---|
+| `duration` | `4`–`30` 的整数秒 | 省略时默认补 `5` 秒并记入任务 `notes` |
+| `aspectRatio` | `21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16` | 省略时默认补 `'16:9'` 并记入任务 `notes` |
+| `resolution` | 仅 `1080p` | 省略时按 `1080p` |
+| `generateAudio` | `true` / `false` | 默认 `true`（同步原生音轨，不额外加价） |
+| `seed` | 仅支持省略或 `-1`（随机种子） | 省略时使用随机种子 |
+
+参数超出取值范围时，在提交阶段直接返回 HTTP `400` 而不创建任务、不预留额度。
+
+## 当前不支持的参数与能力
+
+为避免任务排队后才失败，以下 Sand.ai 官方部分协议或方舟扩展参数在当前平台上**明确不支持**，传入将直接返回 HTTP `400`：
+
+| 参数 / 能力 | 行为与说明 |
+|---|---|
+| `first_frame` / `last_frame`（首帧 / 尾帧） | **不支持**（返回 `400`）。原生 v2 与当前接入渠道均不提供首尾帧模式，请改用文生视频或 `reference_image` 多模态参考 |
+| `enhancePrompt` / `enhance_prompt` / `prompt_extend` | **当前不支持**（返回 `400`）。如需优化提示词，请在提交前自行改写 |
+| 固定随机种子（`seed >= 0`） | **当前不支持**（返回 `400`）。仅允许省略 `seed` 或显式传入 `-1`（随机种子） |
+| `assetId` / `asset://` 私有资产引用 | **不支持**（返回 `400`）。本站不代理 Sand.ai `/v1/assets`，请传入公网 HTTPS URL |
+| `http://` 明文链接 / Base64 Data URL | **不支持**（返回 `400`）。素材链接须为 `https://` 且长度 ≤ 8,192 字符 |
+| `duration: -1`（智能时长）与 `aspectRatio: "adaptive"` | **不支持**（返回 `400`）。请指定 `4`–`30` 整数秒与上述 6 档固定画幅之一 |
+| 空白文本提示词（无 `text` 项） | **不支持**（返回 `400`）。即使传入参考素材也必须提供非空文本描述 |
+
+## 计费、幂等与回调
+
+- **按出片秒数计费**：固定 `1080p` 分辨率，按成片时长（秒）统一计费；开启原生音频或传入参考图片 / 视频 / 音频均不额外加价。提交时按请求时长（未传按 `5` 秒）预留额度，完成后按实际结算秒数扣费，任务失败或过期自动全额释放。具体单价请查阅定价页与模型详情页。
+- **幂等重试**：支持在请求头传入 `Idempotency-Key`（按工作区隔离），超时重试时返回同一任务 ID，避免重复建单。
+- **异步回调与跨协议查询**：支持可选的 `webhook_url` 终态回调；返回的 `id` 为 Amux AI 任务 ID，可同时用于 [Sand.ai 原生查询端点](/api-reference/videos/magi-2-retrieve)、[统一任务查询端点](/api-reference/videos/magi-2-task-retrieve)（含 `cost`）以及[方舟兼容查询端点](/api-reference/models/get-seedance-task)。

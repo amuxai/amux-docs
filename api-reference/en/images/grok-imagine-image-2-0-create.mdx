@@ -1,0 +1,74 @@
+---
+title: Create image
+description: "Generate images synchronously with x-ai/grok-imagine-image-2.0 via the OpenAI Images compatible endpoint."
+updatedAt: '2026-09-09'
+section: Images
+group: xAI
+subgroup: grok-imagine-image-2.0
+order: 90
+method: POST
+openapi: 'models-grok-imagine-image-2-0.yaml#createGrokImagineImage20'
+---
+
+Generate text-to-image outputs with `x-ai/grok-imagine-image-2.0` via the OpenAI Images compatible endpoint. Official OpenAI SDKs work out of the box once `base_url` points to the gateway.
+
+Streaming output is not supported on this model.
+
+<Operation />
+
+## Dimensions and output format
+
+Specify output dimensions using `aspect_ratio` and `image_size`. Exact pixel strings (`size`) are not supported and are ignored with an explanation in `amux.notes`.
+
+| `image_size` | Pixels at `1:1` | Output format |
+|---|---|---|
+| `1K` (default) | 1024 × 1024 | JPEG |
+| `2K` | 2048 × 2048 | PNG |
+
+`4K` is not supported. Output encoding is determined automatically by `image_size` (refer to the file extension in the returned URL) and cannot be overridden with `output_format` or `output_compression`.
+
+## Rendering quality (`quality`)
+
+Accepts `low` (default), `medium`, or `auto` (`high` is not supported). `auto` resolves to `low`; when omitted, `low` is used for both generation and billing.
+
+`quality` and `image_size` jointly determine the per-image output pricing tier. See the model page and pricing page for current rates.
+
+## Aspect ratio (`aspect_ratio`)
+
+Defaults to `1:1` and supports 16 values:
+
+| Ratio | Pixels at `1K` | | Ratio | Pixels at `1K` |
+|---|---|---|---|---|
+| `1:1` | 1024 × 1024 | | `2:1` | 1408 × 704 |
+| `4:3` | 1152 × 864 | | `1:2` | 704 × 1408 |
+| `3:4` | 864 × 1152 | | `21:9` | 1568 × 672 |
+| `3:2` | 1248 × 832 | | `5:2` | 1600 × 640 |
+| `2:3` | 832 × 1248 | | `19.5:9` | 1248 × 576 |
+| `16:9` | 1280 × 720 | | `9:19.5` | 576 × 1248 |
+| `9:16` | 720 × 1280 | | `20:9` | 1280 × 576 |
+| `auto` | Automatic | | `9:20` | 576 × 1280 |
+
+Aspect ratio changes image proportions only and does not affect the pricing tier. Values outside the supported set are ignored and noted in `amux.notes`.
+
+## Output URL expiration
+
+Both `data[].url` and `amux.images[].url` return directly accessible image file URLs. Links expire periodically (returning `404` after expiration); download files promptly for long-term storage.
+
+## Unsupported parameters
+
+The following parameters are not applicable to this model. Except for `style`, passing them does not raise an error; they are ignored and documented in `amux.notes`:
+
+| Parameter | Details |
+|---|---|
+| `size` | Exact pixel strings are unsupported; use `aspect_ratio` and `image_size` |
+| `mask` | Mask-based inpainting is not supported |
+| `background` | Transparent backgrounds cannot be requested |
+| `output_format` / `output_compression` | Output format follows `image_size` and cannot be overridden |
+| `input_fidelity` | Input fidelity control is not supported |
+| `stream` / `partial_images` | Streaming image generation is not supported |
+| `seed` | Not part of the OpenAI Images protocol |
+| `style` | Not currently exposed; discarded silently during request parsing without an `amux.notes` entry |
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

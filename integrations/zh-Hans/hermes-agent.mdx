@@ -1,0 +1,70 @@
+---
+title: Hermes Agent
+description: 通过 Hermes Agent 的自定义端点配置接入 Amux AI，运行 hermes model 即可完成设置。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 55
+icon: hermesagent
+---
+
+Hermes Agent 是一款支持多轮工具调用、浏览器自动化、代码执行与文件操作的 Agent 框架，使用 **OpenAI 协议**。
+
+## 推荐：使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 Hermes Agent。添加供应商并填入 Base URL `{{BASE_URL}}` 即可。切换配置后请重启终端。
+
+下文为手动配置步骤。
+
+## 一、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+## 二、运行配置向导
+
+```bash
+hermes model
+```
+
+该命令为交互式向导，无需手动编辑配置文件。在供应商列表中选择「自定义端点」（Custom endpoint），依次填写以下配置项：
+
+| 配置提示 | 配置值 |
+|---|---|
+| API Base URL | `{{BASE_URL}}` |
+| API Key | 你的 Amux AI 密钥 |
+| 模型名 | 规范模型 ID，例如 `anthropic/claude-opus-5` |
+
+**必须包含 `/v1`**：OpenAI 客户端会在该地址后直接追加 `/chat/completions`。
+
+## 三、配置文件位置
+
+向导会将配置写入 `~/.hermes/config.yaml`，其中 `provider` 为 `custom`，`base_url` 指向上文中的服务地址。排查问题时可直接检查该文件。
+
+## 四、验证
+
+启动 Hermes Agent 后，下发一个需要调用工具的简单任务（例如「读取当前目录的 README 并生成摘要」）。由于 Hermes Agent 高度依赖工具调用，仅发送纯文本消息无法验证完整链路。
+
+## 选择模型
+
+重新运行 `hermes model` 即可切换模型。
+
+模型名称需使用规范模型 ID，**不限于 OpenAI 模型**。由于 Hermes Agent 对工具调用能力依赖较高，建议参考模型详情页的能力标注，选择工具调用表现较强的模型。
+
+如需锁定特定供应商或指定路由策略，可在模型 ID 后添加冒号及后缀（例如 `anthropic/claude-opus-5:@reliability`），详见 [API 参考](/api-reference#模型标识)。在长任务场景下，推荐使用 `:@reliability` 以提升执行稳定性。
+
+## 故障排查
+
+### 鉴权失败
+
+请确认密钥复制完整、在控制台中处于启用状态且工作区余额充足。同时确认 Base URL 包含 `/v1`——缺少 `/v1` 同样可能触发鉴权类报错。
+
+### 配置修改未生效
+
+请重新打开终端，并检查 `~/.hermes/config.yaml`，确认 `provider` 为 `custom` 且 `base_url` 配置正确。
+
+### 工具调用持续失败
+
+通常与所选模型的工具调用能力有关，而非配置问题。建议切换至工具调用能力更强的模型（参考模型详情页的能力标注）。
+
+### 长任务中途中断
+
+建议添加 `:@reliability` 后缀，优先路由至高成功率供应商。同时确认工作区余额充足，避免任务执行中途因余额不足导致请求失败。

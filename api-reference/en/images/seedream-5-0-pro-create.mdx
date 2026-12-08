@@ -1,0 +1,81 @@
+---
+title: Create image
+description: "Generate images synchronously with bytedance/seedream-5.0-pro via the native Volcengine Ark endpoint /api/v3/images/generations, supporting image-to-image and layer decomposition."
+updatedAt: '2026-10-21'
+section: Images
+group: Bytedance
+subgroup: seedream-5.0-pro
+order: 99
+method: POST
+openapi: 'models-seedream-5-0-pro.yaml#createSeedreamFivePro'
+source:
+  locale: zh-Hans
+  hash: 'sha256:5fc856e0963ebde4'
+---
+
+Generate images synchronously with `bytedance/seedream-5.0-pro`. Requests and responses use the native Volcengine Ark format—official SDKs work directly once `base_url` points to the gateway. Text-to-image, image-to-image, and layer decomposition share this endpoint.
+
+<Operation />
+
+## Dimensions (`size`)
+
+`size` accepts either of two mutually exclusive formats:
+
+- **Resolution tier**: `1K`, `1.5K`, or `2K` (default `2K`; `4K` is not supported);
+- **Exact pixels**: `WxH`, with total pixel area between 921,600 and 4,624,220 and an aspect ratio between 1/16 and 16.
+
+Layer decomposition accepts resolution tiers or `auto` (default `auto`) only; exact pixel strings are not supported.
+
+## Reference images (`image`)
+
+Pass reference images via `image` as a single string or an array of up to 10 strings (max 30 MB per image). Publicly reachable HTTPS URLs and `data:image/<format>;base64,…` (lowercase format name) are accepted. Omit `image` for text-to-image generation.
+
+## Layer decomposition (`layer_decomposition`)
+
+Set `layer_decomposition: true` to split a single input image into 1 base image plus up to 16 extracted layers:
+
+- `image` must contain **exactly 1** PNG or JPEG image with total resolution ≥ 512 × 512 pixels;
+- `prompt` is optional and specifies target elements to extract; when omitted, subjects, text, and background are detected automatically;
+- In response `data`, the base image has `z_index: 0` and extracted layers increment from `1`, each carrying `bounding_box`, `name`, and `description`;
+- Extracted layers are always PNG with an alpha channel; `output_format` applies only to the base image;
+- `bounding_box.normalized` uses integer coordinates from 0 to 1000; prefer pixel coordinates in `bounding_box.absolute` when re-compositing onto the base canvas.
+
+Layer decomposition is designed for posters, illustrations, and layout designs with distinct foreground elements; overly complex inputs that cannot be decomposed return HTTP `400` without charge.
+
+## Additional parameters
+
+| Parameter | Description |
+|---|---|
+| `watermark` | Bottom-right "AI generated" watermark. Disabled (`false`) by default; pass `true` to enable |
+| `output_format` | Output encoding: `jpeg` (default) or `png` |
+| `background` | `transparent` outputs a transparent PNG (image-to-image only; requires exactly 1 input image with an alpha channel and cannot be combined with `jpeg`) |
+| `optimize_prompt_options.mode` | Prompt optimization mode: `standard` (default, higher quality) or `fast` (lower latency); both modes share the same unit price |
+| `response_format` | `url` (default) or `b64_json` (returns Base64 strings only, omitting `url`) |
+
+`n`, `seed`, and streaming output are not supported; standard requests generate 1 image per call.
+
+## Latency
+
+Synchronous requests return once all images are ready—typically 15–60 seconds for text-to-image and image-to-image, and 60–90 seconds for layer decomposition. To avoid holding open long-lived HTTP connections, use [Amux Tasks](/api-reference/images/seedream-5-0-pro-task).
+
+## Billing
+
+Billed **per image × resolution tier**, not per token. Each output image's tier is determined by its actual pixel count: ≤ 2.61 MP falls into the lower tier (`1K`, `1.5K`), and above 2.61 MP falls into the higher tier (`2K`). In layer decomposition mode, the base image and each extracted layer are tiered individually by their pixel counts at a dedicated decomposition unit rate; input reference images are billed per image.
+
+Output billing follows `usage.generated_images` in the response; `output_tokens` and `total_tokens` are area-derived reference figures and are not billed. For unit prices, see the [model page](/models/bytedance/seedream-5.0-pro) and pricing page.
+
+An upper-bound hold is reserved upon acceptance (17 images for layer decomposition) and settled on actual usage upon completion, releasing any unused difference. Failed requests are not charged.
+
+## Calling methods compared
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| Volcengine Ark native (this page) | `POST /api/v3/images/generations` | Synchronous; native Volcengine Ark response schema |
+| OpenAI-compatible | [`POST /v1/images/generations`](/api-reference/models/create-image) | Synchronous; OpenAI response schema with `amux` extension metadata |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/seedream-5-0-pro-task) | Asynchronous; returns task ID and supports webhooks |
+
+All three methods share the same routing, billing, and task persistence, and all model parameters above apply across all three.
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

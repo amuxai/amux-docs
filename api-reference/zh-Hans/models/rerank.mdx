@@ -1,0 +1,29 @@
+---
+title: Rerank Documents
+description: 兼容 Jina AI 与主流 RAG 框架的同步文档重排端点，对候选文档按语义相关度打分排序。
+updatedAt: '2026-11-22'
+section: 模型端点
+group: Jina AI
+order: 80
+method: POST
+openapi: 'gateway.yaml#createRerank'
+---
+
+兼容 Jina AI 协议的同步文档重排端点，可直接接入 Dify、RAGFlow、LangChain、LlamaIndex 等支持 `/v1/rerank` 的客户端。只需将 Base URL 指向 Amux AI 并携带 `Authorization: Bearer <key>` 即可调用。
+
+> **寻找 Jina 嵌入接口？** Jina AI 的向量嵌入模型与 OpenAI 共用标准 `POST /v1/embeddings` 协议，因此归类在「OpenAI 兼容」分组的 [Create Embeddings](/api-reference/models/embeddings)；各 Jina 嵌入模型的专属参数与示例请参阅「向量 / Jina AI」分区（如 [Jina Embeddings v5 Text Small](/api-reference/embeddings/jina-embeddings-v5-text-small) 与 [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small)）。
+
+本页定义通用 `POST /v1/rerank` 协议结构。各模型在上下文上限、Listwise 交互架构、`max_doc_length` 默认值以及多模态图文输入上的差异，请参阅「重排」分区的模型文档：[Jina Reranker v3.5](/api-reference/rerank/jina-reranker-v3-5)、[Jina Reranker m0](/api-reference/rerank/jina-reranker-m0) 与 [Jina Reranker v3](/api-reference/rerank/jina-reranker-v3)。
+
+<Operation />
+
+## 协议特性说明
+
+- **同步非流式**：重排端点不支持流式输出，传入 `stream: true` 将返回 `400` 错误。
+- **降序返回与带宽控制**：响应中的 `results` 按 `relevance_score` 由高到低排序，并附带各文档在输入 `documents` 中的原始 `index`。生产检索链路可将 `return_documents` 设为 `false`，仅回传索引与分值以节省带宽。
+- **按总输入 Token 计费**：重排费用按查询文本与全部候选文档合计消耗的输入 token（`usage.total_tokens`）结算，无输出 token 费用。
+- **端点隔离**：重排模型不支持通过 `/v1/chat/completions` 或 `/v1/embeddings` 调用。
+
+## 错误处理
+
+错误响应统一采用 OpenAI 标准错误结构。上游校验失败返回 `400 invalid_request` 并指明具体问题字段；完整错误类型与重试策略见[错误与重试](/api-reference/errors)。

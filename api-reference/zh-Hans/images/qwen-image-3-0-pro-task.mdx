@@ -1,0 +1,52 @@
+---
+title: Create task
+description: "通过统一任务接口 /v1/tasks 提交 qwen/qwen-image-3.0-pro 异步图像任务，支持扁平参数与参考图上传。"
+updatedAt: '2026-09-07'
+section: 图像
+group: Alibaba
+subgroup: qwen-image-3.0-pro
+order: 88
+method: POST
+openapi: 'models-qwen-image-3-0-pro.yaml#taskQwenImage30Pro'
+---
+
+向统一任务入口 `/v1/tasks` 提交 `qwen/qwen-image-3.0-pro` 异步任务，立即返回任务 `id`，图像在后台生成。
+
+**本端点不区分图像生成与图像编辑**：不传 `image` 为文生图，传入 `image` 即为图生图。下方参数表展示 `multipart/form-data` 格式（完整超集）；不传参考图时，亦可使用 `application/json` 提交相同字段。
+
+<Operation />
+
+## 参考图上传规范
+
+在本端点传入参考图时，须通过 `multipart/form-data` 的 `image`（或 `image[]`）字段作为文件上传，**最多支持 3 张**。
+
+请勿使用 `media` 字段（该字段专用于视频模型的首尾帧及参考视频素材）；向图像模型传入 `media` 将直接返回 `400` 错误。
+
+## 结果获取方式
+
+| 获取方式 | 调用方法 | 适用场景 |
+|---|---|---|
+| **轮询查询** | [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-pro-task-retrieve) | 接入简单，建议间隔 5–10 秒 |
+| **Webhook 回调** | 提交时传入 `webhook_url` | 服务端事件驱动，无需轮询或保持长连接 |
+| **同步等待** | 提交时携带请求头 `Prefer: wait=60` | 希望单次请求直接等待终态结果 |
+
+关于任务生命周期、Webhook 签名与验签示例及幂等键机制，请参见[创建任务](/api-reference/models/create-task)。
+
+## 调用方式对比
+
+| 调用方式 | 端点路径 | 交付模式 | 适用场景 |
+|---|---|---|---|
+| 百炼原生同步 | [`POST …/multimodal-generation/generation`](/api-reference/images/qwen-image-3-0-pro-create) | 同步等待（约 35–70 秒） | 复用现有 DashScope 同步代码，且链路超时配置充足 |
+| 百炼原生异步 | [`POST …/image-generation/generation`](/api-reference/images/qwen-image-3-0-pro-create-async) | 异步返回 `task_id` | 复用现有 DashScope 异步代码，避免长时间占用连接 |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/qwen-image-3-0-pro-task) | 异步返回 `id` + 可选 Webhook 回调 | **推荐新接入使用**，协议与厂商解耦 |
+
+## 计费说明
+
+本模型按**图像张数**计费，不按 Token 计费（`usage` 中三个 Token 字段恒为 `0`）。计费项包括**输入参考图**与**输出图像**，文本提示词不计费。具体单价请参见模型详情页与定价页。
+
+- **输出按分辨率分档**：`qwen/qwen-image-3.0-pro` 的输出图像按总像素面积分为 `1K` 与 `2K` 两档计价。
+- **预授权与结算**：请求受理时按高档上限冻结额度（可用余额不足返回 `402`），完成后按实际核定的分辨率档位精确结算并释放差额；失败或过期任务不产生费用。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

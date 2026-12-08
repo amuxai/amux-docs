@@ -1,0 +1,540 @@
+# HappyHorse 1.0 model-specific API specification (English)
+#
+# Shares endpoint paths with gateway.yaml while narrowing request and response
+# schemas to happyhorse-1.0. Structure must match ../zh-Hans/ exactly (verified by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model-specific API specification for HappyHorse 1.0, defining supported parameters and response schemas.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Amux AI API key (Bearer token).
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        Asynchronous generation task object returned by both submission and retrieval endpoints.
+      properties:
+        id:
+          type: string
+          example: task_01M1VD9E8WRYVBR7ES10SNQQQT
+          description: |
+            Unique task identifier used to poll status and correlate logs.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Task lifecycle state. `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not change.
+
+            `expired` indicates the task timed out before completion and no output is available; expired tasks are not billed and any reserved balance is released.
+        model:
+          type: string
+          example: alibaba/happyhorse-1.0
+          description: |
+            Model identifier used for the task, echoed as submitted in the request (including capability aliases such as `happyhorse-1.0-i2v`).
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            Task creation timestamp in ISO 8601 format.
+        output:
+          type: object
+          description: |
+            Generated artifacts, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: |
+                Image artifact list. Always an empty array for video models, retained for schema compatibility with unified task clients; do not infer task modality from the presence of this key.
+              items:
+                type: object
+                description: |
+                  Image artifact item (always empty for video models).
+            videos:
+              type: array
+              description: |
+                Generated video artifact list.
+              items:
+                type: object
+                description: |
+                  Generated video artifact item.
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      Zero-based index within the result list.
+                  url:
+                    type: string
+                    description: |
+                      Direct MP4 download URL. Video URLs expire periodically; download the file promptly for long-term storage.
+        usage:
+          type: object
+          description: |
+            Metered resource usage, present only in terminal states.
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                Input token count. Always `0` for video generation tasks.
+            output_tokens:
+              type: integer
+              description: |
+                Output token count. Always `0` for video generation tasks.
+            total_tokens:
+              type: integer
+              description: |
+                Total token count. Always `0` for video generation tasks.
+            output_video_seconds:
+              type: number
+              description: |
+                Actual generated video duration in seconds, used to calculate output video charges.
+        cost:
+          type: string
+          example: '0.371307'
+          description: |
+            Actual settled charge in USD. `'0'` for failed, canceled, or expired tasks.
+        error:
+          type: object
+          description: |
+            Error object, present only when `status` is `failed` or `expired`.
+          properties:
+            message:
+              type: string
+              description: |
+                Human-readable error description.
+            code:
+              type: string
+              description: |
+                Machine-readable error code.
+
+    DashScopeTask:
+      type: object
+      description: |
+        Alibaba Model Studio asynchronous task envelope. Task state and artifacts reside under `output`, and `request_id` matches the task ID.
+      properties:
+        output:
+          type: object
+          description: |
+            Task state payload; populated fields depend on `task_status`.
+          properties:
+            task_id:
+              type: string
+              description: |
+                Amux AI task ID accepted by all task retrieval endpoints.
+            task_status:
+              type: string
+              enum: [PENDING, RUNNING, SUCCEEDED, FAILED, CANCELED, UNKNOWN]
+              description: |
+                Task execution status. `SUCCEEDED`, `FAILED`, and `CANCELED` are terminal states.
+
+                `UNKNOWN` is retained for Alibaba Model Studio enum compatibility; task records persist permanently on the gateway and do not transition to `UNKNOWN` after 24 hours.
+            video_url:
+              type: string
+              description: |
+                Generated video download URL, present when `task_status` is `SUCCEEDED`. Video URLs expire periodically; download the file promptly for long-term storage.
+            code:
+              type: string
+              description: |
+                Error code, present when `task_status` is `FAILED`.
+            message:
+              type: string
+              description: |
+                Error message, present when `task_status` is `FAILED`.
+        request_id:
+          type: string
+          description: |
+            Request trace identifier, identical to `output.task_id`.
+
+    Error:
+      type: object
+      description: |
+        Standard error response formatted in the active protocol schema.
+      properties:
+        error:
+          type: object
+          description: |
+            Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: |
+                Error category identifier.
+            message:
+              type: string
+              example: '"duration" does not accept 30 on happyhorse-1.0. Accepted range: 3-15.'
+              description: |
+                Human-readable error message.
+
+paths:
+  /api/v1/services/aigc/video-generation/video-synthesis:
+    post:
+      operationId: videoHappyhorse10
+      summary: Create video task (Alibaba Model Studio schema)
+      description: |
+        Submit an asynchronous `alibaba/happyhorse-1.0` video generation task using the native Alibaba Model Studio nested schema (`input` / `parameters`). Existing DashScope SDK clients can integrate directly by setting `base_url` to the gateway host.
+
+        This endpoint is asynchronous: submission returns HTTP 200 and `output.task_id` immediately while generation runs in the background.
+
+        ## Capability Routing and Model Aliases
+
+        `alibaba/happyhorse-1.0` aggregates three generation capabilities, routing automatically based on supplied input media when the aggregate ID is used:
+
+        | Input media | Routed capability | Mode |
+        |---|---|---|
+        | `prompt` only | `happyhorse-1.0-t2v` | Text-to-video |
+        | 1 `first_frame` item | `happyhorse-1.0-i2v` | First-frame image-to-video |
+        | 1–9 `reference_image` items | `happyhorse-1.0-r2v` | Reference-image-to-video |
+
+        Explicit capability aliases (`happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1.0-r2v`) are also accepted. When a capability alias is specified, supplied media must match that capability; mismatched requests return HTTP 400 rather than silently switching to another capability. All three capabilities share identical pricing.
+
+        ## Billing and Input Media Requirements
+
+        Billed by **output resolution tier rate × actual output seconds** (no tokens are billed). Quota is reserved at submission and settled against actual output seconds upon completion; failed and timed-out tasks are not billed.
+
+        Input media must be publicly accessible HTTPS URLs (`oss://` URIs and Base64 images are unsupported; non-HTTPS or private-network URLs return HTTP 400).
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              # Minimal runnable example including pricing dimensions (resolution and duration).
+              example:
+                model: alibaba/happyhorse-1.0
+                input:
+                  prompt: A ginger cat running through fresh snow, slow motion
+                parameters:
+                  resolution: '1080P'
+                  duration: 5
+              properties:
+                model:
+                  type: string
+                  example: alibaba/happyhorse-1.0
+                  description: |
+                    Aggregate model ID (`alibaba/happyhorse-1.0` / `happyhorse-1.0`) or explicit capability alias (`happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1.0-r2v`). Mismatched media with an explicit alias returns HTTP 400.
+                input:
+                  type: object
+                  description: |
+                    Input payload. At least one of `prompt` or `media` is required, or both may be provided. Omit `prompt` rather than passing an empty string when generating from a first-frame image without text guidance.
+                  properties:
+                    prompt:
+                      type: string
+                      maxLength: 5000
+                      description: |
+                        Text description of the video to generate, up to **5,000 non-Chinese characters or 2,500 Chinese characters** (excess characters are truncated automatically).
+
+                        In reference-image mode, reference items in `media` order using **`[Image 1]`, `[Image 2]`** (with square brackets) and specify the target subject in each image.
+                    media:
+                      type: array
+                      maxItems: 9
+                      description: |
+                        Input media array. Only publicly accessible HTTPS URLs are supported (`oss://` URIs and Base64 data are unsupported). `first_frame` and `reference_image` belong to distinct capabilities and are mutually exclusive.
+                      items:
+                        type: object
+                        required: [type, url]
+                        description: |
+                          Input media item specifying a role `type` and source `url`.
+                        properties:
+                          type:
+                            type: string
+                            enum: [first_frame, reference_image]
+                            description: |
+                              Media role type, which also selects the target capability:
+
+                              | Role | Count | Capability | Format and constraints |
+                              |---|---|---|---|
+                              | `first_frame` | Exactly 1 | `-i2v` | JPEG/JPG/PNG/WEBP, ≤20MB, shortest side ≥300px, aspect ratio 1:2.5–2.5:1 |
+                              | `reference_image` | 1–9 | `-r2v` | JPEG/JPG/PNG/WEBP, ≤20MB, shortest side ≥300px, aspect ratio 1:2.5–2.5:1 |
+
+                              Mixing both roles returns HTTP 400. In first-frame mode, output aspect ratio follows the input image and `ratio` has no effect.
+                          url:
+                            type: string
+                            example: https://example.com/first-frame.png
+                            description: |
+                              Publicly accessible HTTPS URL fetched directly by the model service.
+                parameters:
+                  type: object
+                  description: |
+                    Optional generation control parameters. Omitted fields use model defaults.
+
+                    `audio` and `prompt_extend` are not supported on this model (output always includes audio, and prompts are not rewritten); if supplied, they are ignored and recorded in the task's `notes`.
+                  properties:
+                    resolution:
+                      type: string
+                      enum: ['720P', '1080P']
+                      default: '1080P'
+                      description: |
+                        Output resolution tier, defaulting to `'1080P'`. Determines the per-second billing rate; only `'720P'` and `'1080P'` are supported on this model (`'480P'` returns HTTP 400).
+                    ratio:
+                      type: string
+                      enum: ['16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '1:1', '9:21', '21:9']
+                      default: '16:9'
+                      description: |
+                        Output aspect ratio, defaulting to `'16:9'`. `adaptive` is not supported; in first-frame mode, aspect ratio follows the source image and this parameter has no effect.
+                    duration:
+                      type: integer
+                      minimum: 3
+                      maximum: 15
+                      default: 5
+                      description: |
+                        Target output duration in seconds (`3`–`15`, default `5`). `-1` (smart duration) is not supported; out-of-range values return HTTP 400.
+                    seed:
+                      type: integer
+                      minimum: 0
+                      maximum: 2147483647
+                      description: |
+                        Random seed for reproducibility (`0`–`2147483647`). Randomly generated when omitted.
+                    watermark:
+                      type: boolean
+                      default: true
+                      description: |
+                        Whether to apply a watermark to the generated video. Defaults to `true` on this model; pass `false` explicitly to disable watermarking.
+
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    Callback URL notified via HTTP POST when the task reaches a terminal state (gateway extension). Uses the same `{event, sent_at, task}` envelope, `Amux-Signature` header, and retry policy as `POST /v1/tasks`. Must be a publicly accessible HTTPS URL; validated synchronously at submission.
+      responses:
+        '200':
+          description: |
+            Task created (returns HTTP 200, matching Alibaba Model Studio). Poll status using `output.task_id`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '400':
+          description: |
+            Invalid parameters or input media (for example, media conflicting with an explicit capability alias, `duration` outside 3–15, or an unsupported aspect ratio).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the quota reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            Service temporarily unavailable or in-flight task limit reached; retry with backoff.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/tasks/{id}:
+    get:
+      operationId: videoTaskHappyhorse10
+      summary: Retrieve video task (Alibaba Model Studio schema)
+      description: |
+        Retrieve the status and output of an `alibaba/happyhorse-1.0` task formatted in the Alibaba Model Studio schema. Queries the same task record as [the unified task retrieval endpoint](/api-reference/videos/happyhorse-1-0-task-retrieve) for seamless DashScope SDK polling.
+
+        The Model Studio schema does not include `usage` or `cost`; call `GET /v1/tasks/{id}` when usage metrics and settled charges are needed. A 15-second polling interval is recommended.
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: '{id}'
+          schema: { type: string }
+          description: |
+            Amux AI task ID returned when the task was created.
+
+      responses:
+        '200':
+          description: |
+            Current task state (inspect `output.task_status`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '404':
+          description: |
+            Task not found or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskHappyhorse10
+      summary: Create video task (Amux Tasks unified schema)
+      description: |
+        Submit an asynchronous `alibaba/happyhorse-1.0` video generation task through the unified `/v1/tasks` endpoint.
+
+        Shares identical capability routing, billing, quota reservation, and rate-limiting behavior with the Alibaba Model Studio endpoint, differing only in request format:
+
+        | Aspect | Alibaba Model Studio endpoint | Unified endpoint (`/v1/tasks`) |
+        |---|---|---|
+        | Request body | Nested (`input.*` / `parameters.*`) | **Flat top-level fields** |
+        | Aspect ratio field | `ratio` | **`aspect_ratio`** |
+
+        See [Create task](/api-reference/models/create-task) for task lifecycle, `webhook_url` signature verification, idempotency keys, and `Prefer: wait`.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              # Minimal runnable example; prompt is optional when first-frame media is supplied.
+              example:
+                model: alibaba/happyhorse-1.0
+                prompt: A ginger cat running through fresh snow, slow motion
+                resolution: '1080P'
+                duration: 5
+              properties:
+                model:
+                  type: string
+                  example: alibaba/happyhorse-1.0
+                  description: |
+                    Aggregate model ID (`alibaba/happyhorse-1.0` / `happyhorse-1.0`) or explicit capability alias (`happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1.0-r2v`).
+                prompt:
+                  type: string
+                  maxLength: 5000
+                  description: |
+                    Text description of the video to generate, up to **5,000 non-Chinese characters or 2,500 Chinese characters** (excess characters are truncated automatically). In reference-image mode, reference items in `media` order using **`[Image 1]`, `[Image 2]`**.
+                media:
+                  type: array
+                  maxItems: 9
+                  description: |
+                    Input media array (publicly accessible HTTPS URLs only). `first_frame` and `reference_image` are mutually exclusive.
+                  items:
+                    type: object
+                    required: [type, url]
+                    description: |
+                      Input media item specifying a role `type` and source `url`.
+                    properties:
+                      type:
+                        type: string
+                        enum: [first_frame, reference_image]
+                        description: |
+                          Media role type, which also selects the target capability:
+
+                          | Role | Count | Capability | Format and constraints |
+                          |---|---|---|---|
+                          | `first_frame` | Exactly 1 | `-i2v` | JPEG/JPG/PNG/WEBP, ≤20MB, shortest side ≥300px, aspect ratio 1:2.5–2.5:1 |
+                          | `reference_image` | 1–9 | `-r2v` | JPEG/JPG/PNG/WEBP, ≤20MB, shortest side ≥300px, aspect ratio 1:2.5–2.5:1 |
+
+                          Mixing both roles returns HTTP 400.
+                      url:
+                        type: string
+                        example: https://example.com/first-frame.png
+                        description: |
+                          Publicly accessible HTTPS URL fetched directly by the model service.
+                resolution:
+                  type: string
+                  enum: ['720P', '1080P']
+                  default: '1080P'
+                  description: |
+                    Output resolution tier, defaulting to `'1080P'`. Determines the per-second billing rate; only `'720P'` and `'1080P'` are supported on this model (`'480P'` returns HTTP 400).
+                aspect_ratio:
+                  type: string
+                  enum: ['16:9', '9:16', '4:3', '3:4', '4:5', '5:4', '1:1', '9:21', '21:9']
+                  default: '16:9'
+                  description: |
+                    Output aspect ratio, defaulting to `'16:9'`. Named `aspect_ratio` on this endpoint (equivalent to `ratio` on the Alibaba Model Studio endpoint); `adaptive` is not supported.
+                duration:
+                  type: integer
+                  minimum: 3
+                  maximum: 15
+                  default: 5
+                  description: |
+                    Target output duration in seconds (`3`–`15`, default `5`). `-1` (smart duration) is not supported.
+                seed:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: |
+                    Random seed for reproducibility (`0`–`2147483647`). Randomly generated when omitted.
+                watermark:
+                  type: boolean
+                  default: true
+                  description: |
+                    Whether to apply a watermark to the generated video, defaulting to `true`.
+                webhook_url:
+                  type: string
+                  description: |
+                    Callback URL notified via HTTP POST when the task reaches a terminal state (publicly accessible HTTPS URLs only). See [Create task](/api-reference/models/create-task) for signature verification.
+
+      responses:
+        '200':
+          description: |
+            Task created with quota reserved. Poll task results using `id`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            Invalid parameters or input media.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            Insufficient workspace balance to cover the quota reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            Service temporarily unavailable or in-flight task limit reached; retry with backoff.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskHappyhorse10
+      summary: Retrieve video task (Amux Tasks unified schema)
+      description: |
+        Retrieve task status, generated video URLs, metered usage (`usage.output_video_seconds`), and settled cost (`cost`) for `alibaba/happyhorse-1.0` in the unified task schema. Poll every 15 seconds until a terminal state is reached.
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: '{id}'
+          schema: { type: string }
+          description: |
+            Amux AI task ID returned when the task was created.
+
+      responses:
+        '200':
+          description: |
+            Current task state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: |
+            Task not found or does not belong to the current workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

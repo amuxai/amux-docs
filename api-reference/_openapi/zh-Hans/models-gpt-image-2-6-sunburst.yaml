@@ -1,0 +1,716 @@
+# gpt-image-2.6-sunburst 模型专属 OpenAPI 规范（简体中文）
+#
+# 与 ../en/ 下同名文件保持严格结构一致，仅描述文案不同（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: gpt-image-2.6-sunburst 模型专属接口规范，路径与协议级端点一致，参数范围按 2.6 系列收窄并标注各供应商渠道支持情况。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API 密钥（Bearer Token）。
+
+  schemas:
+    Task:
+      type: object
+      description: 异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: 任务唯一标识符，用于查询任务结果及检索请求日志。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务当前状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且结果不可取回；失败与过期任务不计费，预留额度自动释放。
+        model:
+          type: string
+          example: openai/gpt-image-2.6-sunburst
+          description: 执行本次任务的模型标识。
+        created_at:
+          type: string
+          format: date-time
+          description: 任务提交时间（ISO 8601）。
+        output:
+          type: object
+          description: 任务输出结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: 生成的图像列表。
+              items:
+                type: object
+                description: 单张生成图像信息。
+                properties:
+                  index:
+                    type: integer
+                    description: 图像在本次结果中的序号，从 0 开始。
+                  url:
+                    type: string
+                    description: |
+                      图像文件访问地址。链接具有时效性，如需长期保存请及时下载；过期后返回 404。
+        usage:
+          type: object
+          description: 实际 token 用量（按次计费渠道可能省略或返回估算值），仅在任务进入终态后返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: 输入 token 总数，包含提示词与参考图像。
+            output_tokens:
+              type: integer
+              description: 输出 token 总数，包含输出图像 token。
+            total_tokens:
+              type: integer
+              description: 输入与输出 token 总数之和。
+        cost:
+          type: string
+          description: 本次任务实际结算金额（美元）。失败或过期任务为 `0`。
+          example: '0.0100'
+        error:
+          type: object
+          description: 错误详情，仅在 `status` 为 `failed` 时返回。
+          properties:
+            message:
+              type: string
+              description: 可读的错误原因说明。
+            code:
+              type: string
+              description: 错误类型代码。
+    Error:
+      type: object
+      description: 协议原生格式的错误响应体，官方 SDK 可直接解析。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: 错误分类标识。
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: 可读的错误描述信息。
+    ImageResult:
+      type: object
+      description: 图像生成或编辑响应体。`data` 与 `usage` 与 OpenAI 官方结构一致，`amux` 为网关扩展元数据。
+      properties:
+        created:
+          type: integer
+          example: 1786000000
+          description: 生成完成的 Unix 时间戳（秒）。
+        data:
+          type: array
+          description: 生成的图像数据列表，字段定义与 OpenAI 官方一致。
+          items:
+            type: object
+            description: 单张生成图像数据。
+            properties:
+              b64_json:
+                type: string
+                description: Base64 编码的图像字节内容（含 `svg` / `gif`）。
+              revised_prompt:
+                type: string
+                description: 上游模型改写后的提示词（如有返回）。
+        usage:
+          type: object
+          description: 本次调用的 token 用量（官渠按 token 结算；当前已上线的 `amux-special` 与 `adobe` 供应商均走按次计费）。
+          properties:
+            input_tokens:
+              type: integer
+              description: 输入 token 总数，包含文本提示词与参考图像。
+            output_tokens:
+              type: integer
+              description: 输出 token 总数，包含输出图像 token。
+            total_tokens:
+              type: integer
+              description: 输入与输出 token 总数之和。
+        amux:
+          type: object
+          description: Amux AI 平台扩展元数据。
+          properties:
+            task_id:
+              type: string
+              description: 关联的任务 ID，可用于在控制台日志中检索本次调用。
+            generation_id:
+              type: string
+              description: 本次生成记录 ID，用于账单核对与技术支持排查。
+            provider:
+              type: string
+              description: 实际处理本次请求的服务商标识（如 `amux-special`、`adobe`）。
+            cost_nano:
+              type: string
+              description: 本次调用实际结算费用（单位：nano-USD）。
+            images:
+              type: array
+              description: 托管的图像文件列表。链接具有时效性，如需长期保存请及时下载。
+              items:
+                type: object
+                description: 单张托管图像条目。
+                properties:
+                  index:
+                    type: integer
+                    description: 图像在本次结果中的序号，从 0 开始。
+                  url:
+                    type: string
+                    description: >-
+                      图像文件访问地址。链接具有时效性，过期后返回 404；`svg` 文件响应带 `Content-Disposition: attachment`。
+            notes:
+              type: array
+              description: 参数折算或忽略时的诊断说明列表。
+              items:
+                type: string
+
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createGptImage26Sunburst
+      summary: 生成图像
+      description: |
+        通过 OpenAI Images 兼容端点调用 `openai/gpt-image-2.6-sunburst` 根据文本提示词生成高画质图像，支持 `svg` 矢量输出、`gif` 动图（含帧数与帧间隔控制）以及 `complexity` 复杂度档位，可直接使用 OpenAI 官方 SDK。
+
+        当前供应商可用状态：
+        - **`amux-special`（已上线 · 低价按次）**：支持 `svg`、`gif`（含 `frame_count`/`frame_duration_ms`）、`complexity`、透明背景及多图编辑；不支持流式传输；非 4K 规格按比例输出约 1.57MP，4K 规格为后处理超分。
+        - **`adobe`（已上线 · 偏低价按次，略高于 `amux-special`）**：原生 4K 与精确自定义像素输出；不支持 `svg`、`gif`、`frame_count`、`frame_duration_ms` 与流式传输。
+        - **`openai`（已上线 · 官方按 token）**：官方原生全规格，支持真原生 4K、`svg`（含 `svg_usage`）、`gif`、`mask`、`markup` 与流式预览。
+        - **`azure`（暂未上线）**：网关已按官方 2.6 规范完成参数与端点适配，上线后无缝启用。
+
+        调用与结算说明：
+
+        - **图像托管与时效**：响应除返回 `data[].b64_json` 外，`amux.images` 还会提供可直接访问的图像文件地址。文件链接具有保留期限，如需长期保存请及时下载；过期后访问返回 404。
+        - **额度预留与结算**：请求受理时按预计上限预留额度，生成完成后按实际用量结算并释放差额；可用余额不足时直接返回 `402`。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  description: 模型 ID（`openai/gpt-image-2.6-sunburst`），可附加 `:amux-special`、`:adobe` 或 `:openai` 后缀指定供应商（`:azure` 暂未上线）。
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: 图像生成文本提示词，上限 32,000 字符。
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: >-
+                    单次生成的图像张数（1–10，默认 1）。`output_format` 为 `svg` 或开启流式传输时必须为 `1`。
+                size:
+                  type: string
+                  description: |
+                    输出图像像素尺寸或 `auto`（默认）。常用规格包括 `1024x1024`（1:1）、`1536x1024` / `1024x1536`（3:2 / 2:3）、`1024x768` / `768x1024`（4:3 / 3:4）、`2048x2048`（2K 1:1）、`2048x1152`（16:9）、`2048x1536` / `1536x2048`（2K 4:3 / 3:4）、`3840x2160` / `2160x3840`（4K 16:9 / 9:16）及 `3264x2448` / `2448x3264`（4K 4:3 / 3:4）。
+
+                    自定义像素尺寸需满足：宽高均为 16 的倍数、长边 ≤ 3840、宽高比 ≤ 3:1、总像素数介于 655,360 至 8,294,400 之间。
+
+                    **渠道差异**：`adobe` 支持真原生 4K 与精确自定义像素（严格校验总像素 ≥ 655,360，如 `512x512` 会被拒绝）；`amux-special` 非 4K 规格会按比例输出约 1.57MP（如 16:9 为 `1672x941`、1:1 为 `1254x1254`），4K（`3840x2160`）为后处理超分。
+                aspect_ratio:
+                  type: string
+                  description: >-
+                    宽高比（`1:1` / `4:3` / `3:4` / `3:2` / `2:3` / `16:9` / `9:16`），作为 `size` 的替代写法。建议优先使用 `size` 直接指定精确像素尺寸；同时提供时以 `size` 为准，折算或忽略说明记录于 `amux.notes`。
+                image_size:
+                  type: string
+                  description: '分辨率档位（`1K` / `2K` / `4K`），与 `aspect_ratio` 配合使用，折算规则同 `aspect_ratio`。'
+                quality:
+                  type: string
+                  enum: [low, medium, high, xhigh, max, auto]
+                  default: auto
+                  description: >-
+                    渲染质量档位（`low` / `medium` / `high` / `xhigh` / `max` / `auto`）。`openai`、`amux-special` 与 `adobe` 渠道均已支持。
+                complexity:
+                  type: string
+                  enum: [low, medium, high]
+                  default: high
+                  description: >-
+                    GPT-Image 2.6 新增参数，控制画面构图与元素复杂度（`low` / `medium` / `high`，默认 `high`）。`openai`、`amux-special` 与 `adobe` 渠道均已支持。
+                background:
+                  type: string
+                  enum: [transparent, opaque, auto]
+                  default: auto
+                  description: >-
+                    背景模式。设为 `transparent` 时，`output_format` 须为 `png`、`webp` 或 `gif`（`jpeg` 不含透明通道）。
+                output_format:
+                  type: string
+                  enum: [png, jpeg, webp, svg, gif]
+                  default: png
+                  description: |
+                    输出图像文件格式，默认 `png`。GPT-Image 2.6 新增 `svg`（矢量图，仅支持纯生成且 `n=1`）与 `gif`（动图，仅支持纯生成）；两者均不支持流式传输。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持 `svg` 与 `gif`**（仅支持 `png` / `jpeg` / `webp`）。未锁定供应商时，请求 `svg` 或 `gif` 会自动跳过 `adobe`（`amux-special` 与 `openai` 均支持）；显式指定 `:adobe` 将返回 `400`。
+                svg:
+                  type: object
+                  description: |
+                    可选，仅在 `output_format` 为 `"svg"` 的纯生成请求下生效（未传 `svg.model` 时默认使用 `gpt-5.6-sol`；非 SVG 请求传入时将忽略并记入 `amux.notes`）。
+                  properties:
+                    model:
+                      type: string
+                      default: gpt-5.6-sol
+                      description: 编写 SVG 的模型 ID，例如 `gpt-5.6-sol`。传入 `svg` 时填写非空模型 ID；必须是当前上游可用且支持 SVG 编写的模型。
+                    reasoning:
+                      type: object
+                      description: 可选，SVG 作者模型的推理配置。
+                      properties:
+                        effort:
+                          type: string
+                          description: SVG 作者模型的推理强度，取值和支持范围由作者模型决定；不传时使用作者模型默认值。与图片的 `complexity` 独立。
+                output_compression:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  default: 100
+                  description: 图像压缩比（0–100，默认 100），仅对 `jpeg` 与 `webp` 格式生效。
+                frame_count:
+                  type: integer
+                  minimum: 2
+                  maximum: 16
+                  default: 9
+                  description: |
+                    GIF 动图总帧数（`2`–`16`，默认 `9`），仅在纯生成且 `output_format: "gif"` 时生效；其余场景将被忽略并记录于 `amux.notes`。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持**（因不支持 `gif`）；`amux-special` 与 `openai` 渠道均已完整支持。
+                frame_duration_ms:
+                  type: integer
+                  minimum: 20
+                  multipleOf: 10
+                  default: 200
+                  description: |
+                    GIF 每帧持续时长（单位：毫秒，须 ≥ 20 且为 10 的倍数，默认 `200`），仅在纯生成且 `output_format: "gif"` 时生效；其余场景将被忽略并记录于 `amux.notes`。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持**（因不支持 `gif`）；`amux-special` 与 `openai` 渠道均已完整支持。
+                moderation:
+                  type: string
+                  enum: [auto, low]
+                  default: auto
+                  description: 内容安全审核严格度，仅图像生成端点支持。
+                user:
+                  type: string
+                  description: 终端用户唯一标识，用于异常调用识别与滥用防控；无需使用时请省略。
+                stream:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否启用 SSE 流式返回。启用时要求 `n` 为 `1` 且 `output_format` 不能为 `svg` 或 `gif`。
+
+                    **渠道支持说明**：`openai` 官方渠道已支持流式传输（未指定后缀开启流式时自动路由至 `openai`）；`amux-special` 与 `adobe` 渠道**不支持流式传输**（锁定后开启将直接返回 `400`）。
+                partial_images:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
+                  default: 0
+                  description: |
+                    流式模式下返回的低清预览图像数量上限（0–3，默认 0）。不可与 `svg` / `gif` 同时使用。
+
+                    **渠道支持说明**：依赖流式传输，`openai` 官方渠道已支持；`amux-special` 与 `adobe` 渠道**不支持**。
+              example:
+                model: openai/gpt-image-2.6-sunburst
+                prompt: A red fox sitting in snow, photorealistic
+                size: 1024x1024
+
+      responses:
+        '200':
+          description: |
+            图像生成成功。`data` 与 `usage` 与 OpenAI 官方结构一致，`amux` 为网关扩展字段。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: integer, example: 1786000000, description: 生成完成的 Unix 时间戳（秒）。 }
+                  size:
+                    type: string
+                    description: >-
+                      实际生成的图像像素尺寸。请求参数 `size` 设为 `auto` 时，可通过该字段获取实际输出尺寸。
+                  quality: { type: string, description: 实际生效的渲染质量档位。 }
+                  background: { type: string, description: 实际生效的背景模式。 }
+                  output_format: { type: string, description: 实际生成的图像编码格式。 }
+                  data:
+                    type: array
+                    description: 生成的图像数据列表，字段定义与 OpenAI 官方一致。
+                    items:
+                      type: object
+                      description: 单张生成图像数据。
+                      properties:
+                        b64_json: { type: string, description: Base64 编码的图像字节内容。 }
+                        revised_prompt: { type: string, description: 上游模型改写后的提示词（如有返回）。 }
+                  usage:
+                    type: object
+                    description: 本次调用的 token 用量信息（如上游返回）。
+                    properties:
+                      input_tokens: { type: integer, description: 输入 token 总数，包含提示词与参考图像。 }
+                      output_tokens: { type: integer, description: 输出 token 总数，包含输出图像 token。 }
+                      total_tokens: { type: integer, description: 输入与输出 token 总数之和。 }
+                  amux:
+                    type: object
+                    description: Amux AI 平台扩展元数据。
+                    properties:
+                      task_id: { type: string, description: 关联的任务 ID，可用于在日志中检索本次调用。 }
+                      generation_id: { type: string, description: 本次生成记录 ID。 }
+                      provider: { type: string, description: 实际处理本次请求的服务商标识。 }
+                      cost_nano: { type: string, description: 本次调用实际结算费用（nano-USD）。 }
+                      images:
+                        type: array
+                        description: 托管的图像文件列表。链接具有时效性，如需长期保存请及时下载。
+                        items:
+                          type: object
+                          description: 单张托管图像条目。
+                          properties:
+                            index: { type: integer, description: 图像在本次结果中的序号，从 0 开始。 }
+                            url:
+                              type: string
+                              description: 图像文件访问地址。链接具有时效性，如需长期保存请及时下载；过期后返回 404。
+                      notes:
+                        type: array
+                        description: 参数折算或忽略时的诊断说明列表。
+                        items: { type: string }
+
+        '400':
+          description: >-
+            请求参数无效（包括 `svg`/`gif` 约束冲突、所选渠道不支持 `svg`/`gif`/`stream`，或流式模式下 `n > 1`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次请求的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+        '503':
+          description: |
+            服务暂时不可用，或所请求的模型与尺寸规格当前不可用。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/images/edits:
+    post:
+      operationId: createGptImage26SunburstEdit
+      summary: 编辑图像
+      description: |
+        基于一张或多张参考图像编辑或合成高画质图像，兼容 OpenAI Images Edits 接口，并支持 GPT-Image 2.6 新增的 `markup` 标注图与 `complexity` 复杂度参数。
+
+        请求体须采用 **`multipart/form-data`** 格式：参考图像、蒙版（`mask`）或标注图（`markup`）作为二进制文件字段上传，其余参数作为表单文本字段传递。`mask` 与 `markup` 互斥，不可同时传入。
+
+        **渠道支持说明**：`openai` 支持多图参考、`mask`、`markup` 与流式编辑；`amux-special` 支持多图参考、`mask` 与 `markup`（不支持流式）；`adobe` 仅支持常规参考图编辑，**不支持 `mask`、`markup` 与流式传输**（未锁定 `:adobe` 时，携带 `mask` 或 `markup` 的请求会自动跳过 `adobe`）。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt, image]
+              properties:
+                model: { type: string, description: 模型 ID（可附加 `:amux-special`、`:adobe` 或 `:openai` 后缀）。, example: openai/gpt-image-2.6-sunburst }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: 图像编辑指令提示词，上限 32,000 字符。
+                image:
+                  type: array
+                  maxItems: 16
+                  description: |
+                    参考图像文件列表，最多 16 张，单张文件大小上限 25 MB。
+
+                    字段名同时兼容 `image` 与 `image[]`（OpenAI 官方 SDK 在单图与多图场景下分别使用这两种命名）。
+                  items: { type: string, format: binary }
+                mask:
+                  type: string
+                  format: binary
+                  description: |
+                    局部编辑蒙版文件，透明区域（alpha 为 0）指示需要重绘的区域。与 `markup` 互斥。须满足：
+
+                    1. 必须为包含 alpha 通道的 PNG 文件；
+                    2. 像素尺寸须与原图完全一致，且文件大小不超过 4 MB；
+                    3. 传入多张参考图时，蒙版仅作用于第一张参考图。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持 `mask`**；未显式锁定 `:adobe` 时会自动跳过 `adobe`（`amux-special` 与 `openai` 均支持），锁定 `:adobe` 将返回 `400`。
+                markup:
+                  type: string
+                  format: binary
+                  description: |
+                    GPT-Image 2.6 新增的视觉涂鸦/圈选标注图，用于在原图上以画笔、箭头或文字标注需要修改的局部区域。与 `mask` 互斥，仅在同时上传参考图像时生效。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持 `markup`**（显式锁定 `:adobe` 将返回 `400`）；`amux-special` 与 `openai` 渠道均已支持。
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: 生成图像张数（1–10，默认 1）；流式模式下必须为 `1`。
+                size:
+                  type: string
+                  default: 1024x1024
+                  description: >-
+                    输出图像像素尺寸，默认 `1024x1024`。支持 `auto`、常用标准规格或任意符合生成端点像素约束的自定义规格。`adobe` 严格要求总像素 ≥ 655,360；`amux-special` 非 4K 规格按比例输出约 1.57MP、4K 为超分。
+                aspect_ratio:
+                  type: string
+                  description: >-
+                    宽高比（`1:1` / `4:3` / `3:4` / `3:2` / `2:3` / `16:9` / `9:16`），作为 `size` 的替代写法。建议优先使用 `size`；同时提供时以 `size` 为准，折算或忽略说明记录于 `amux.notes`。
+                image_size:
+                  type: string
+                  description: '分辨率档位（`1K` / `2K` / `4K`），与 `aspect_ratio` 配合使用，折算规则同 `aspect_ratio`。'
+                quality:
+                  type: string
+                  enum: [low, medium, high, xhigh, max, auto]
+                  default: auto
+                  description: '`low` / `medium` / `high` / `xhigh` / `max` / `auto`。'
+                complexity:
+                  type: string
+                  enum: [low, medium, high]
+                  default: high
+                  description: GPT-Image 2.6 新增参数，控制构图与细节复杂度（`low` / `medium` / `high`，默认 `high`）。`openai`、`amux-special` 与 `adobe` 渠道均已支持。
+                background:
+                  type: string
+                  enum: [transparent, opaque, auto]
+                  default: auto
+                  description: '背景模式（`transparent` / `opaque` / `auto`）。透明背景须搭配 `png` 或 `webp` 格式。'
+                output_format:
+                  type: string
+                  enum: [png, jpeg, webp]
+                  default: png
+                  description: '输出图像格式（`png` / `jpeg` / `webp`，默认 `png`）。编辑端点不支持 `svg` 与 `gif`。'
+                output_compression:
+                  type: string
+                  description: 图像压缩比（0–100，默认 100），仅对 `jpeg` 与 `webp` 格式生效。
+                user:
+                  type: string
+                  description: 终端用户唯一标识，用于异常调用识别与滥用防控。
+                stream:
+                  type: string
+                  enum: ['true', 'false']
+                  description: >-
+                    是否启用 SSE 流式返回。`multipart/form-data` 表单字段需传入字符串 `'true'` 或 `'false'`。**渠道支持说明**：`openai` 官方渠道已支持流式编辑（未指定后缀时自动路由至 `openai`）；`amux-special` 与 `adobe` 渠道**不支持流式传输**。
+                partial_images:
+                  type: string
+                  description: >-
+                    流式模式下返回的低清预览图像数量上限（`0`–`3`，默认 `0`）。**渠道支持说明**：依赖流式传输，`openai` 官方渠道已支持；`amux-special` 与 `adobe` 渠道均**不支持**。
+
+      responses:
+        '200':
+          description: 图像编辑成功，响应结构与图像生成端点一致。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: >-
+            请求参数无效（如同时传入 `mask` 与 `markup`、请求 `svg`/`gif`、所选渠道不支持 `mask`/`markup`/`stream`，或流式模式下 `n > 1`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次请求的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 当前并发任务已达上限或服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskGptImage26Sunburst
+      summary: 创建异步图像任务
+      description: |
+        使用 `openai/gpt-image-2.6-sunburst` 提交异步图像任务，请求立即返回任务 `id`，图像在后台异步生成。
+
+        **本端点不区分图像生成与图像编辑**：不传 `image` 时执行文生图（支持 `svg`、`gif`、`frame_count`、`frame_duration_ms`），传入 `image` 时执行图像编辑（支持 `mask` 或 `markup`，两者互斥）。
+
+        下表展示完整的 `multipart/form-data` 参数结构；不携带参考图像时，也可使用 `application/json` 提交相同字段。
+
+        Sunburst 在高分辨率（尤其是原生 4K）或 `gif` 动图下生成耗时较长，强烈建议使用异步任务模式避免连接超时。关于任务状态流转、Webhook 签名验签与幂等控制，请参阅[创建任务](/api-reference/models/create-task)。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model: { type: string, description: 模型 ID（可附加 `:amux-special`、`:adobe` 或 `:openai` 后缀）。, example: openai/gpt-image-2.6-sunburst }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: 图像生成或编辑提示词，上限 32,000 字符。
+                image:
+                  type: array
+                  maxItems: 16
+                  description: |
+                    可选参考图像文件列表。省略时执行图像生成，提供时执行图像编辑；最多 16 张，单张上限 25 MB。
+
+                    字段名同时兼容 `image` 与 `image[]`。
+                  items: { type: string, format: binary }
+                mask:
+                  type: string
+                  format: binary
+                  description: |
+                    局部编辑蒙版文件，透明区域（alpha 为 0）指示重绘范围。与 `markup` 互斥，仅在同时提供参考图像时生效。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持 `mask`**（显式锁定 `:adobe` 将返回 `400`）；`amux-special` 与 `openai` 渠道均已支持。
+                markup:
+                  type: string
+                  format: binary
+                  description: |
+                    GPT-Image 2.6 新增的视觉涂鸦/圈选标注图，与 `mask` 互斥，仅在同时提供参考图像时生效。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持 `markup`**（显式锁定 `:adobe` 将返回 `400`）；`amux-special` 与 `openai` 渠道均已支持。
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: '生成图像张数（1–10，默认 1）；`output_format: "svg"` 时必须为 `1`。'
+                size:
+                  type: string
+                  default: 1024x1024
+                  description: >-
+                    输出图像像素尺寸，默认 `1024x1024`。`adobe` 支持真原生 4K 且严格校验总像素 ≥ 655,360；`amux-special` 非 4K 规格按比例输出约 1.57MP、4K 为后处理超分。
+                aspect_ratio:
+                  type: string
+                  description: >-
+                    宽高比（`1:1` / `4:3` / `3:4` / `3:2` / `2:3` / `16:9` / `9:16`），作为 `size` 的替代写法。建议优先使用 `size`；同时提供时以 `size` 为准。
+                image_size:
+                  type: string
+                  description: '分辨率档位（`1K` / `2K` / `4K`），与 `aspect_ratio` 配合使用，折算规则同 `aspect_ratio`。'
+                quality:
+                  type: string
+                  enum: [low, medium, high, xhigh, max, auto]
+                  default: auto
+                  description: '`low` / `medium` / `high` / `xhigh` / `max` / `auto`。'
+                complexity:
+                  type: string
+                  enum: [low, medium, high]
+                  default: high
+                  description: GPT-Image 2.6 新增参数，控制画面构图与元素复杂度（`low` / `medium` / `high`，默认 `high`）。`openai`、`amux-special` 与 `adobe` 渠道均已支持。
+                background:
+                  type: string
+                  enum: [transparent, opaque, auto]
+                  default: auto
+                  description: '背景模式（`transparent` / `opaque` / `auto`）。透明背景须搭配 `png`、`webp` 或 `gif` 格式。'
+                output_format:
+                  type: string
+                  enum: [png, jpeg, webp, svg, gif]
+                  default: png
+                  description: |
+                    输出图像格式（`png` / `jpeg` / `webp` / `svg` / `gif`，默认 `png`）。`svg` 与 `gif` 仅支持纯生成（不可携带 `image`），且 `svg` 要求 `n=1`。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持 `svg` 与 `gif`**（显式锁定 `:adobe` 将返回 `400`）；`amux-special` 与 `openai` 渠道均已完整支持。
+                svg:
+                  type: object
+                  description: |
+                    可选，仅在纯生成且 `output_format` 为 `"svg"` 时生效（未传 `svg.model` 时默认使用 `gpt-5.6-sol`）。`application/json` 下传对象，`multipart/form-data` 下传 JSON 字符串。
+                  properties:
+                    model:
+                      type: string
+                      default: gpt-5.6-sol
+                      description: 编写 SVG 的模型 ID，例如 `gpt-5.6-sol`。传入 `svg` 时填写非空模型 ID；必须是当前上游可用且支持 SVG 编写的模型。
+                    reasoning:
+                      type: object
+                      description: 可选，SVG 作者模型的推理配置。
+                      properties:
+                        effort:
+                          type: string
+                          description: SVG 作者模型的推理强度，取值和支持范围由作者模型决定；不传时使用作者模型默认值。与图片的 `complexity` 独立。
+                output_compression:
+                  type: string
+                  description: 图像压缩比（0–100，默认 100），仅对 `jpeg` 与 `webp` 格式生效。
+                frame_count:
+                  type: integer
+                  minimum: 2
+                  maximum: 16
+                  default: 9
+                  description: |
+                    GIF 动图帧数（`2`–`16`，默认 `9`），仅在纯生成且 `output_format: "gif"` 时生效。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持**；`amux-special` 与 `openai` 渠道均已完整支持。
+                frame_duration_ms:
+                  type: integer
+                  minimum: 20
+                  multipleOf: 10
+                  default: 200
+                  description: |
+                    GIF 每帧时长（单位：毫秒，须 ≥ 20 且为 10 的倍数，默认 `200`），仅在纯生成且 `output_format: "gif"` 时生效。
+
+                    **渠道支持说明**：`adobe` 渠道**不支持**；`amux-special` 与 `openai` 渠道均已完整支持。
+                user:
+                  type: string
+                  description: 终端用户唯一标识，用于异常调用识别与滥用防控。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: 任务进入终态后接收结果推送的回调地址。仅支持公网 HTTPS URL。
+                moderation:
+                  type: string
+                  enum: [auto, low]
+                  description: |
+                    内容安全审核严格度。仅在不携带参考图像的纯生成任务中生效；携带参考图像时该字段将被忽略并记录于 `notes`。
+
+              example:
+                model: openai/gpt-image-2.6-sunburst
+                prompt: Make the fox wear a red scarf
+                image: [reference.png]
+                size: 1024x1024
+                webhook_url: https://hooks.example.com/amux
+
+      responses:
+        '200':
+          description: |
+            任务在等待窗口内已到达终态（携带 `Prefer: wait` 请求头），或命中相同幂等键返回已有任务记录。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '202':
+          description: |
+            任务已受理并完成额度预留，可通过返回的 `id` 轮询或等待回调获取结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            请求参数无效（包括传入 `stream: true`、`partial_images > 0`、`mask` 与 `markup` 同时提供、编辑请求指定 `svg`/`gif`，或锁定渠道不支持对应参数）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 当前并发任务已达上限，请按响应头 `Retry-After` 指示稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

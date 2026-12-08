@@ -1,0 +1,42 @@
+---
+title: Create task
+description: "Submit an asynchronous bytedance/seedream-5.0-pro image task via /v1/tasks, supporting text-to-image, image-to-image, and layer decomposition."
+updatedAt: '2026-10-21'
+section: Images
+group: Bytedance
+subgroup: seedream-5.0-pro
+order: 100
+method: POST
+openapi: 'models-seedream-5-0-pro.yaml#taskSeedreamFivePro'
+source:
+  locale: zh-Hans
+  hash: 'sha256:6e2efff711e456ae'
+---
+
+Submit an asynchronous `bytedance/seedream-5.0-pro` task via the unified `/v1/tasks` endpoint. Returns a task `id` immediately; fetch the completed output using [Retrieve task](/api-reference/images/seedream-5-0-pro-task-retrieve).
+
+<Operation />
+
+## Parameters
+
+All generation parameters match the [synchronous Volcengine Ark endpoint](/api-reference/images/seedream-5-0-pro-create): `size`, `image`, `layer_decomposition`, `watermark` (disabled by default), `output_format`, `background`, and `optimize_prompt_options` behave identically.
+
+**This endpoint unifies image generation and image editing**: omit `image` for text-to-image, pass `image` for image-to-image, or pass exactly 1 `image` with `layer_decomposition: true` for layer decomposition (`prompt` is optional in decomposition mode).
+
+When uploading local files via `multipart/form-data`, send reference files in `image`, encode booleans as `"true"`, and pass the prompt optimization mode as the flat field `optimize_prompt_mode`.
+
+## Obtaining task results
+
+| Delivery mode | Usage |
+|---|---|
+| **Polling** | `GET /v1/tasks/{id}` every 5–10 seconds |
+| **Webhook** | Pass `webhook_url` at submission |
+| **Synchronous wait** | Include request header `Prefer: wait=60` |
+
+For task lifecycle states, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+
+## Billing
+
+Matches the [synchronous endpoint](/api-reference/images/seedream-5-0-pro-create): billed per image tiered by each output image's actual pixel count; in layer decomposition mode, the base image and each extracted layer are billed separately, and reference images are billed per image. Check `cost` upon retrieval for the settled USD charge.
+
+An upper-bound hold is reserved upon acceptance (`402` if balance is insufficient) and settled against actual usage upon completion, releasing any unused difference. Failed and expired tasks are not charged.

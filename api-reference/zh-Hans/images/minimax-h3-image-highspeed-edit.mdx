@@ -1,0 +1,61 @@
+---
+title: Create image edit
+description: '通过 /v1/images/edits 调用 minimax/minimax-h3-image-highspeed 基于 1–16 张参考图执行高速图像编辑与多图融合。'
+updatedAt: '2026-11-23'
+section: 图像
+group: MiniMax
+subgroup: minimax-h3-image-highspeed
+order: 110
+method: POST
+openapi: 'models-minimax-h3-image-highspeed.yaml#createMiniMaxH3ImageHighspeedEdit'
+---
+
+调用 `minimax/minimax-h3-image-highspeed` 基于 1–16 张参考图执行同步高速图像编辑、风格迁移与多图主体融合。
+
+本端点同时支持两种请求编码方式：
+
+1. **`application/json`（MiniMax 官方原生格式，下方参数表展示）**：通过 `images: [{ "image_url": "..." }]` 传入公网 HTTPS 图片链接或 Base64 Data URL；
+2. **`multipart/form-data`（OpenAI 官方 SDK 兼容格式）**：通过 `image` 或 `image[]` 字段直接上传本地二进制图片文件，其余控制参数作为表单文本字段传入。
+
+本模型不支持流式输出，亦不支持蒙版（`mask`）局部重绘。
+
+<Operation />
+
+## 参考图规范
+
+无论采用 JSON 还是 Multipart 编码，参考图均为**必填项**，并受以下硬性限制约束（超出任一限制将直接返回 `400`）：
+
+| 限制项 | `application/json`（`images`） | `multipart/form-data`（`image` / `image[]`） |
+|---|---|---|
+| 数量范围 | **1 – 16 张** | **1 – 16 张** |
+| 输入形态 | 公网 `https://` URL 或 Base64 Data URL（`data:image/jpeg;base64,...` / `png` / `webp`） | 二进制图片文件 |
+| 体积上限 | 全部参考图编码总大小 ≤ **60 MiB**（对应上游 64 MiB 请求体上限） | 单文件 ≤ **25 MiB**，编码后总大小 ≤ **60 MiB** |
+
+> 传入公网 HTTPS URL 时，网关仅校验地址合法性（禁止内网/保留地址）并交由上游拉取，不占用请求体体积上限，适合多图高分辨率参考场景。
+
+## 提示词优化限制
+
+MiniMax 官方图像编辑接口**始终启用提示词优化**。在编辑请求中传入 `disable_prompt_enhanced: true` 或 `prompt_extend: false` 将被网关直接拒绝并返回 `400`。
+
+## 尺寸、格式与原生参数别名
+
+尺寸与输出格式规则与[文生图](/api-reference/images/minimax-h3-image-highspeed-create)一致：
+
+- 支持精确像素 `size`（总像素 655,360 – 20,000,000，宽高比 1:3 – 3:1）或比例档位 `aspect_ratio` + `area` / `image_size`（`1K` / `2K` / `4K`，默认 **`4K`**），二者不可混用；
+- 支持 `output_format`（`jpeg` 默认 / `png` / `webp`）、`response_format`（`url` 默认 / `b64_json`）与 `aigc_watermark` / `watermark`（默认 `false`）。
+
+## Token 计量与计费
+
+图像编辑同时对三类 Token 按 Highspeed 档位计量结算：
+
+- **输入文本 Token**：包含编辑指令与扩写后的提示词 Token；
+- **输入图像 Token**：按上游对参考图的视觉编码 Token 数结算（提交时按参考图张数预扣上界，完成后按实际用量多退少补）；
+- **输出图像 Token**：2K / 4K 档约等于 `width × height ÷ 1024` × 成功生成张数；**1K 档单张按约 4,096 Token 保底**（与 2K 档相近）。
+
+## 异步编辑方式
+
+4K 多图或批量编辑建议将相同的 JSON 或 `multipart/form-data` 参数提交至 [`POST /v1/tasks`](/api-reference/images/minimax-h3-image-highspeed-task) 异步执行。
+
+## 错误处理
+
+错误响应结构与 OpenAI 格式一致，错误类型 `type` 与重试策略请参见[错误与重试](/api-reference/errors)。

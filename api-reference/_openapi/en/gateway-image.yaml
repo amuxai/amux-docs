@@ -1,0 +1,249 @@
+# Gemini generateContent image generation specification (English)
+#
+# OpenAPI permits only one operation per path + method, and
+# `POST /v1beta/models/{model}:generateContent` in gateway.yaml documents text chat
+# generation. Image generation on the same path is documented in this separate file.
+# Structure must match ../zh-Hans/gateway-image.yaml identically.
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Gemini `generateContent` specification for image generation. Shares the same path as text generation, distinguished by `responseModalities`.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    geminiKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+      description: Amux AI API key created in the console (sent natively by Google Gemini SDKs).
+
+paths:
+  '/v1beta/models/{model}:generateContent':
+    post:
+      operationId: generateContentImage
+      x-amux-sdk: google
+      summary: Generate an image
+      description: >-
+        Generates images via the Google Gemini-compatible `generateContent` endpoint. Shares the same path as text generation; `generationConfig.responseModalities` controls whether image output is enabled.
+
+        This endpoint follows the same billing, parameter support, and artifact retention rules as `/v1/images/generations` and `/v1/tasks`:
+
+        - **Billing**: Charged according to the model and selected provider's published pricing (per image or per token), regardless of which endpoint is called;
+        - **Artifact storage**: Generated images are stored in object storage and returned under `amux.images`. Artifact URLs expire periodically; download files promptly for long-term retention;
+        - **Parameter handling**: Parameters outside the target model's supported set are ignored and recorded in `amux.notes` without rejecting the request.
+
+        **Streaming is not supported**: `:streamGenerateContent` is not supported for image generation models and returns `400`. Use `:generateContent` instead.
+
+      security:
+        - geminiKey: []
+
+      parameters:
+        - name: model
+          in: path
+          required: true
+          description: >-
+            Canonical model ID in the URL path. Do not URL-encode the `/` separator in `vendor/model`.
+          schema: { type: string }
+          example: google/gemini-3-pro-image
+        - name: Content-Type
+          in: header
+          required: true
+          description: Always `application/json`.
+          schema: { type: string, default: application/json }
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents, generationConfig]
+              properties:
+                contents:
+                  type: array
+                  description: >-
+                    Input content turns containing text prompts (`parts[].text`) and optional reference images (`parts[].inline_data`, raw base64 without a `data:` prefix). Text-to-image and image-to-image share this endpoint depending on whether reference images are included.
+                  items:
+                    type: object
+                    description: A single content turn. Multiple turns are evaluated in order; image generation requests typically contain one turn.
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                        description: Author role (`user` for user input, `model` for prior model responses). Optional for single-turn requests.
+                      parts:
+                        type: array
+                        description: Ordered content parts for this turn. Text and reference images may be combined in the same turn.
+                        items:
+                          type: object
+                          description: A single content part containing either `text` or `inline_data`.
+                          properties:
+                            text:
+                              type: string
+                              description: Text prompt segment. Multiple `text` parts in one turn are concatenated in order.
+                            inline_data:
+                              type: object
+                              description: Inline reference image. Only inline base64 bytes and Files API references are accepted; external URLs are not supported.
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: image/png
+                                  description: Image MIME type, e.g. `image/png`, `image/jpeg`, `image/webp`.
+                                data:
+                                  type: string
+                                  description: Raw base64-encoded image bytes without a `data:` prefix.
+                generationConfig:
+                  type: object
+                  required: [responseModalities]
+                  description: >-
+                    Generation configuration controlling output modalities (`responseModalities`) and image dimensions.
+
+                    Image dimensions can be specified via either `imageConfig` or `responseFormat.image`. Both forms are supported; when both are provided, `imageConfig` takes precedence field by field.
+                  properties:
+                    responseModalities:
+                      type: array
+                      items: { type: string, enum: [TEXT, IMAGE] }
+                      description: >-
+                        Output modalities. Set to `["TEXT", "IMAGE"]` for image generation; omitting `"IMAGE"` returns text only.
+                      example: [TEXT, IMAGE]
+                    imageConfig:
+                      type: object
+                      description: >-
+                        Image dimension settings (recommended). Both fields are optional and default to the model's defaults when omitted.
+                      properties:
+                        aspectRatio:
+                          type: string
+                          description: >-
+                            Output aspect ratio. Supported values vary by model; see the corresponding model documentation. Unsupported values are ignored, noted in `amux.notes`, and replaced with the model's default.
+                          example: '16:9'
+                        imageSize:
+                          type: string
+                          enum: ['512', '1K', '2K', '4K']
+                          description: >-
+                            Output resolution tier. Supported tiers vary by model; see the corresponding model documentation.
+                          example: 2K
+                    responseFormat:
+                      type: object
+                      description: >-
+                        Alternative configuration equivalent to `imageConfig`. When both are provided, `imageConfig` takes precedence.
+                      properties:
+                        image:
+                          type: object
+                          description: Image dimension settings. Both fields are optional and default to the model's defaults when omitted.
+                          properties:
+                            aspectRatio:
+                              type: string
+                              description: >-
+                                Output aspect ratio. Supported values vary by model; see the corresponding model documentation. Unsupported values are ignored and noted in `amux.notes`.
+                              example: '16:9'
+                            imageSize:
+                              type: string
+                              enum: ['512', '1K', '2K', '4K']
+                              description: >-
+                                Output resolution tier. Supported tiers vary by model; see the corresponding model documentation.
+                              example: 2K
+                tools:
+                  type: array
+                  description: >-
+                    Google Search grounding configuration (`[{ "google_search": {} }]`; camelCase `googleSearch` emitted by SDKs is also accepted). Supported only on select image models; on unsupported models the parameter is ignored and recorded in `amux.notes`. Billed per deduplicated non-empty entry in `groundingMetadata.webSearchQueries`. Equivalent to `web_search: true` on `/v1/images/*` and `/v1/tasks`.
+                  items: { type: object }
+
+      responses:
+        '200':
+          description: Image generation succeeded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    description: >-
+                      Generated candidates. Images (`inlineData`) and text (`text`) are interleaved in `content.parts`.
+                    items:
+                      type: object
+                      description: A single candidate response. This endpoint returns one candidate per call.
+                      properties:
+                        content:
+                          type: object
+                          description: Candidate content object.
+                          properties:
+                            parts:
+                              type: array
+                              description: >-
+                                Output parts containing interleaved images and text. Iterate through the entire array to retrieve all outputs.
+                              items:
+                                type: object
+                                description: A single output part (`text` for text output, `inlineData` for image data).
+                                properties:
+                                  text:
+                                    type: string
+                                    description: Text output generated by the model (may be empty).
+                                  inlineData:
+                                    type: object
+                                    description: Generated image returned inline.
+                                    properties:
+                                      mimeType:
+                                        type: string
+                                        example: image/png
+                                        description: MIME type of the generated image.
+                                      data:
+                                        type: string
+                                        description: Base64-encoded image bytes without a `data:` prefix.
+                        groundingMetadata:
+                          type: object
+                          description: Search grounding metadata returned when web search is enabled. Billed by the count of deduplicated non-empty `webSearchQueries`.
+                          properties:
+                            webSearchQueries:
+                              type: array
+                              description: Search queries executed by the model. Deduplicated non-empty queries determine the billed search count.
+                              items: { type: string, description: A single search query. }
+                  usageMetadata:
+                    type: object
+                    description: >-
+                      Token usage metadata. Image and text output tokens are broken down separately in `candidatesTokensDetails` and billed at their respective rates.
+                    properties:
+                      promptTokenCount:
+                        type: integer
+                        description: Total input tokens, including text prompts and reference images.
+                      candidatesTokenCount:
+                        type: integer
+                        description: Total output tokens, including image tokens.
+                      totalTokenCount:
+                        type: integer
+                        description: Sum of input and output tokens.
+                      promptTokensDetails:
+                        type: array
+                        description: Input token breakdown by modality.
+                        items:
+                          type: object
+                          description: Token count for a single modality.
+                          properties:
+                            modality:
+                              type: string
+                              example: TEXT
+                              description: Modality (`TEXT` or `IMAGE`).
+                            tokenCount:
+                              type: integer
+                              description: Token count for this modality.
+                      candidatesTokensDetails:
+                        type: array
+                        description: >-
+                          Output token breakdown by modality. Image and text output tokens are billed separately according to this breakdown.
+                        items:
+                          type: object
+                          description: Token count for a single modality.
+                          properties:
+                            modality:
+                              type: string
+                              example: IMAGE
+                              description: Modality (`TEXT` or `IMAGE`).
+                            tokenCount:
+                              type: integer
+                              description: Token count for this modality.

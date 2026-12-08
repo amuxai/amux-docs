@@ -1,0 +1,51 @@
+---
+title: Create Sand.ai video
+description: Submit MAGI-2 video generation tasks in the Sand.ai native v2 schema, supporting text-to-video and multimodal references billed per output second.
+updatedAt: '2026-12-02'
+section: Model endpoints
+group: Sand.ai
+order: 65
+method: POST
+openapi: 'gateway.yaml#createSandaiVideo'
+source:
+  locale: zh-Hans
+  hash: 'sha256:d4f4201d57dcf331'
+---
+
+Compatible with the Sand.ai native v2 video generation API (`POST /v2/generations`). Existing Sand.ai clients can integrate directly by pointing `base_url` to Amux AI. You can also call the same model via the [Ark-compatible endpoint](/api-reference/models/create-seedance-task) or the [unified Tasks endpoint](/api-reference/models/create-task); see the [MAGI-2 dedicated reference](/api-reference/videos/magi-2-create) for full parameter details.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Resolutions | Duration | Aspect ratios | Reference limits |
+|---|---|---|---|---|
+| `sandai/magi-2` | `1080p` | 4–30s (integer) | `21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16` | 10 images + 5 videos (2–30s each) + 5 audios (≤ 20 total) |
+
+- Omitting `duration` or `aspectRatio` defaults to `5` seconds and `'16:9'` respectively (reported in task `notes`).
+- Reference uploaded media sequentially inside your prompt using `@Image1`, `@Video1`, and `@Audio1`.
+
+## Input parts (`parts[]`)
+
+- Must contain **exactly one** non-blank `type: "text"` item (up to 15,000 Unicode characters).
+- Supported reference media part types are `reference_image`, `reference_video` (2–30 seconds per clip), and `reference_audio`, each using a publicly accessible `https://` URL (≤ 8,192 characters, readable without login or custom headers).
+
+## Currently unsupported parameters and features
+
+The following parameters and input forms are **explicitly unsupported** on this platform and return HTTP `400`:
+
+- **First/last frame keyframes (`first_frame` / `last_frame`)**: Not supported on `sandai/magi-2` across native v2, Ark-compatible, or `/v1/tasks` endpoints;
+- **Prompt enhancement (`enhancePrompt` / `enhance_prompt` / `prompt_extend`)**: Currently unsupported;
+- **Fixed random seed (`seed >= 0`)**: Only omitting `seed` or passing `-1` (random seed) is currently supported;
+- **Private assets and non-HTTPS URLs**: `assetId`, `asset://`, `http://`, and Base64 Data URLs are not supported;
+- **Special values**: Auto duration `duration: -1` and `aspectRatio: "adaptive"` are not supported.
+
+## Billing and idempotency
+
+- **Per output second**: Flat `1080p` rate including synchronized native audio. Reference images, videos, audios, aspect ratio, and the audio toggle incur no additional charges.
+- **Reservation**: Credits are reserved for the requested duration (default 5s) at submission, settled against actual delivered duration on completion, and fully refunded on failure.
+- **Idempotency**: Supports the optional workspace-scoped `Idempotency-Key` header so retried submissions return the same task ID without duplication.
+
+## Task ID
+
+Submission returns HTTP `202 Accepted` with `{ "id": "..." }`. This Amux AI task ID works across [`GET /v2/generations/{id}`](/api-reference/models/get-sandai-video-task), [`GET /api/v3/contents/generations/tasks/{id}`](/api-reference/models/get-seedance-task), and [`GET /v1/tasks/{id}`](/api-reference/models/get-task).

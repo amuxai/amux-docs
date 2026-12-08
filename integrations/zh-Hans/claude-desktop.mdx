@@ -1,0 +1,64 @@
+---
+title: Claude Desktop
+seoTitle: 'Claude Desktop 配置自定义 API 与任意模型'
+description: 将 Claude Desktop 接入 Amux AI，即可在桌面端使用支持 Anthropic 协议的任意模型。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 12
+icon: claude
+---
+
+Claude Desktop 使用 Anthropic Messages 协议，Amux AI 对该协议提供原生兼容。
+
+## 推荐：使用 CC Switch 配置
+
+Claude Desktop 的配置文件路径因操作系统而异，手动编辑容易出错。推荐使用 [CC Switch](/integrations/cc-switch) 进行管理。在 CC Switch 中选择 Claude Desktop 并添加供应商：
+
+| 字段 | 配置值 |
+|---|---|
+| Base URL | `https://{{GATEWAY_HOST}}` |
+| API Key | 你的 Amux AI 密钥 |
+
+切换配置后，请**完全退出并重新启动**桌面端。应用仅在启动时读取配置，最小化至系统托盘不会重新加载。
+
+## 手动配置
+
+### 配置文件路径
+
+| 操作系统 | 路径 |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/` |
+| Windows | `%APPDATA%\Claude\` |
+| Linux | `~/.config/Claude/` |
+
+### 修改配置项
+
+将 Base URL 修改为 `https://{{GATEWAY_HOST}}`，并将 API 密钥替换为你的 Amux AI 密钥。
+
+**地址不得包含 `/v1`**。Anthropic 客户端会自动追加 `/v1/messages`，包含 `/v1` 会导致请求路径变为 `/v1/v1/messages` 并返回 404。
+
+保存后完全退出并重新启动应用。
+
+## 选择模型
+
+模型名称需使用规范模型 ID（例如 `anthropic/claude-opus-5`）。协议与模型相互独立，同样可调用非 Claude 模型（例如 `openai/gpt-5.6`），前提是目标模型须支持 Anthropic 协议（以模型详情页为准）。
+
+如需锁定特定供应商或指定路由策略，可在模型 ID 后添加冒号及后缀，详见 [API 参考](/api-reference#模型标识)。
+
+## 故障排查
+
+### 修改配置后未生效
+
+应用未完全退出。在 macOS 上关闭窗口不会退出进程，需使用 `Cmd + Q`；在 Windows 上请确认系统托盘中无残留进程。
+
+### 返回 404 错误
+
+接口地址误包含了 `/v1`，移除末尾的 `/v1` 即可。
+
+### 鉴权失败
+
+请确认密钥复制完整（无首尾空格或换行符），并在控制台核实该密钥处于启用状态、工作区余额充足。
+
+### 模型不可用
+
+请确认模型 ID 包含厂商前缀，且目标模型支持 Anthropic 协议（以模型详情页标注的可用协议为准）。

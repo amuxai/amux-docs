@@ -1,0 +1,36 @@
+---
+title: Jina Fetch
+description: Jina AI 网页抓取与正文提取（jina/jina-fetch）的规格参数、抓取引擎选项与调用示例。
+updatedAt: '2026-11-22'
+section: 工具
+group: Jina AI
+order: 241
+method: POST
+openapi: 'models-jina-fetch.yaml#toolFetchJina'
+---
+
+Jina Fetch（上游 `https://r.jina.ai/`）可将任意公开网页或文档 URL 转换为干净的 Markdown / 纯文本 / HTML，并支持无头浏览器渲染、CSS 选择器过滤、页面截图以及 `readerlm-v2` 与 `jina-ocr-v1` 增强解析模式。
+
+该工具通过 [Web Fetch](/api-reference/models/tools-fetch)（`POST /v1/tools/fetch`）端点调用，使用 `Authorization: Bearer <key>` 鉴权。
+
+## 工具规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-fetch` |
+| 可用别名 | `jina-fetch`、`jina-ai/jina-fetch` |
+| 支持引擎 | `direct`、`browser`、`cf-browser-rendering`、`readerlm-v2` |
+| 输出形态 | `markdown`、`html`、`text`、`screenshot`、`pageshot`、`readerlm-v2`、`jina-ocr-v1` |
+| 计费方式 | 按 Jina 实际折算后的 `usage.total_tokens`（即 `scaled_tokens`）计费；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+- 常规抓取按提取正文的 token 数结算；当指定 `respond_with: "readerlm-v2"`、`"screenshot"` 或 `"jina-ocr-v1"` 时，Jina 会在响应 `usage.scaled_tokens`（及 `usage.total_tokens`）中返回折算倍率/保底后的最终计费 token 数，平台严格按该数值结算。
+- 动态单页应用（SPA）建议搭配 `engine: "browser"` 与 `wait_for_selector` 使用；静态文档页可用 `engine: "direct"` 降低延迟。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。非法 URL、非 `http(s)` 协议或内嵌凭据 URL 均返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

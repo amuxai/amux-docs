@@ -1,0 +1,139 @@
+---
+title: Gemini CLI
+seoTitle: 'Gemini CLI 配置自定义 API 与任意模型教程'
+description: 通过环境变量将 Gemini CLI 接入 Amux AI，并在 settings.json 中将鉴权方式设为 API Key。
+updatedAt: '2026-08-26'
+group: 最佳实践
+order: 30
+icon: geminicli
+---
+
+Gemini CLI 使用 Google Gemini 协议。Amux AI 同时兼容 `v1` 与 `v1beta` 两种路径版本，客户端使用任一版本均可正常接入。
+
+## 推荐：使用 CC Switch 配置
+
+[CC Switch](/integrations/cc-switch) 原生支持 Gemini CLI。添加供应商并填入 Base URL `https://{{GATEWAY_HOST}}` 即可。切换配置后请重启终端。
+
+下文为手动配置步骤。
+
+## 一、安装
+
+```bash
+npm install -g @google/gemini-cli
+# 或
+pnpm install -g @google/gemini-cli
+```
+
+验证安装：
+
+```bash
+gemini --version
+```
+
+## 二、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥。创建后仍可在该页面随时查看，无需重新生成。
+
+## 三、配置
+
+### 配置环境变量
+
+```bash
+mkdir -p ~/.gemini
+```
+
+将配置写入 `~/.gemini/.env`：
+
+<ToolSnippet id="gemini-cli" variant="env" models={['google/gemini-3-pro']} />
+
+或直接通过 Shell 导出：
+
+<ToolSnippet id="gemini-cli" models={['google/gemini-3-pro']} />
+
+<ToolSnippet id="gemini-cli" variant="powershell" models={['google/gemini-3-pro']} />
+
+**地址不得包含 `/v1`**：Gemini 客户端会自动追加 `/v1beta/models/{model}:generateContent`。
+
+### 禁用 Google 账号登录
+
+编辑 `~/.gemini/settings.json`，将鉴权方式显式指定为 API Key：
+
+```json
+{
+  "security": {
+    "auth": {
+      "selectedType": "gemini-api-key"
+    }
+  }
+}
+```
+
+若未配置此项，Gemini CLI 将默认触发 Google 账号登录流程，而忽略已配置的 API 密钥。
+
+## 四、验证
+
+```bash
+source ~/.zshrc   # 或重新打开终端
+gemini -p "只回复 OK。" --output-format json
+```
+
+返回结果中应包含 `"response": "OK"`。可进一步测试文件引用功能：
+
+```bash
+cd my-project
+gemini -p "@README.md 用一句话概括这个文件。" --output-format json
+```
+
+## 选择模型
+
+修改 `GEMINI_MODEL` 环境变量，或在命令行中通过 `--model` 参数指定：
+
+```bash
+gemini --model anthropic/claude-opus-5
+```
+
+模型名称需使用规范模型 ID，**不限于 Google 模型**，前提是目标模型须支持 Gemini 协议（以模型详情页为准）。
+
+### 锁定供应商或指定路由策略
+
+在模型 ID 后添加冒号及供应商标识可锁定特定供应商（例如 `google/gemini-3-pro:google`），或使用 `@` 后缀指定路由策略（例如 `:@price`、`:@latency`）。完整语法见 [API 参考](/api-reference#模型标识)。
+
+## 故障排查
+
+### 仍弹出 Google 账号登录
+
+`settings.json` 中未正确配置 `selectedType`。检查文件内容：
+
+```bash
+cat ~/.gemini/settings.json
+```
+
+### 鉴权失败
+
+请确认密钥复制完整（无首尾空格或换行符），并在控制台核实该密钥处于启用状态、工作区余额充足。
+
+### `.env` 配置未生效
+
+**Shell 环境变量优先级高于 `.env` 文件。** 检查当前进程中的相关变量：
+
+```bash
+env | grep -E "GEMINI_|GOOGLE_"
+```
+
+此外，当前工作目录下的 `.env` 优先级高于 `~/.gemini/.env`。若项目目录中存在 `.env` 文件，请检查其是否覆盖了全局配置。
+
+### 无法连接
+
+```bash
+curl https://{{GATEWAY_HOST}}/v1beta/models -H "x-goog-api-key: $GEMINI_API_KEY"
+```
+
+若能正常返回模型列表，说明网络与密钥均有效。同时确认接口地址为 `https://{{GATEWAY_HOST}}`，未误包含 `/v1`。
+
+### 模型不可用
+
+请确认模型 ID 包含厂商前缀（例如 `google/gemini-3-pro`，而非 `gemini-3-pro`）。此外，**并非所有模型均支持全部协议**，目标模型须支持 Gemini 协议（以模型详情页为准）。
+
+### 请求超时
+
+长上下文与强推理模型的首字延迟较高。可精简提示词或减少附带文件、切换至更快的模型档位，或使用 `:@latency` 后缀优先路由至低延迟供应商。

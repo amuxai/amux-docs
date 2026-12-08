@@ -1,0 +1,164 @@
+---
+title: Text protocol conversion
+description: Compatibility and parameter differences between OpenAI Chat, Responses, Anthropic Messages, and Gemini.
+updatedAt: '2026-11-09'
+order: 2
+group: Unified API
+redirectFrom:
+  - /docs/protocols
+source:
+  locale: zh-Hans
+  hash: 'sha256:468c090fbf1e2879'
+---
+
+Amux AI supports bidirectional conversion across four text-generation protocols. You can keep using your existing SDK while the gateway translates requests to a protocol supported by the target provider and returns responses in the calling protocol.
+
+This page applies only to text-generation protocols. OpenAI Images and Amux Tasks do not participate in text protocol conversion.
+
+## Supported protocols
+
+| Short name | Protocol | Endpoint |
+|---|---|---|
+| Chat | OpenAI Chat Completions | `POST /v1/chat/completions` |
+| Responses | OpenAI Responses | `POST /v1/responses` |
+| Messages | Anthropic Messages | `POST /v1/messages` |
+| Gemini | Google Gemini | `POST /v1beta/models/{model}:generateContent` |
+
+All four protocols can be converted in any direction:
+
+| Calling protocol ↓ / upstream protocol → | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| Chat | Direct | Convert | Convert | Convert |
+| Responses | Convert | Direct | Convert | Convert |
+| Messages | Convert | Convert | Direct | Convert |
+| Gemini | Convert | Convert | Convert | Direct |
+
+The gateway prefers direct routing when the target route supports the calling protocol and converts only when necessary. Direct requests skip schema conversion while still applying model routing, parameter filtering, and response normalization.
+
+Protocol conversion does not imply that every model exposes all four calling protocols. Check each model detail page for supported entry points. Unsupported combinations return an explicit error rather than silently switching endpoints.
+
+## Request parameter mapping
+
+“—” indicates that the target protocol has no direct equivalent and cannot preserve the field across protocols.
+
+| Parameter | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| System prompt | `system` message | `instructions` | `system` | `systemInstruction` |
+| Maximum output | `max_tokens` | `max_output_tokens` | `max_tokens` (required) | `maxOutputTokens` |
+| `temperature` | 0–2 | 0–2 | 0–1 | 0–2 |
+| `top_p` | ✓ | ✓ | ✓ | ✓ |
+| `top_k` | — | — | `top_k` | `topK` |
+| Stop sequences | `stop` (up to 4) | — | `stop_sequences` | `stopSequences` (up to 5) |
+| `seed` | ✓ | — | — | ✓ |
+| `presence_penalty` | ✓ | — | — | ✓ |
+| `frequency_penalty` | ✓ | — | — | ✓ |
+| Tool definitions | `tools` | `tools` | `tools` | `functionDeclarations` |
+| Tool choice | `tool_choice` | `tool_choice` | `tool_choice` | `functionCallingConfig` |
+| Parallel tool calls | `parallel_tool_calls` | `parallel_tool_calls` | `disable_parallel_tool_use` (inverse) | — |
+| JSON output | `response_format` | `text.format` | — | `responseMimeType` |
+| Reasoning effort | `reasoning_effort` | `reasoning.effort` | `thinking`, `output_config.effort` | `thinkingConfig` |
+| Reasoning summary | — | `reasoning.summary` | — | `includeThoughts` |
+| Reasoning mode | — | `reasoning.mode` | — | — |
+| Reasoning context | — | `reasoning.context` | — | — |
+| Output verbosity | `verbosity` | `text.verbosity` | — | — |
+| End-user identifier | `user` | `user` | `metadata.user_id` | — |
+| Image input | base64 / URL | base64 / URL | base64 / URL | base64 / Files API URI |
+| Prompt caching | Automatic | Automatic | `cache_control` | Automatic |
+
+Accepted reasoning values depend on the model. The gateway maps these fields whenever the target protocol can express them, while value validation is enforced by the upstream model. When converting to Messages, the gateway constructs the reasoning configuration based on the Claude model generation; see [To Messages](#to-messages).
+
+The following fields have no stable cross-protocol mapping and are preserved only on direct same-protocol routes: `logprobs`, `top_logprobs`, `n`, `candidateCount`, `logit_bias`, `safety_identifier`, `prompt_cache_options`, `prompt_cache_retention`, `max_tool_calls`, `prediction`, `moderation`, and protocol-native web search tools.
+
+Claude Opus 4.7, Opus 4.8, Opus 5, Opus 5.5, Sonnet 5, Sonnet 5.5, Haiku 5.5, Fable 5, and Fable 5.1 do not accept sampling parameters; `temperature`, `top_p`, and `top_k` are filtered automatically, including on direct routes.
+
+`service_tier`, `serviceTier`, and Anthropic `inference_geo` are filtered on all paths, including direct routes. Do not rely on these fields to select a billing tier or inference region; use provider suffix routing to pin a specific provider if required.
+
+Parameters explicitly filtered by the gateway are reported in `amux.droppedParams` (non-streaming) or the `x-amux-dropped-params` response header (streaming). Fields omitted because the target protocol cannot represent them may not appear in that list; refer to the compatibility tables on this page.
+
+## Conversion differences
+
+### To Messages
+
+- `temperature` values above 1 are clamped to 1.
+- When reasoning is enabled, `temperature`, `top_p`, and `top_k` are removed.
+- On Claude Opus 4.6 and Sonnet 4.6, `top_p` is removed when sent alongside `temperature`.
+- Claude 4.6 and newer models use `thinking.type: adaptive`, writing reasoning effort to `output_config.effort`: `minimal` maps to `low`, unsupported effort tiers step down to the nearest supported tier, and token-only reasoning budgets convert using the same thresholds as [To Chat](#to-chat).
+- Claude 4.5 and earlier models use `thinking.budget_tokens`, converting reasoning effort into a token budget scaled to `max_tokens` within valid bounds.
+- A reasoning effort of `none` omits `thinking`. Claude Opus 5.5, Fable 5, and Fable 5.1 always enable reasoning.
+- On Claude 4.5 and earlier models, reasoning is disabled in a tool-use loop if the preceding assistant message lacks a signed thinking block (Chat and Responses cannot round-trip thinking block signatures).
+- When `max_tokens` is omitted, it defaults to the model's maximum output limit.
+- `parallel_tool_calls` is inverted into `disable_parallel_tool_use`.
+- `seed`, penalty parameters, JSON output, output verbosity, and Responses-specific reasoning options cannot be preserved.
+- Audio, video, and file content blocks cannot be converted and cause the request to fail; image inputs are supported.
+- When a request contains no `cache_control`, some routes automatically insert cache breakpoints at the end of the system prompt and the last two conversation turns. Cache hits are billed at the cache read rate and new entries at the cache write rate.
+
+### To Chat
+
+- Stop sequences beyond the first four are truncated.
+- `top_k`, reasoning signatures, and cache breakpoints cannot be preserved.
+- Messages `output_config.effort` maps to `reasoning_effort`.
+- Token-only reasoning budgets map to `reasoning_effort`: below 4000 becomes `low`, 4000–15999 becomes `medium`, and 16000 or above becomes `high`.
+- When Messages `thinking.type` is `disabled`, `reasoning_effort` is omitted so the upstream default applies.
+- `text.verbosity` maps to top-level `verbosity`.
+- Responses-specific reasoning summary, mode, and context cannot be preserved.
+
+### To Gemini
+
+- Stop sequences beyond the first five are truncated.
+- Media supplied via public URLs cannot be preserved; provide base64 data or a Gemini Files API URI instead.
+- Parallel tool calls, end-user identifiers, and output verbosity cannot be preserved.
+- Reasoning summaries preserve only whether thought summaries are returned; summary detail, reasoning mode, and context cannot be preserved.
+- `reasoning.effort: none` maps to `thinkingBudget: 0`.
+- Messages `thinking.type: adaptive` enables returning thoughts; `output_config.effort` maps to `thinkingLevel`, with `xhigh` and `max` mapped to `HIGH`.
+
+### To Responses
+
+- Stop sequences, `seed`, penalty parameters, and `top_k` cannot be preserved.
+- Top-level `verbosity` maps to `text.verbosity`.
+- Messages `output_config.effort` maps to `reasoning.effort`.
+- Token-only reasoning budgets convert to `reasoning.effort` using the same thresholds as To Chat.
+
+## Message structure normalization
+
+To satisfy target protocol constraints, cross-protocol conversion may:
+
+- Merge consecutive messages with the same role
+- Remove orphaned tool results or assistant tool calls lacking matching results
+- Populate placeholder text for empty content blocks
+- Cap Anthropic cache breakpoints at 4
+
+These normalizations preserve conversational intent where possible, though incomplete tool-call sequences may affect model behavior. Anthropic `document` (PDF) content blocks do not support cross-protocol conversion.
+
+## Response field mapping
+
+Responses follow the calling protocol schema, and `model` always returns the canonical Amux AI model ID.
+
+| Category | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| Output content | `choices[0].message.content` | `output[]` | `content[]` | `candidates[0].content.parts` |
+| Assistant role | `assistant` | `assistant` | `assistant` | `model` |
+| Finish reason | `finish_reason` | `status` + `incomplete_details` | `stop_reason` | `finishReason` |
+| Tool calls | `tool_calls` | `output[].function_call` | `content[].tool_use` | `parts[].functionCall` |
+
+Because Gemini and Responses do not define a dedicated tool-call finish reason, the gateway maps finish reasons based on whether the response contains tool calls.
+
+## Usage field mapping
+
+| Metric | Chat | Responses | Messages | Gemini |
+|---|---|---|---|---|
+| Input tokens | `prompt_tokens` | `input_tokens` | `input_tokens` | `promptTokenCount` |
+| Output tokens | `completion_tokens` | `output_tokens` | `output_tokens` | `candidatesTokenCount` |
+| Cache read | `prompt_tokens_details.cached_tokens` | `input_tokens_details.cached_tokens` | `cache_read_input_tokens` | `cachedContentTokenCount` |
+| Cache write | — | — | `cache_creation_input_tokens` | — |
+| Reasoning tokens | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | Included in output tokens | `thoughtsTokenCount` |
+
+Cross-protocol conversion aligns token accounting to each protocol's convention:
+
+- Chat and Responses input tokens include cache reads and cache writes; Gemini input tokens include cache reads; Messages `input_tokens` excludes both.
+- Gemini `candidatesTokenCount` excludes reasoning tokens; output token counts in the other three protocols include reasoning tokens.
+
+## Streaming responses
+
+All four protocols support streaming. During cross-protocol conversion, the gateway synthesizes the SSE event stream in the calling protocol and emits the required content-block boundaries and stream termination events.
+
+Usage already generated prior to an early client disconnect is still billed.

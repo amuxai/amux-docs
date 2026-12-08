@@ -1,0 +1,37 @@
+---
+title: Jina Embeddings v5 Text Small
+description: Jina AI 嵌入模型 Jina Embeddings v5 Text Small（jina/jina-embeddings-v5-text-small）的规格参数、维度截断与调用示例。
+updatedAt: '2026-11-22'
+section: 向量
+group: Jina AI
+order: 160
+method: POST
+openapi: 'models-jina-embeddings-v5-text-small.yaml#embedJinaV5TextSmall'
+---
+
+Jina Embeddings v5 Text Small 是基于 Qwen3-0.6B-Base 的第五代主力多语言文本嵌入模型（677M 参数），采用末 token 池化（last-token pooling），支持 32K 长上下文、任务专用适配器与 Matryoshka 弹性维度截断（默认 1024 维，可截断至 32 维），并与 `jina-embeddings-v5-omni-small` 共享同一向量空间。
+
+该模型通过 [Create Embeddings](/api-reference/models/embeddings)（`POST /v1/embeddings`）端点调用，支持通过 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-embeddings-v5-text-small` |
+| 可用别名 | `jina-embeddings-v5-text-small` |
+| 上下文上限 | 32,768 token（32K） |
+| 输出维度 | 默认 1024 维（API 支持 1–1024，Matryoshka 推荐 32–1024 维） |
+| 支持输入 | 仅文本（兼容 OpenAI SDK 字符串、`{ text }` 对象与数组） |
+| 支持任务适配器 | `retrieval.query`、`retrieval.passage`、`text-matching`、`clustering`、`classification` |
+| 计费方式 | 仅按总输入 token（`usage.total_tokens`）计费，无输出 token 费用；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+与 [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small) 对齐在同一向量空间，可先用本模型索引纯文本库，再直接用 Omni 模型检索图片、音频、视频或 PDF 而无需重建索引。注意 v5 聚类任务标识为 `clustering`（区别于 v3 的 `separation`），且不提供 `late_chunking` 参数。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构（`{ "error": { "type", "message", … } }`）。输入超长或字段校验失败返回 `400 invalid_request`；单次请求体超过 32 MB 直接拒绝且不触发跨渠道重试。完整错误码见[错误与重试](/api-reference/errors)。

@@ -1,0 +1,118 @@
+---
+title: Dify
+seoTitle: 'Dify 接入 Amux AI：官方插件与 OpenAI-API-compatible 指南'
+description: 通过 Dify 插件市场的官方 Amux AI 插件（推荐）或 OpenAI-API-compatible 插件接入 Amux AI，一站式调用大模型、文本嵌入与重排模型。
+updatedAt: '2026-12-07'
+group: 最佳实践
+order: 90
+icon: dify
+---
+
+在 Dify 中接入 Amux AI 有两种方式：**推荐**直接从 [Dify 插件市场](https://marketplace.dify.ai/plugin/amuxai/amuxai) 安装官方 **Amux AI** 插件，填写 API 密钥即可一键启用全部预置大语言模型（LLM）、文本嵌入（Text Embedding）与重排（Rerank）模型；如果使用 Dify 1.0 之前的旧版本或受限内网环境，也可以通过 **OpenAI-API-compatible** 插件填写 `{{BASE_URL}}` 手动接入大语言模型。
+
+Dify 是一款开源的 LLM 应用开发平台，支持 Chatflow、Workflow、Agent 与知识库（RAG）编排。
+
+## 一、创建 Amux AI 密钥
+
+在控制台的密钥页创建 API 密钥（以 `amux-` 开头）。创建后仍可在该页面随时查看，无需重新生成。
+
+## 二、方式一：使用官方 Amux AI 插件（推荐）
+
+官方插件已上架 Dify Marketplace（开源仓库：[amuxai/dify-plugin-amuxai](https://github.com/amuxai/dify-plugin-amuxai)），相比通用兼容插件具备以下优势：
+
+- **免填接口地址，零消耗验权**：保存密钥时通过 `GET /v1/me` 验证身份，不产生任何 Token 费用。
+- **主流模型开箱即用**：预置覆盖前沿 LLM、Jina 文本嵌入与 Jina 重排模型，已内置准确的上下文长度、最大输出上限、工具调用、视觉理解、结构化输出与流式推理（`<think>`）能力标记，无需逐个手填参数。
+- **原生适配 RAG 全链路**：Embeddings 支持批量分片与精简兼容请求体，Rerank 直接调用 `/v1/rerank` 并保留校准后的相关度分数，一把密钥即可跑通 Agent 与知识库检索重排。
+- **支持自定义新模型与路由后缀**：平台新模型上线后，无需等待插件更新即可直接按模型 ID 添加使用。
+
+### 1. 安装插件
+
+前往 [Dify 插件市场 — Amux AI](https://marketplace.dify.ai/plugin/amuxai/amuxai)，或在 Dify 控制台中打开 **插件 → 探索插件市场**，搜索 **Amux AI** 并点击安装（要求 Dify 版本 1.0.0 及以上）。
+
+### 2. 配置 API 密钥
+
+1. 进入 **设置 → 模型供应商**，在列表中找到 **Amux AI** 并点击 **设置**。
+2. 粘贴你的 Amux AI API 密钥并点击 **保存**。
+
+保存成功后，全部预置的 LLM、Text Embedding 与 Rerank 模型即可在应用与知识库中直接选用。
+
+### 3. 知识库 RAG 推荐组合
+
+在 Dify 知识库中配置嵌入与重排时，可直接选择 Amux AI 预置的 Jina 系列模型：
+
+- **文本嵌入（Text Embedding）**：`jina/jina-embeddings-v5-text-small`、`jina/jina-embeddings-v5-text-nano` 或 `jina/jina-embeddings-v4`
+- **重排（Rerank）**：`jina/jina-reranker-v3.5` 或 `jina/jina-reranker-v3`
+
+### 4. 添加自定义模型与按次路由后缀
+
+如需调用刚上线但尚未进入预置清单的新模型，或按次指定路由策略，可在 Amux AI 供应商卡片中点击 **添加模型**：
+
+- **模型 ID**：填写[模型目录](/models)中的规范模型 ID（例如 `anthropic/claude-sonnet-5-5`）或裸名。
+- **上下文长度与能力项**：按[模型目录](/models)核对或保留默认上下文长度、最大输出 Token 上限、工具调用与视觉理解选项。
+- **按次路由后缀**：在控制台对应密钥设置中开启「允许请求覆盖策略」后，可在模型 ID 后追加策略后缀，或直接追加供应商后缀，例如：
+  - `anthropic/claude-sonnet-5-5:@price`（价格优先）
+  - `anthropic/claude-sonnet-5-5:@latency`（首字延迟优先）
+  - `anthropic/claude-sonnet-5-5:@reliability`（高成功率优先）
+  - `anthropic/claude-sonnet-5-5:anthropic`（锁定指定上游供应商）
+
+策略规则与合并逻辑详见[路由与故障转移](/docs/routing)与 [API 参考](/api-reference#模型标识)。
+
+## 三、方式二：使用 OpenAI-API-compatible 插件直接接入
+
+如果你使用 Dify 1.0 之前的旧版本、处于无法访问插件市场的离线环境，或仅希望手动接入少量指定大语言模型，可通过通用的 **OpenAI-API-compatible** 插件对接 Amux AI 的 OpenAI 兼容端点。
+
+> Dify 1.0 及以上版本默认将模型供应商拆分为插件，如列表中没有该项，请先在插件市场安装 **OpenAI-API-compatible**。
+
+### 1. 添加大语言模型（LLM）
+
+进入 **设置 → 模型供应商 → OpenAI-API-compatible**，点击 **添加模型** 并按以下字段填写：
+
+| 字段 | 配置值 |
+|---|---|
+| 模型类型 | **LLM** |
+| 模型名称 | 规范模型 ID，例如 `anthropic/claude-sonnet-5-5` 或 `openai/gpt-5.4` |
+| API Key | 你的 Amux AI 密钥 |
+| API endpoint URL | `{{BASE_URL}}` |
+| Completion mode | **对话（Chat）** |
+| 模型上下文长度 | 按[模型目录](/models)中对应模型的上下文长度填写（例如 `200000`） |
+| 最大 token 上限 | 按该模型最大输出填写（例如 `16384`） |
+| Function calling | 支持工具调用的模型选 **Tool Call** |
+| Stream function calling | 支持流式工具调用的模型选 **支持** |
+| Vision Support | 支持视觉理解的模型选 **支持** |
+
+**必须包含 `/v1`**：OpenAI-API-compatible 插件会直接在接口地址后拼接 `/chat/completions`，漏填 `/v1` 会返回 404。
+
+可选模型不限于 OpenAI 系列，Claude、Gemini、DeepSeek、Qwen 等均可通过同一 OpenAI 协议端点调用；跨协议参数差异见[协议转换参数兼容性](/api-reference/protocol-conversion)。
+
+### 2. 关于知识库模型（Text Embedding 与 Rerank）
+
+在通用 `OpenAI-API-compatible` 插件下，文本嵌入请求会附带 OpenAI 专有字段（如 `encoding_format`、`user`）且默认单条提交，重排请求则可能在未设置 `top_n` 时传入空值或对相关度分数做额外归一化，对 Jina 协议的兼容性与索引效率不如专用客户端。
+
+如需在 Dify 知识库中稳定使用 Amux AI 的 **Text Embedding** 与 **Rerank** 模型，请使用上方的**官方 Amux AI 插件**；自行通过 HTTP 对接可参阅 [Rerank API 参考](/api-reference/models/rerank)。
+
+## 四、验证
+
+1. 在 Dify 中新建一个聊天助手或 Chatflow，选择已配置的 Amux AI 模型发送测试消息，确认流式输出正常。
+2. 如用于 Agent 或工作流，请额外测试一次包含工具调用（Function Calling）的任务，确认工具入参与结果回传正常。
+
+## 五、常见问题与故障排查
+
+### 保存密钥失败或提示鉴权错误
+
+请确认复制密钥时没有附带首尾空格或换行符，且该密钥在 Amux AI 控制台中处于启用状态、工作区余额充足。使用 OpenAI-API-compatible 接入时，请同时确认 `API endpoint URL` 已包含 `/v1`（即 `{{BASE_URL}}`）。
+
+### 使用 `:@price` 等路由后缀时报错
+
+Amux AI 密钥默认锁定排序策略，不会静默忽略未放行的策略后缀。如需在 Dify 中按次指定 `:@price`、`:@latency` 等后缀，请先在控制台该密钥的设置中开启「允许请求覆盖策略」。此外，排序策略后缀（如 `:@price`）与锁定供应商后缀（如 `:anthropic`）不可同时使用，详见[路由与故障转移](/docs/routing)。
+
+### 部分模型调用提示无权限
+
+如果该 API 密钥在 Amux AI 控制台配置了模型白名单，调用白名单以外的模型会被网关拒绝。请在控制台放开对应模型，或改用已授权的模型 ID。
+
+### OpenAI-API-compatible 下工具调用或图片输入不生效
+
+通用插件不会自动读取模型能力标签，需在「添加模型」表单中手动启用 **Tool Call** 与 **Vision Support**；若希望免去逐项配置，建议改用官方 Amux AI 插件。
+
+### 按应用或环境拆分费用统计
+
+为不同 Dify 应用或环境（如测试与生产）分别创建独立的 Amux AI 密钥。用量按密钥自动归集，同一密钥下的调用记录无法事后拆分。

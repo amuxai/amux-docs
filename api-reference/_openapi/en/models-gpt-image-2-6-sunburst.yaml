@@ -1,0 +1,716 @@
+# gpt-image-2.6-sunburst model-specific OpenAPI specification (English)
+#
+# Structure must remain identical to the matching file under ../zh-Hans/; only prose descriptions differ (enforced by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model-specific API specification for gpt-image-2.6-sunburst. Shares endpoints with the protocol-level specification while narrowing parameters to the 2.6 series and documenting provider support differences.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key (Bearer token).
+
+  schemas:
+    Task:
+      type: object
+      description: Asynchronous generation task object. Submission and retrieval endpoints return the same schema.
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: Unique task identifier used to poll task status and query request logs.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Current task status. `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not transition further.
+
+            `expired` indicates the task timed out before completion and its output is unavailable; failed and expired tasks are not billed and any reserved funds are released.
+        model:
+          type: string
+          example: openai/gpt-image-2.6-sunburst
+          description: Model identifier used to execute the task.
+        created_at:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the task was created.
+        output:
+          type: object
+          description: Task output payload, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: Generated image artifacts.
+              items:
+                type: object
+                description: Single generated image artifact.
+                properties:
+                  index:
+                    type: integer
+                    description: Zero-based index of the image within this result set.
+                  url:
+                    type: string
+                    description: |
+                      Temporary URL to the generated image file. Download files promptly if long-term storage is required; expired URLs return 404.
+        usage:
+          type: object
+          description: Actual token usage (may be omitted or estimated on per-image providers), populated once the task reaches a terminal state.
+          properties:
+            input_tokens:
+              type: integer
+              description: Total input tokens, including text prompt and reference images.
+            output_tokens:
+              type: integer
+              description: Total output tokens, including generated image tokens.
+            total_tokens:
+              type: integer
+              description: Sum of input and output tokens.
+        cost:
+          type: string
+          description: Actual settled charge in USD. `0` for failed or expired tasks.
+          example: '0.0100'
+        error:
+          type: object
+          description: Error details, present only when `status` is `failed`.
+          properties:
+            message:
+              type: string
+              description: Human-readable failure description.
+            code:
+              type: string
+              description: Machine-readable error code.
+    Error:
+      type: object
+      description: Protocol-native error payload compatible with standard SDK error handling.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: Error category identifier.
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: Human-readable error message.
+    ImageResult:
+      type: object
+      description: Image generation or edit response payload. `data` and `usage` match OpenAI's schema; `amux` contains gateway metadata extensions.
+      properties:
+        created:
+          type: integer
+          example: 1786000000
+          description: Unix timestamp (in seconds) when generation completed.
+        data:
+          type: array
+          description: Generated image entries using OpenAI's standard field layout.
+          items:
+            type: object
+            description: Single generated image entry.
+            properties:
+              b64_json:
+                type: string
+                description: Base64-encoded image bytes (including `svg` and `gif`).
+              revised_prompt:
+                type: string
+                description: Prompt rewritten by the upstream model, when applicable.
+        usage:
+          type: object
+          description: Token consumption reported upstream (official channels settle by tokens; the live `amux-special` and `adobe` providers bill per image).
+          properties:
+            input_tokens:
+              type: integer
+              description: Total input tokens, including prompt text and reference images.
+            output_tokens:
+              type: integer
+              description: Total output tokens, including output image tokens.
+            total_tokens:
+              type: integer
+              description: Sum of input and output tokens.
+        amux:
+          type: object
+          description: Amux AI gateway metadata extension block.
+          properties:
+            task_id:
+              type: string
+              description: Associated task identifier, searchable in workspace request logs.
+            generation_id:
+              type: string
+              description: Generation record identifier for billing reconciliation and support inquiries.
+            provider:
+              type: string
+              description: Identifier of the provider that served the request (such as `amux-special` or `adobe`).
+            cost_nano:
+              type: string
+              description: Actual settled cost in nano-USD.
+            images:
+              type: array
+              description: Hosted image files. URLs are temporary; download files promptly for long-term retention.
+              items:
+                type: object
+                description: Single hosted image entry.
+                properties:
+                  index:
+                    type: integer
+                    description: Zero-based index of the image within this result set.
+                  url:
+                    type: string
+                    description: >-
+                      Temporary URL to the generated image file. Returns 404 after expiration; `svg` files are served with `Content-Disposition: attachment`.
+            notes:
+              type: array
+              description: Diagnostic notes when request parameters are converted or ignored.
+              items:
+                type: string
+
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createGptImage26Sunburst
+      summary: Create image
+      description: |
+        Generates high-fidelity images from a text prompt with `openai/gpt-image-2.6-sunburst` via the OpenAI Images-compatible endpoint, including 2.6 additions such as `svg` vector output, animated `gif` with frame controls, and `complexity`. Official OpenAI SDKs work without modification.
+
+        Provider availability:
+        - **`amux-special` (Live · value per-image)**: supports `svg`, `gif` (with `frame_count` / `frame_duration_ms`), `complexity`, transparency, and multi-image edits; does not support streaming; non-4K sizes scale proportionally to ~1.57 MP and 4K uses post-processed super-resolution.
+        - **`adobe` (Live · value tier above `amux-special`, per-image)**: native 4K and exact custom pixel output; does not support `svg`, `gif`, `frame_count`, `frame_duration_ms`, or streaming.
+        - **`openai` (Live · official token-based)**: full official native spec including true native 4K, `svg` (with `svg_usage`), `gif`, `mask`, `markup`, and streaming previews.
+        - **`azure` (Coming soon)**: full official 2.6 protocol and endpoint support is already wired in the gateway.
+
+        Operational notes:
+
+        - **Artifact hosting and retention**: Alongside `data[].b64_json`, `amux.images` returns temporary URLs to the generated files. URLs expire after the retention period and return `404` thereafter; download files promptly if long-term storage is required.
+        - **Balance reservation and settlement**: When a request is accepted, an estimated upper-bound amount is reserved, then settled against actual usage upon completion with any remainder released. If available balance is insufficient to cover the reservation, the request immediately returns `402`.
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model:
+                  type: string
+                  description: Model identifier (`openai/gpt-image-2.6-sunburst`), optionally suffixed with `:amux-special`, `:adobe`, or `:openai` to pin a provider (`:azure` is coming soon).
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: Text prompt describing the desired image (up to 32,000 characters).
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: >-
+                    Number of images to generate (`1`–`10`, default `1`). Must be `1` when `output_format` is `svg` or when `stream` is `true`.
+                size:
+                  type: string
+                  description: |
+                    Exact pixel dimensions or `auto` (default). Standard tiers include `1024x1024` (1:1), `1536x1024` / `1024x1536` (3:2 / 2:3), `1024x768` / `768x1024` (4:3 / 3:4), `2048x2048` (2K 1:1), `2048x1152` (16:9), `2048x1536` / `1536x2048` (2K 4:3 / 3:4), `3840x2160` / `2160x3840` (4K 16:9 / 9:16), and `3264x2448` / `2448x3264` (4K 4:3 / 3:4).
+
+                    Custom pixel dimensions must satisfy: both edges multiples of 16, long edge ≤ 3840, aspect ratio ≤ 3:1, and total pixels between 655,360 and 8,294,400.
+
+                    **Provider notes**: `adobe` renders true native 4K and exact custom pixel sizes (strictly enforcing ≥ 655,360 total pixels; sizes like `512x512` are rejected); `amux-special` scales non-4K sizes proportionally to ~1.57 MP (e.g. `1672x941` for 16:9, `1254x1254` for 1:1) and applies post-processed super-resolution for 4K (`3840x2160`).
+                aspect_ratio:
+                  type: string
+                  description: >-
+                    Aspect ratio (`1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, or `9:16`) as an alternative to `size`. Prefer `size` for exact pixel dimensions; if both are provided, `size` takes precedence and any conversion or omission is noted in `amux.notes`.
+                image_size:
+                  type: string
+                  description: 'Resolution tier (`1K`, `2K`, or `4K`), used in combination with `aspect_ratio` under the same conversion rules.'
+                quality:
+                  type: string
+                  enum: [low, medium, high, xhigh, max, auto]
+                  default: auto
+                  description: >-
+                    Render quality tier (`low`, `medium`, `high`, `xhigh`, `max`, or `auto`). Supported on `openai`, `amux-special`, and `adobe`.
+                complexity:
+                  type: string
+                  enum: [low, medium, high]
+                  default: high
+                  description: >-
+                    New in GPT-Image 2.6: controls visual and compositional complexity (`low`, `medium`, or `high`, default `high`). Supported on `openai`, `amux-special`, and `adobe`.
+                background:
+                  type: string
+                  enum: [transparent, opaque, auto]
+                  default: auto
+                  description: >-
+                    Background mode. Setting `transparent` requires `output_format` to be `png`, `webp`, or `gif` (`jpeg` has no alpha channel).
+                output_format:
+                  type: string
+                  enum: [png, jpeg, webp, svg, gif]
+                  default: png
+                  description: |
+                    Output image encoding format (defaults to `png`). GPT-Image 2.6 adds `svg` (vector output; generation only, `n=1`) and `gif` (animated GIF; generation only); neither supports streaming.
+
+                    **Provider support**: **Unsupported on `adobe`** (`adobe` accepts `png`, `jpeg`, and `webp` only). Without a pinned provider, `svg` and `gif` requests automatically skip `adobe` (supported on `amux-special` and `openai`); pinning `:adobe` returns `400`.
+                svg:
+                  type: object
+                  description: |
+                    Optional; effective only on pure generation requests with `output_format: "svg"` (defaults `svg.model` to `gpt-5.6-sol` when omitted; dropped with a note on non-SVG requests).
+                  properties:
+                    model:
+                      type: string
+                      default: gpt-5.6-sol
+                      description: Model ID used to author SVG markup, e.g. `gpt-5.6-sol`. Provide a non-empty model ID when passing `svg`; must be an upstream-available model that supports SVG authoring.
+                    reasoning:
+                      type: object
+                      description: Optional reasoning configuration for the SVG authoring model.
+                      properties:
+                        effort:
+                          type: string
+                          description: Reasoning effort for the SVG authoring model; supported values depend on the chosen authoring model (uses the model default when omitted). Independent of image `complexity`.
+                output_compression:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  default: 100
+                  description: Compression level (`0`–`100`, default `100`); applies only to `jpeg` and `webp`.
+                frame_count:
+                  type: integer
+                  minimum: 2
+                  maximum: 16
+                  default: 9
+                  description: |
+                    Number of frames in an animated GIF (`2`–`16`, default `9`). Effective only on generation requests with `output_format: "gif"`; ignored and noted in `amux.notes` otherwise.
+
+                    **Provider support**: **Unsupported on `adobe`** (because `gif` is unsupported); supported on `amux-special` and `openai`.
+                frame_duration_ms:
+                  type: integer
+                  minimum: 20
+                  multipleOf: 10
+                  default: 200
+                  description: |
+                    Duration per GIF frame in milliseconds (≥ 20 and a multiple of 10, default `200`). Effective only on generation requests with `output_format: "gif"`; ignored and noted in `amux.notes` otherwise.
+
+                    **Provider support**: **Unsupported on `adobe`** (because `gif` is unsupported); supported on `amux-special` and `openai`.
+                moderation:
+                  type: string
+                  enum: [auto, low]
+                  default: auto
+                  description: Content moderation strictness (supported on the generation endpoint only).
+                user:
+                  type: string
+                  description: Unique end-user identifier for abuse detection and monitoring. Omit when unused.
+                stream:
+                  type: boolean
+                  default: false
+                  description: |
+                    Enable Server-Sent Events streaming. Requires `n: 1` and cannot be combined with `output_format: "svg"` or `"gif"`.
+
+                    **Provider support**: Supported on official `openai` (auto-routed when unpinned with `stream: true`); **unsupported on `amux-special` and `adobe`** (returns `400` if pinned).
+                partial_images:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
+                  default: 0
+                  description: |
+                    Maximum number of low-resolution preview frames emitted during streaming (`0`–`3`, default `0`). Cannot be combined with `svg` or `gif`.
+
+                    **Provider support**: Depends on streaming; supported on official `openai`, **unsupported on `amux-special` and `adobe`**.
+              example:
+                model: openai/gpt-image-2.6-sunburst
+                prompt: A red fox sitting in snow, photorealistic
+                size: 1024x1024
+
+      responses:
+        '200':
+          description: |
+            Image generation succeeded. `data` and `usage` match OpenAI's schema; `amux` contains gateway extensions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: integer, example: 1786000000, description: 'Unix timestamp (in seconds) when generation completed.' }
+                  size:
+                    type: string
+                    description: >-
+                      Actual pixel dimensions rendered upstream. Inspect this field to determine the output resolution when `size` was set to `auto`.
+                  quality: { type: string, description: Quality tier applied to the generation. }
+                  background: { type: string, description: Background mode applied to the generation. }
+                  output_format: { type: string, description: Actual encoding format of the generated image. }
+                  data:
+                    type: array
+                    description: Generated image entries using OpenAI's standard field layout.
+                    items:
+                      type: object
+                      description: Single generated image entry.
+                      properties:
+                        b64_json: { type: string, description: 'Base64-encoded image bytes.' }
+                        revised_prompt: { type: string, description: 'Prompt rewritten by the upstream model, if any.' }
+                  usage:
+                    type: object
+                    description: Token consumption information reported upstream, when available.
+                    properties:
+                      input_tokens: { type: integer, description: 'Total input tokens, including prompt text and reference images.' }
+                      output_tokens: { type: integer, description: 'Total output tokens, including generated image tokens.' }
+                      total_tokens: { type: integer, description: Sum of input and output tokens. }
+                  amux:
+                    type: object
+                    description: Amux AI gateway metadata extensions.
+                    properties:
+                      task_id: { type: string, description: 'Associated task ID, searchable in workspace logs.' }
+                      generation_id: { type: string, description: Generation record identifier. }
+                      provider: { type: string, description: Provider that served the request. }
+                      cost_nano: { type: string, description: 'Actual settled cost in nano-USD.' }
+                      images:
+                        type: array
+                        description: Hosted image files. URLs are temporary; download files promptly for long-term retention.
+                        items:
+                          type: object
+                          description: Single hosted image entry.
+                          properties:
+                            index: { type: integer, description: 'Zero-based index of the image within this result set.' }
+                            url:
+                              type: string
+                              description: Temporary URL to the generated image file. Download promptly for long-term storage; expired URLs return 404.
+                      notes:
+                        type: array
+                        description: Diagnostic notes when request parameters are converted or ignored.
+                        items: { type: string }
+
+        '400':
+          description: >-
+            Invalid request parameters (including `svg`/`gif` constraint violations, pinning a provider that does not support `svg`/`gif`/`stream`, or `n > 1` while streaming).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+        '402':
+          description: |
+            Insufficient available workspace balance to cover the estimated reservation for this request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+        '503':
+          description: |
+            Service temporarily unavailable, or the requested model or size tier is currently unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/images/edits:
+    post:
+      operationId: createGptImage26SunburstEdit
+      summary: Create image edit
+      description: |
+        Edits or composites high-fidelity images from one or more reference images, supporting GPT-Image 2.6 additions such as `markup` visual annotations and `complexity`. Official OpenAI SDKs work unchanged.
+
+        Requests must be encoded as **`multipart/form-data`**: pass reference images and optional `mask` or `markup` as binary file parts, and all other parameters as form fields. `mask` and `markup` are mutually exclusive.
+
+        **Provider support**: `openai` supports multi-image edits, `mask`, `markup`, and streaming; `amux-special` supports multi-image edits, `mask`, and `markup` (no streaming); `adobe` supports standard reference edits only and **does not support `mask`, `markup`, or streaming** (without `:adobe` pinned, requests carrying `mask` or `markup` automatically skip `adobe`).
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt, image]
+              properties:
+                model: { type: string, description: 'Model identifier (optionally suffixed with `:amux-special`, `:adobe`, or `:openai`).', example: openai/gpt-image-2.6-sunburst }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: Text instructions describing the desired edit (up to 32,000 characters).
+                image:
+                  type: array
+                  maxItems: 16
+                  description: |
+                    Reference image files (up to 16 files, maximum 25 MB per file).
+
+                    Both `image` and `image[]` field names are accepted (OpenAI SDKs use the former for single-image edits and the latter for multiple images).
+                  items: { type: string, format: binary }
+                mask:
+                  type: string
+                  format: binary
+                  description: |
+                    Optional inpainting mask file whose transparent pixels (alpha = 0) mark the area to edit. Mutually exclusive with `markup`. Must satisfy:
+
+                    1. PNG format with an alpha channel;
+                    2. Exact same pixel dimensions as the source image, and file size under 4 MB;
+                    3. Applies to the first reference image when multiple reference images are supplied.
+
+                    **Provider support**: **Unsupported on `adobe`**; without `:adobe` pinned, routing automatically skips `adobe` (supported on `amux-special` and `openai`), while pinning `:adobe` returns `400`.
+                markup:
+                  type: string
+                  format: binary
+                  description: |
+                    New in GPT-Image 2.6: visual annotation/sketch overlay image (strokes, circles, arrows, or labels) indicating where and how to modify the source image. Mutually exclusive with `mask`; effective only alongside reference images.
+
+                    **Provider support**: **Unsupported on `adobe`** (pinning `:adobe` returns `400`); supported on `amux-special` and `openai`.
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: Number of images to generate (`1`–`10`, default `1`); must be `1` when streaming.
+                size:
+                  type: string
+                  default: 1024x1024
+                  description: >-
+                    Output image pixel dimensions (defaults to `1024x1024`). `adobe` strictly enforces ≥ 655,360 total pixels and native 4K; `amux-special` scales non-4K sizes to ~1.57 MP and uses super-resolution for 4K.
+                aspect_ratio:
+                  type: string
+                  description: >-
+                    Aspect ratio (`1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, or `9:16`) as an alternative to `size`. Prefer `size`; if both are supplied, `size` takes precedence and any conversion or omission is recorded in `amux.notes`.
+                image_size:
+                  type: string
+                  description: 'Resolution tier (`1K`, `2K`, or `4K`), used in combination with `aspect_ratio` under the same conversion rules.'
+                quality:
+                  type: string
+                  enum: [low, medium, high, xhigh, max, auto]
+                  default: auto
+                  description: 'Render quality tier (`low`, `medium`, `high`, `xhigh`, `max`, or `auto`).'
+                complexity:
+                  type: string
+                  enum: [low, medium, high]
+                  default: high
+                  description: 'New in GPT-Image 2.6: visual and compositional complexity (`low`, `medium`, or `high`, default `high`). Supported on `openai`, `amux-special`, and `adobe`.'
+                background:
+                  type: string
+                  enum: [transparent, opaque, auto]
+                  default: auto
+                  description: 'Background mode (`transparent`, `opaque`, or `auto`). Transparency requires `png` or `webp`.'
+                output_format:
+                  type: string
+                  enum: [png, jpeg, webp]
+                  default: png
+                  description: 'Output image format (`png`, `jpeg`, or `webp`, default `png`). `svg` and `gif` are not supported on edits.'
+                output_compression:
+                  type: string
+                  description: Compression level (`0`–`100`, default `100`); applies only to `jpeg` and `webp`.
+                user:
+                  type: string
+                  description: Unique end-user identifier for abuse detection and monitoring.
+                stream:
+                  type: string
+                  enum: ['true', 'false']
+                  description: >-
+                    Enable SSE streaming (pass `'true'` or `'false'` as text in multipart forms). **Provider support**: Supported on official `openai` (auto-routed when unpinned); **unsupported on `amux-special` and `adobe`**.
+                partial_images:
+                  type: string
+                  description: >-
+                    Maximum number of low-resolution preview frames during streaming (`0`–`3`, default `0`). **Provider support**: Depends on streaming; supported on official `openai`, **unsupported on `amux-special` and `adobe`**.
+
+      responses:
+        '200':
+          description: Image edit succeeded. Returns the same payload structure as the generation endpoint.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageResult' }
+        '400':
+          description: >-
+            Invalid request parameters (such as combining `mask` and `markup`, requesting `svg`/`gif` on edit, pinning a provider that does not support `mask`/`markup`/`stream`, or `n > 1` while streaming).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: Insufficient available workspace balance to cover the estimated reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Concurrent task limit reached or service temporarily unavailable. Retry later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskGptImage26Sunburst
+      summary: Create task
+      description: |
+        Submits an asynchronous image task for `openai/gpt-image-2.6-sunburst`. Returns a task `id` immediately while generation runs in the background.
+
+        **Unified endpoint for generation and editing**: omit `image` for text-to-image generation (supporting `svg`, `gif`, `frame_count`, and `frame_duration_ms`), or include `image` for reference-based editing (supporting `mask` or `markup`, mutually exclusive).
+
+        The schema below shows the `multipart/form-data` superset; requests without reference images may also send the same fields as `application/json`.
+
+        Sunburst renders at high resolution (especially native 4K) or animated `gif` can take over a minute; prefer asynchronous tasks to prevent proxy or client timeouts. For task lifecycle states, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model, prompt]
+              properties:
+                model: { type: string, description: 'Model identifier (optionally suffixed with `:amux-special`, `:adobe`, or `:openai`).', example: openai/gpt-image-2.6-sunburst }
+                prompt:
+                  type: string
+                  maxLength: 32000
+                  description: Text prompt for generation or editing (up to 32,000 characters).
+                image:
+                  type: array
+                  maxItems: 16
+                  description: |
+                    Optional reference image files (up to 16 files, maximum 25 MB each). Omit for text-to-image generation; include for image editing.
+
+                    Both `image` and `image[]` field names are accepted.
+                  items: { type: string, format: binary }
+                mask:
+                  type: string
+                  format: binary
+                  description: |
+                    Optional inpainting mask file whose transparent pixels (alpha = 0) mark the region to edit. Mutually exclusive with `markup`; effective only alongside reference images.
+
+                    **Provider support**: **Unsupported on `adobe`** (pinning `:adobe` returns `400`); supported on `amux-special` and `openai`.
+                markup:
+                  type: string
+                  format: binary
+                  description: |
+                    New in GPT-Image 2.6: visual annotation/sketch overlay guiding edits. Mutually exclusive with `mask`; effective only alongside reference images.
+
+                    **Provider support**: **Unsupported on `adobe`** (pinning `:adobe` returns `400`); supported on `amux-special` and `openai`.
+                n:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: Number of images to generate (`1`–`10`, default `1`); must be `1` when `output_format` is `svg`.
+                size:
+                  type: string
+                  default: 1024x1024
+                  description: >-
+                    Output image pixel dimensions (defaults to `1024x1024`). `adobe` renders native 4K and strictly enforces ≥ 655,360 total pixels; `amux-special` scales non-4K sizes to ~1.57 MP and uses super-resolution for 4K.
+                aspect_ratio:
+                  type: string
+                  description: >-
+                    Aspect ratio (`1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `16:9`, or `9:16`) as an alternative to `size`. Prefer `size`; if both are supplied, `size` takes precedence.
+                image_size:
+                  type: string
+                  description: 'Resolution tier (`1K`, `2K`, or `4K`), used in combination with `aspect_ratio` under the same conversion rules.'
+                quality:
+                  type: string
+                  enum: [low, medium, high, xhigh, max, auto]
+                  default: auto
+                  description: 'Render quality tier (`low`, `medium`, `high`, `xhigh`, `max`, or `auto`).'
+                complexity:
+                  type: string
+                  enum: [low, medium, high]
+                  default: high
+                  description: 'New in GPT-Image 2.6: visual and compositional complexity (`low`, `medium`, or `high`, default `high`). Supported on `openai`, `amux-special`, and `adobe`.'
+                background:
+                  type: string
+                  enum: [transparent, opaque, auto]
+                  default: auto
+                  description: 'Background mode (`transparent`, `opaque`, or `auto`). Transparency requires `png`, `webp`, or `gif`.'
+                output_format:
+                  type: string
+                  enum: [png, jpeg, webp, svg, gif]
+                  default: png
+                  description: |
+                    Output image format (`png`, `jpeg`, `webp`, `svg`, or `gif`, default `png`). `svg` and `gif` are generation-only (cannot be combined with `image`), and `svg` requires `n=1`.
+
+                    **Provider support**: **Unsupported on `adobe`** for `svg` and `gif` (pinning `:adobe` returns `400`); supported on `amux-special` and `openai`.
+                svg:
+                  type: object
+                  description: |
+                    Optional; effective only on pure generation tasks with `output_format: "svg"` (defaults `svg.model` to `gpt-5.6-sol` when omitted). Pass as an object in `application/json` or a JSON string in `multipart/form-data`.
+                  properties:
+                    model:
+                      type: string
+                      default: gpt-5.6-sol
+                      description: Model ID used to author SVG markup, e.g. `gpt-5.6-sol`. Provide a non-empty model ID when passing `svg`; must be an upstream-available model that supports SVG authoring.
+                    reasoning:
+                      type: object
+                      description: Optional reasoning configuration for the SVG authoring model.
+                      properties:
+                        effort:
+                          type: string
+                          description: Reasoning effort for the SVG authoring model; supported values depend on the chosen authoring model (uses the model default when omitted). Independent of image `complexity`.
+                output_compression:
+                  type: string
+                  description: Compression level (`0`–`100`, default `100`); applies only to `jpeg` and `webp`.
+                frame_count:
+                  type: integer
+                  minimum: 2
+                  maximum: 16
+                  default: 9
+                  description: |
+                    Animated GIF frame count (`2`–`16`, default `9`). Effective only on generation tasks with `output_format: "gif"`.
+
+                    **Provider support**: **Unsupported on `adobe`**; supported on `amux-special` and `openai`.
+                frame_duration_ms:
+                  type: integer
+                  minimum: 20
+                  multipleOf: 10
+                  default: 200
+                  description: |
+                    Duration per GIF frame in milliseconds (≥ 20 and a multiple of 10, default `200`). Effective only on generation tasks with `output_format: "gif"`.
+
+                    **Provider support**: **Unsupported on `adobe`**; supported on `amux-special` and `openai`.
+                user:
+                  type: string
+                  description: Unique end-user identifier for abuse detection and monitoring.
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: Public HTTPS URL to receive a POST callback once the task reaches a terminal state.
+                moderation:
+                  type: string
+                  enum: [auto, low]
+                  description: |
+                    Content moderation strictness. Effective only for pure generation tasks without reference images; ignored and recorded in `notes` when reference images are provided.
+
+              example:
+                model: openai/gpt-image-2.6-sunburst
+                prompt: Make the fox wear a red scarf
+                image: [reference.png]
+                size: 1024x1024
+                webhook_url: https://hooks.example.com/amux
+
+      responses:
+        '200':
+          description: |
+            Task already reached a terminal state within a `Prefer: wait` window, or matched an existing task via idempotency key replay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '202':
+          description: |
+            Task accepted and estimated funds reserved. Poll or await webhook delivery using the returned `id`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            Invalid request parameters (including `stream: true`, `partial_images > 0`, combining `mask` and `markup`, requesting `svg`/`gif` on an edit task, or pinning a provider that does not support a requested feature).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: Insufficient available workspace balance to cover the upper-bound reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Concurrent task limit reached; retry after the interval indicated in `Retry-After`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

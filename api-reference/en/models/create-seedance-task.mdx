@@ -1,0 +1,148 @@
+---
+title: Create Seedance task
+description: Submit asynchronous video generation tasks in the Volcengine Ark v3 schema, billed per video token.
+updatedAt: '2026-12-02'
+section: Model endpoints
+group: Bytedance
+order: 50
+method: POST
+openapi: 'gateway.yaml#createSeedanceTask'
+source:
+  locale: zh-Hans
+  hash: 'sha256:f9925abab2778675'
+---
+
+Compatible with the Volcengine Ark v3 video task creation API. Existing Volcengine Ark clients can integrate directly by pointing `base_url` to Amux AI without modifying request or response schemas.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Resolutions | Duration | Max ref. image / video / audio | Model-specific parameters |
+|---|---|---|---|---|
+| `bytedance/seedance-2.5` | `480p`, `720p`, `1080p`, `4k` | `-1` or 4–30s | 30 / 10 / 10 | `output_format`, `omni_reference_task_type` |
+| `bytedance/seedance-2.5-flash` | `480p`, `720p` | `-1` or 4–30s | 10 / 5 / 5 | `output_format`, `omni_reference_task_type` |
+| `bytedance/seedance-2.0` | `480p`, `720p`, `1080p`, `4k` | `-1` or 4–15s | 9 / 3 / 3 | — |
+| `bytedance/seedance-2.0-fast` | `480p`, `720p` | `-1` or 4–15s | 9 / 3 / 3 | — |
+| `bytedance/seedance-2.0-mini` | `480p`, `720p` | `-1` or 4–15s | 9 / 3 / 3 | — |
+| `sandai/magi-2` | `1080p` | 4–30s (integer; `-1` unsupported) | 10 / 5 / 5 (multimodal reference only) | Per-second billing; supports Ark inline `--rt`/`--dur` flags |
+
+`duration: -1` lets the model select an optimal duration within its supported bounds; all five Seedance models accept `-1` (and it is the default on the 2.5 series), whereas `sandai/magi-2` does not support `-1`.
+
+For exact parameter domains per model, refer to the dedicated model pages:
+[Seedance 2.5](/api-reference/videos/seedance-2-5-create) ·
+[2.5 Flash](/api-reference/videos/seedance-2-5-flash-create) ·
+[2.0](/api-reference/videos/seedance-2-0-create) ·
+[2.0 Fast](/api-reference/videos/seedance-2-0-fast-create) ·
+[2.0 Mini](/api-reference/videos/seedance-2-0-mini-create) ·
+[Sand.ai MAGI-2](/api-reference/videos/magi-2-create).
+
+> **Calling `sandai/magi-2` via this endpoint**: `sandai/magi-2` is billed per output second (not per token), **requires a non-blank text prompt**, and **does not support** `first_frame` / `last_frame`, `duration: -1`, `ratio: "adaptive"`, `enhance_prompt`, fixed `seed >= 0`, `asset://`, or `http://` URLs (all return `400`). Ark-specific extensions (`watermark`, `output_format`, `return_last_frame`, `priority`, `execution_expires_after`, `omni_reference_task_type`, `tools`, `safety_identifier`) do not apply and are dropped with notes. See the [MAGI-2 dedicated reference](/api-reference/videos/magi-2-create).
+
+- Requesting a parameter tier unsupported by the target model returns `400` immediately rather than silently downgrading.
+- `1080p` and `4k` outputs are encoded in 10-bit H.265/HEVC; ensure target playback environments support HEVC decoding.
+
+## Request structure and media rules
+
+While the request schema resembles [`POST /v2/video_generation`](/api-reference/models/create-video-generation) (flat parameters paired with a heterogeneous `content[]` array), observe the following rules:
+
+### 1. Text prompt is optional
+
+`content` must be non-empty, but a `text` item is optional — requests containing only first/last frames or reference media are valid.
+
+### 2. First/last frames and reference media are mutually exclusive
+
+First-frame, first-and-last-frame, and multimodal-reference modes are mutually exclusive and cannot be combined in the same request. Per-role media limits vary by model:
+
+| Media `role` | Seedance 2.5 | Seedance 2.5 Flash | Seedance 2.0 / Fast / Mini |
+|---|---|---|---|
+| `first_frame` / `last_frame` | 1 each (`last_frame` requires `first_frame`) | 1 each | 1 each |
+| `reference_image` | Up to 30 | Up to 10 | Up to 9 |
+| `reference_video` | Up to 10 clips (2–30s each, ≤ 30s total) | Up to 5 clips (2–30s each, ≤ 30s total) | Up to 3 clips (2–15s each, ≤ 15s total) |
+| `reference_audio` | Up to 10 clips (same duration bounds) | Up to 5 clips (same duration bounds) | Up to 3 clips (same duration bounds) |
+| Audio-only reference (no image or video) | Supported | Supported | Unsupported (requires ≥ 1 reference video or image) |
+
+> **Aspect ratio constraint**: On the Seedance 2.5 series (`2.5` and `2.5-flash`), supplying a `first_frame` restricts `ratio` to `adaptive` (matching the input frame's aspect ratio); passing a fixed ratio returns `400` at submission. Seedance 2.0 models accept explicit ratios alongside a first frame.
+
+### 3. `type` vs. `role`
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "Have the subject walk slowly toward the camera" },
+    { "type": "image_url", "role": "first_frame", "image_url": { "url": "https://…/a.png" } }
+  ]
+}
+```
+
+- `type` specifies the **media container type** (`text`, `image_url`, `video_url`, `audio_url`).
+- `role` specifies the **functional role** (`first_frame`, `last_frame`, `reference_image`, `reference_video`, `reference_audio`).
+- `role` may be omitted in only three cases: a single image as the sole media item defaults to `first_frame`; `video_url` defaults to `reference_video`; and `audio_url` defaults to `reference_audio`. When an image is supplied alongside any other media item, `role` is required and omitting it returns `400`.
+
+## Omni-reference subtasks (Seedance 2.5 series only)
+
+When `content` includes `reference_image`, `reference_video`, or `reference_audio`, the request runs in omni-reference mode. The model classifies the prompt intent into one of three subtasks, each enforcing specific parameter constraints:
+
+| Subtask | Trigger condition | Enforced constraints |
+|---|---|---|
+| Reference generation `reference` | Prompt expresses neither video editing nor video extension intent | None |
+| Video editing `edit` | Includes a reference video and prompt expresses editing intent (add, remove, replace, modify) | `ratio` must be `adaptive`; `duration` must be `-1`; reference video duration must be 4–30s |
+| Video extension `extend` | Includes a reference video and prompt expresses continuation or extension intent | `ratio` must be `adaptive` |
+
+Both editing and extension lock the output aspect ratio to the reference video, and editing also locks the output duration to the reference video.
+
+### Validation timing with `omni_reference_task_type`
+
+| Value | Validation timing | Behavior on violation |
+|---|---|---|
+| Explicit `edit` or `extend` | Synchronous at submission | Immediate `400` error |
+| `auto` or omitted | Asynchronous after task start | Task terminates as `failed` with `InvalidParameter.TaskTypeConstraint` |
+
+Setting an explicit subtask validates parameter constraints upfront at submission; however, if the model infers a different subtask from the prompt text, the task will still fail asynchronously with `InvalidParameter.TaskTypeMismatch`.
+
+**Recommended configuration**: When the subtask is not fixed in advance, set `omni_reference_task_type: "auto"` alongside `ratio: "adaptive"` and `duration: -1`, which satisfies all three subtasks simultaneously.
+
+## Unsupported Seedance 1.x parameters
+
+Legacy Seedance 1.x fields (`seed`, `camera_fixed`, `frames`, `service_tier=flex`) and `draft` mode are not supported on any Seedance 2.x model and return `400` at submission rather than being silently ignored.
+
+## Billing
+
+Seedance models are billed **per video token** rather than per output second:
+
+```
+tokens = width × height × frames / 1024
+frames = duration_seconds × 24 + 1
+```
+
+Pixel dimensions follow `resolution` and the resulting aspect ratio, so higher resolutions consume proportionally more tokens.
+
+> **Resolution tier rates**: On `bytedance/seedance-2.5` and `bytedance/seedance-2.0`, `1080p` and `4k` carry distinct unit token rates (`1080p` has a higher unit rate than `480p` / `720p`, while `4k` has a lower unit rate; due to the substantially higher pixel count, total task cost at `4k` remains higher than lower resolutions). Check the pricing and model detail pages for exact per-tier rates.
+
+| Component | Billing rule |
+|---|---|
+| Generated video | `usage.completion_tokens` × applicable token rate |
+| Reference video | Included in total token calculation; not billed as a separate line item |
+| Reference image / audio | No additional charge |
+
+Requests that include reference video inputs qualify for a discounted video-input token rate applied across the entire task's token usage.
+
+Submitting a task reserves credits up to an upper bound (tokens equivalent to 15 seconds of output video, or 45 seconds when reference video is supplied) and settles against actual reported `completion_tokens` upon completion, releasing any difference.
+
+## Additional parameters
+
+| Parameter | Description |
+|---|---|
+| `return_last_frame` | Return the final video frame as a JPEG image (matching video dimensions and `watermark`). Not currently supported; setting this parameter has no effect |
+| `priority` | Queue priority (`0`–`9`, higher runs sooner). Affects queue ordering only without preempting active tasks |
+| `execution_expires_after` | Expiration threshold in seconds (`3600`–`259200`, default 48 hours), after which unfinished tasks transition to `expired` |
+| `safety_identifier` | End-user identifier (≤ 64 characters). Pass a hashed identifier rather than plaintext PII |
+| `tools: [{"type":"web_search"}]` | Enables web search grounding when deemed necessary by the model |
+| `output_format` | Container format (`mp4` / `mov`), defined on the 2.5 series only. Output format is currently fixed to `mp4` |
+| `omni_reference_task_type` | Omni-reference subtask selector (`auto` / `reference` / `edit` / `extend`), supported on the 2.5 series only; see [Omni-reference subtasks](#omni-reference-subtasks-seedance-25-series-only) |
+
+When calling Seedance models via the unified [`POST /v1/tasks`](/api-reference/models/create-task) endpoint, `safety_identifier` maps to `user` and `tools` flattens to the boolean `web_search`; all other field names remain unchanged.
+
+## Task ID
+
+The `id` returned upon submission is an Amux AI task ID and can be queried via either [`GET /v1/tasks/{id}`](/api-reference/models/get-task) or the [Volcengine Ark compatible retrieval endpoint](/api-reference/models/get-seedance-task).

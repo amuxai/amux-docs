@@ -1,0 +1,79 @@
+---
+title: Create video
+description: 'Submit an asynchronous video generation task for bytedance/seedance-2.0 in the Volcengine Ark native format.'
+updatedAt: '2026-11-22'
+section: Video
+group: Bytedance
+subgroup: Seedance 2.0
+order: 118
+method: POST
+openapi: 'models-seedance-2-0.yaml#videoSeedance20'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1847359e3ec74f53'
+---
+
+Submit an asynchronous video generation task with `bytedance/seedance-2.0` using the **Volcengine Ark native format**, placing text prompts and input media inside the `content[]` array. Existing Volcengine Ark clients can call this endpoint directly by updating `base_url`.
+
+<Operation />
+
+## Key request-body conventions
+
+### 1. Text prompt is optional
+
+`content` does not require a `text` item: first-frame-only, first-and-last-frame, or reference image/video requests are all valid as long as the array is non-empty (unlike the MiniMax video schema, where a prompt is mandatory).
+
+### 2. `type` specifies media kind with nested URL objects
+
+```json
+{
+  "content": [
+    { "type": "text", "text": "The subject walks slowly toward the camera" },
+    { "type": "image_url", "role": "first_frame", "image_url": { "url": "https://…/a.png" } }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `type` | Media kind: `text` / `image_url` / `video_url` / `audio_url` |
+| `role` | Media purpose: `first_frame` / `last_frame` / `reference_image` / `reference_video` / `reference_audio` |
+| `<type>.url` | Publicly accessible HTTPS media URL nested inside an object named after `type` |
+
+`role` may be omitted in only three cases: a single image as the sole media item in `content` defaults to `first_frame`; `video_url` defaults to `reference_video`; and `audio_url` defaults to `reference_audio`. All other image combinations require an explicit `role` and return 400 when omitted.
+
+### 3. Frame modes and reference media are mutually exclusive
+
+First-frame, first-and-last-frame, and multimodal reference are three mutually exclusive generation modes; combining them returns 400 at submission (note this difference when migrating from MiniMax, which allows combining frames and reference media).
+
+## Parameter ranges
+
+| Parameter | Supported values |
+|---|---|
+| `resolution` | `480p` / `720p` / `1080p` / `4k` |
+| `duration` | `-1` or an integer from 4 to 15 |
+| `ratio` / `aspect_ratio` | `adaptive` or one of 6 fixed ratios (fixed ratios are also supported with a first frame) |
+| Media limits | 1 first frame, 1 last frame, 9 reference images, 3 reference videos, 3 reference audio clips (video and audio clips 2–15s each, ≤ 15s combined per modality) |
+| Reference audio alone | Not supported (at least 1 reference image or video is required) |
+| `output_format` | Not supported |
+| `omni_reference_task_type` | Not supported |
+
+This model accepts fixed aspect ratios in first-frame requests (the `adaptive`-only restriction applies only to the Seedance 2.5 series). ⚠️ `1080p` and `4k` outputs use 10-bit H.265/HEVC encoding, which some players may not support.
+
+## Unsupported parameters
+
+Seedance 1.x parameters (`seed`, `camera_fixed`, `frames`, `service_tier=flex`) and `draft` sample mode are not supported. Passing any of them returns 400 at submission rather than being silently ignored.
+
+## Billing
+
+This model bills based on generated video token usage:
+
+```
+tokens = width × height × frames / 1024      frames = seconds × 24 + 1
+```
+
+Higher resolution and longer duration increase output token volume. Reference images and audio are free; reference video cost is included in the total token count, and **requests containing reference video apply a lower token unit rate to the entire task**.
+
+⚠️ `1080p` and `4k` each apply an independent token unit rate: `1080p` is priced above `480p` / `720p`, whereas `4k` carries a lower unit rate than other tiers (total cost at `4k` remains higher due to substantially larger token volume). Refer to the pricing page for per-tier rates.
+
+Settlement is based on `usage.output_video_tokens` (see [the unified retrieval endpoint](/api-reference/videos/seedance-2-0-task-retrieve)).

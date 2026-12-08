@@ -1,0 +1,35 @@
+---
+title: DeepSeek Fetch
+description: DeepSeek 网页抓取（deepseek/deepseek-fetch）的规格参数、计费规则与调用示例。
+updatedAt: '2026-11-22'
+section: 工具
+group: DeepSeek
+order: 246
+method: POST
+openapi: 'models-deepseek-fetch.yaml#toolFetchDeepSeek'
+---
+
+DeepSeek Fetch（官方端点 `/v1/tools/fetch`）用于将公开网页 URL 提取为干净的标题与正文文本，适合与 [DeepSeek Search](/api-reference/tools/deepseek-search) 串联为 Agent 联网研究链路。
+
+该工具通过 [Web Fetch](/api-reference/models/tools-fetch)（`POST /v1/tools/fetch`）端点调用，使用 `Authorization: Bearer <key>` 鉴权。
+
+## 工具规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `deepseek/deepseek-fetch` |
+| 可用别名 | `deepseek-fetch` |
+| 输入限制 | 合法 `http://` 或 `https://` URL，长度 1–8192 字符，禁止内嵌账密凭据 |
+| 计费方式 | 按成功请求次数计费；请求失败或抓取正文为空时不计费；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+- 网关在返回响应时会自动补全 `url`、`object` 与 `model` 字段，保持与 [Web Fetch](/api-reference/models/tools-fetch) 统一响应协议完全一致。
+- 若目标页面强依赖无头浏览器渲染、CSS 选择器过滤或页面截图，可切换模型为 [Jina Fetch](/api-reference/tools/jina-fetch)。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构。非法 URL、非 `http(s)` 协议或内嵌凭据 URL 均返回 `400 invalid_request`；完整错误码见[错误与重试](/api-reference/errors)。

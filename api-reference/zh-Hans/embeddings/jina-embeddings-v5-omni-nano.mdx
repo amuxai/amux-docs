@@ -1,0 +1,37 @@
+---
+title: Jina Embeddings v5 Omni Nano
+description: Jina AI 嵌入模型 Jina Embeddings v5 Omni Nano（jina/jina-embeddings-v5-omni-nano）的规格参数、维度截断与调用示例。
+updatedAt: '2026-11-22'
+section: 向量
+group: Jina AI
+order: 163
+method: POST
+openapi: 'models-jina-embeddings-v5-omni-nano.yaml#embedJinaV5OmniNano'
+---
+
+Jina Embeddings v5 Omni Nano 是第五代轻量全模态嵌入模型（1.004B 参数），以 `jina-embeddings-v5-text-nano` 为文本主干并集成 SigLIP2 Base 视觉编码器与 Whisper-large-v3 音频编码器，支持 8K 上下文与 768 默认维度（Matryoshka 可截断至 32 维），支持文本、图像、音频、视频与 PDF 统一检索。
+
+该模型通过 [Create Embeddings](/api-reference/models/embeddings)（`POST /v1/embeddings`）端点调用，支持通过 `Authorization: Bearer <key>` 鉴权。
+
+## 模型规格
+
+| 属性 | 说明 |
+|---|---|
+| 模型 ID | `jina/jina-embeddings-v5-omni-nano` |
+| 可用别名 | `jina-embeddings-v5-omni-nano` |
+| 上下文上限 | 8,192 token（8K） |
+| 输出维度 | 默认 768 维（API 支持 1–768，Matryoshka 推荐 32–768 维） |
+| 支持输入 | 文本、图像、音频、视频、PDF（支持 `{ content: [...] }` 多模态融合分组；PDF 须单独提交） |
+| 支持任务适配器 | `retrieval.query`、`retrieval.passage`、`text-matching`、`clustering`、`classification` |
+| 计费方式 | 仅按总输入 token（`usage.total_tokens`）计费，无输出 token 费用；实时单价见模型详情页 |
+| 流式输出 | 不支持 |
+
+<Operation />
+
+## 使用说明
+
+与 [Jina Embeddings v5 Text Nano](/api-reference/embeddings/jina-embeddings-v5-text-nano) 共享 768 维向量空间，适合对吞吐与成本敏感的跨模态检索场景。PDF 必须以顶层对象 `{"pdf": "..."}` 单独提交，不可放入数组。
+
+## 错误处理
+
+错误响应采用 OpenAI 标准结构（`{ "error": { "type", "message", … } }`）。输入超长或字段校验失败返回 `400 invalid_request`；单次请求体超过 32 MB 直接拒绝且不触发跨渠道重试。完整错误码见[错误与重试](/api-reference/errors)。

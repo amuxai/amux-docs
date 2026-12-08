@@ -1,0 +1,51 @@
+---
+title: Create image edit
+description: 'Edit and composite images with openai/gpt-image-1.5 using multipart/form-data requests and official SDKs.'
+updatedAt: '2026-09-01'
+section: Images
+group: OpenAI
+subgroup: gpt-image-1.5
+order: 51
+method: POST
+openapi: 'models-gpt-image-1-5.yaml#createGptImage15Edit'
+---
+
+Reference-based image editing with `openai/gpt-image-1.5`. Send requests as **`multipart/form-data`**, passing reference images and optional mask as file parts and remaining parameters as form fields.
+
+<Operation />
+
+## Input fidelity (`input_fidelity`)
+
+`input_fidelity` controls how closely unedited regions preserve details from the source image. The default `low` permits broader re-rendering; set `high` for localized edits where faces, logos, or text must stay intact.
+
+Note: `gpt-image-2` and later models always process reference images at high fidelity and do not expose this parameter.
+
+## Reference images and mask constraints
+
+Both `image` and `image[]` field names are accepted (used by OpenAI SDKs for single-image and multi-image calls respectively), up to **16 files** per request and **25 MB** per file.
+
+An optional `mask` file must satisfy three constraints:
+
+1. PNG format with an alpha channel, where transparent pixels (alpha = 0) mark the area to edit;
+2. Identical pixel dimensions to the source image, and file size under 4 MB;
+3. Applies only to the first reference image when multiple images are provided.
+
+`mask` takes effect only alongside a reference image; if sent alone, it is ignored and noted in `amux.notes`.
+
+## Dimensions and billing
+
+Supported dimensions match the generation endpoint: `1024x1024`, `1536x1024`, `1024x1536`, and `auto`.
+
+Reference images are billed as input tokens alongside internal reasoning text output tokens. An estimated amount is reserved upon request acceptance and settled against actual usage upon completion.
+
+## Asynchronous editing
+
+Submit the same `multipart/form-data` fields to `/v1/tasks` to run edits asynchronously.
+
+## Streaming
+
+Streaming works identically to the generation endpoint with SSE events `image_edit.partial_image` and `image_edit.completed`. Because raw `multipart/form-data` fields are strings, pass `stream=true` as text.
+
+## Errors
+
+Error responses follow OpenAI's standard schema. See [Errors and retries](/api-reference/errors) for `type` codes and retry guidance.

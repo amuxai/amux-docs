@@ -1,0 +1,144 @@
+# deepseek/deepseek-ocr model-specific OpenAPI specification (English)
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: 'Model-specific specification for `deepseek/deepseek-ocr`.'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Amux AI API key created in the console.
+  schemas:
+    Error:
+      type: object
+      description: Standard error response object.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: Error type identifier.
+            message:
+              type: string
+              example: Invalid request payload.
+              description: Error description message.
+paths:
+  /v1/tools/ocr:
+    post:
+      operationId: toolOcrDeepSeek
+      summary: Recognize documents and images with DeepSeek OCR
+      description: Invoke DeepSeek OCR (official `/v1/tools/ocr` endpoint) via `POST /v1/tools/ocr` using `multipart/form-data` to upload PDF, Office documents, or images and extract plain text or layout-preserving Markdown.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+                - purpose
+                - file
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-ocr
+                  description: 'Model identifier; supports canonical ID `deepseek/deepseek-ocr` or bare alias `deepseek-ocr`.'
+                purpose:
+                  type: string
+                  enum:
+                    - text_recognition
+                    - rich_layout_recognition
+                  example: text_recognition
+                  description: 'Recognition mode: `text_recognition` extracts text directly from Word/PowerPoint without images and processes other formats page-by-page; `rich_layout_recognition` recognizes every file page-by-page while preserving headings, tables, formulas, and layout structure.'
+                file:
+                  type: string
+                  format: binary
+                  description: 'Document or image file to recognize. Supports PDF, DOC, DOCX, PPT, PPTX, PNG, JPEG, WebP, GIF, BMP, and TIFF; max 100 MiB and up to 1,000 pages.'
+      responses:
+        '200':
+          description: Document OCR succeeded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: ocr-0196a1b2c3d4
+                    description: Unique identifier for the OCR request.
+                  object:
+                    type: string
+                    example: ocr.result
+                    description: Object type, always `ocr.result`.
+                  created:
+                    type: integer
+                    example: 1763900000
+                    description: Unix timestamp in seconds.
+                  model:
+                    type: string
+                    example: deepseek/deepseek-ocr
+                    description: Canonical model ID executed.
+                  purpose:
+                    type: string
+                    example: text_recognition
+                    description: Recognition mode applied.
+                  page_count:
+                    type: integer
+                    example: 2
+                    description: Total recognized pages; billing is settled strictly by `page_count` (0 pages is free).
+                  pages:
+                    type: array
+                    description: Per-page recognition results.
+                    items:
+                      type: object
+                      properties:
+                        index:
+                          type: integer
+                          example: 0
+                          description: Zero-based page index.
+                        text:
+                          type: string
+                          example: '# Quarterly Financial Summary'
+                          description: Recognized text or Markdown for the page.
+                        finish_reason:
+                          type: string
+                          example: stop
+                          description: Per-page stop reason (for example `stop` or `length`).
+                  usage:
+                    type: object
+                    description: Reference token counts (informational only; not used for OCR billing).
+                    properties:
+                      input_tokens:
+                        type: integer
+                        example: 512
+                        description: Reference input tokens.
+                      output_tokens:
+                        type: integer
+                        example: 128
+                        description: Reference output tokens.
+                      total_tokens:
+                        type: integer
+                        example: 640
+                        description: Reference total tokens.
+        '400':
+          description: Missing required fields, invalid `purpose`, or file exceeds the 100 MiB limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Insufficient workspace balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

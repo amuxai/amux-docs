@@ -1,0 +1,49 @@
+---
+title: Extend xAI video
+description: Extend an existing video with a newly generated continuation clip in the native xAI schema (supported on x-ai/grok-imagine-video).
+updatedAt: '2026-09-13'
+section: Model endpoints
+group: xAI
+order: 63
+method: POST
+openapi: 'gateway.yaml#createXaiVideoExtension'
+source:
+  locale: zh-Hans
+  hash: 'sha256:c5ddafcf6aac5c6e'
+---
+
+Compatible with the native xAI video extension API, appending a newly generated video segment to an existing clip.
+
+<Operation />
+
+## Model availability
+
+Video extension is supported exclusively on `x-ai/grok-imagine-video`. `x-ai/grok-imagine-video-1.5` does not support video editing or extension and returns `400` on this endpoint.
+
+## Duration semantics (`duration` specifies added length)
+
+`duration` specifies the length of the **newly generated continuation segment**, not the combined total length:
+
+- For example, extending a 3-second source clip with `duration: 2` produces a **5-second** combined video.
+- `video.duration` in the task retrieval response likewise reports the **added segment length** (`2` in the example above); compute total length as `source_seconds + duration`.
+- **Duration bounds**: The input `video` must be **2–15 seconds** long (clips shorter than 2 seconds are rejected upstream); `duration` accepts **2–10 seconds** and defaults to `6` seconds.
+
+## Billing
+
+```
+total_cost = added_segment_seconds × resolution_tier_rate
+           + source_video_seconds × input_video_per_second_rate
+```
+
+The source clip is billed once at the input-video rate and is not charged again as generated output.
+
+## Official price reference
+
+The table below shows **xAI's public list prices** for order-of-magnitude estimation only and **does not represent Amux AI billing rates**. Refer to the model detail and pricing pages for actual Amux AI rates:
+
+| Resolution tier | Output video (per second) | Input video (per second) |
+|---|---|---|
+| 480p | $0.05 | $0.01 |
+| 720p | $0.07 | $0.01 |
+
+At public list rates, extending a 3-second `480p` clip by 2 seconds is approximately `2 × 0.05 + 3 × 0.01 = 0.13` USD.

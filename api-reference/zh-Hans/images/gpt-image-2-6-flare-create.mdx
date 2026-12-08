@@ -1,0 +1,80 @@
+---
+title: Create image
+description: '通过 OpenAI 兼容端点调用 openai/gpt-image-2.6-flare 生成图像，支持 SVG 矢量、GIF 动图与复杂度控制。'
+updatedAt: '2026-11-23'
+section: 图像
+group: OpenAI
+subgroup: gpt-image-2.6-flare
+order: 31
+method: POST
+openapi: 'models-gpt-image-2-6-flare.yaml#createGptImage26Flare'
+---
+
+通过 OpenAI Images 兼容端点调用 `openai/gpt-image-2.6-flare` 执行文生图。将 OpenAI 官方 SDK 的 `base_url` 指向网关地址即可直接调用。
+
+Flare 是 GPT-Image 2.6 系列中的低延迟型号，在保持 2.6 代新特性（`svg` 矢量输出、`gif` 动图与帧率控制、`complexity` 复杂度档位）的同时显著降低端到端耗时。若优先追求复杂场景的细节还原与高保真画面表现，请选用 [gpt-image-2.6-sunburst](/api-reference/images/gpt-image-2-6-sunburst-create)。
+
+<Operation />
+
+## 供应商差异与可用状态
+
+`openai/gpt-image-2.6-flare` 规划接入四家供应商，可通过在 `model` 后附加 `:供应商` 后缀（例如 `openai/gpt-image-2.6-flare:adobe`）显式锁定；不加后缀时由网关按路由策略及请求参数能力自动选择。实时单价请参阅[模型详情页](/models/openai/gpt-image-2.6-flare)。
+
+| 供应商 | 状态 | 计费方式与定位 | 4K 与尺寸表现 | 不支持的参数 |
+|---|---|---|---|---|
+| `amux-special` | **已上线** | 低价按次计费（低价质量层） | 非 4K 规格按比例输出约 1.57MP（如 16:9 为 `1672x941`、1:1 为 `1254x1254`）；4K（`3840x2160`）为后处理超分 | `stream`、`partial_images` |
+| `adobe` | **已上线** | 偏低价按次计费（低价质量层，略高于 `amux-special`） | **真原生 4K**（`3840x2160`）与精确自定义像素；严格校验总像素 ≥ 655,360 | `output_format: svg / gif`、`frame_count`、`frame_duration_ms`、`mask`、`markup`、`stream`、`partial_images` |
+| `openai` | **已上线** | 官方渠道按 token 计费（含 `svg_usage`） | **官方原生全规格**（真原生 4K、SVG、GIF 与流式） | —（全量支持官方 2.6 规格） |
+| `azure` | **暂未上线** | 官方 Azure OpenAI 按 token 计费 | 官方原生全规格 | —（已适配 Azure 部署端点，上线后启用） |
+
+> **自动避让机制**：未显式锁定供应商时，若请求指定了 `output_format: "svg"`、`output_format: "gif"`、`mask` 或 `markup`，网关会自动跳过不支持这些能力的 `adobe` 供应商；若开启 `stream: true`，网关会自动路由至支持流式传输的 `openai` 官方渠道；若显式锁定不支持对应能力的供应商，网关将直接返回 `400` 明确提示。
+
+## 2.6 系列新增参数
+
+### `complexity`（构图与细节复杂度）
+
+支持 `low`、`medium`、`high`（默认 `high`），独立于 `quality` 控制画面的构图密度与元素丰富度。当前已上线的 `openai`、`amux-special` 与 `adobe` 均支持该参数。
+
+### `output_format: "svg"` 与 `"gif"`
+
+- **`svg`**：输出可编辑矢量图，仅支持文生图（不可用于编辑），要求 `n = 1` 且不能开启 `stream`。可通过可选参数 `svg.model` 指定编写 SVG 的作者模型（例如 `gpt-5.6-sol`；未传时默认使用 `gpt-5.6-sol`），并可选传 `svg.reasoning.effort` 控制作者模型的推理强度（与图片 `complexity` 独立）。托管在 `amux.images` 的 `.svg` 链接会携带 `Content-Disposition: attachment` 响应头以保障浏览器安全。官方 `openai` 渠道按两阶段计费（`usage` 图像参考渲染 + `svg_usage` 矢量源码生成），响应中同时回显 `svg_usage`。
+- **`gif`**：输出循环动图，仅支持文生图，不能开启 `stream`。可通过 `frame_count`（`2`–`16`，默认 `9`）控制总帧数，通过 `frame_duration_ms`（≥ 20 且为 10 的倍数，默认 `200`）控制每帧时长。
+- **渠道说明**：`adobe` 渠道**不支持** `svg`、`gif`、`frame_count` 与 `frame_duration_ms`；如需矢量或动图输出，请勿锁定 `:adobe`（默认、`:amux-special` 或 `:openai` 均可正常生成）。
+
+SVG 输出请求示例（`svg` 对象可选，未传 `svg.model` 时默认使用 `gpt-5.6-sol`）：
+
+```json
+{
+  "model": "openai/gpt-image-2.6-flare",
+  "prompt": "生成一个极简风格的机器人图标",
+  "output_format": "svg",
+  "svg": {
+    "model": "gpt-5.6-sol"
+  }
+}
+```
+
+## 尺寸规范
+
+常用标准规格：
+
+| 宽高比 | 1K | 2K | 4K |
+|---|---|---|---|
+| 1:1 | `1024x1024` | `2048x2048` | — |
+| 3:2 / 2:3 | `1536x1024` / `1024x1536` | — | — |
+| 4:3 / 3:4 | `1024x768` / `768x1024` | `2048x1536` / `1536x2048` | `3264x2448` / `2448x3264` |
+| 16:9 / 9:16 | — | `2048x1152` | `3840x2160` / `2160x3840` |
+
+自定义像素尺寸需同时满足：宽高均为 **16 的倍数**、长边 **≤ 3840**、宽高比 **≤ 3:1**、总像素数介于 **655,360 – 8,294,400** 之间。如需精确 4K 原生渲染，推荐指定 `:adobe`；如需高性价比常规出图或动图/矢量图，推荐 `:amux-special`。
+
+## 产物保留期限
+
+响应中的 `data[].b64_json` 返回当次生成图像的 Base64 数据，`amux.images` 提供可直接访问的图像文件链接。托管链接具有时效性，到期清理后访问将返回 `404`，如需长期保存请及时下载。
+
+## 流式传输
+
+`openai` 官方渠道支持 `stream: true` 与 `partial_images`（`0`–`3`）SSE 流式预览；未指定供应商后缀且开启 `stream: true` 时，网关会自动路由至 `openai`。`amux-special` 与 `adobe` 渠道**不支持**流式传输（锁定后传入 `stream: true` 将直接返回 `400`，不会静默降级）。
+
+## 错误处理
+
+错误响应结构与 OpenAI 官方规范一致，`type` 取值与重试策略见[错误与重试](/api-reference/errors)。

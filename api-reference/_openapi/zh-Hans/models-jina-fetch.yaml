@@ -1,0 +1,169 @@
+# jina/jina-fetch 模型专属接口规范（简体中文）
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: '`jina/jina-fetch` 模型专属接口规范。'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 在控制台创建的 Amux AI API 密钥。
+  schemas:
+    Error:
+      type: object
+      description: 标准错误响应对象。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: 错误类型标识。
+            message:
+              type: string
+              example: Invalid request payload.
+              description: 错误描述信息。
+paths:
+  /v1/tools/fetch:
+    post:
+      operationId: toolFetchJina
+      summary: 使用 Jina Fetch 抓取网页
+      description: 通过 `POST /v1/tools/fetch` 调用 Jina AI Reader（`r.jina.ai`），支持普通 Markdown 提取、无头浏览器渲染、`readerlm-v2`、页面截图及 `jina-ocr-v1` 解析。
+      security:
+        - bearer: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: 固定为 `application/json`。
+          schema:
+            type: string
+            default: application/json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - url
+              properties:
+                model:
+                  type: string
+                  example: jina/jina-fetch
+                  description: '模型标识，支持规范 ID `jina/jina-fetch` 或裸名别名 `jina-fetch`。'
+                url:
+                  type: string
+                  example: https://example.com
+                  description: 目标网页 URL（仅支持 `http://` 与 `https://`，禁止内嵌账密凭据）。
+                engine:
+                  type: string
+                  enum:
+                    - direct
+                    - browser
+                    - cf-browser-rendering
+                    - readerlm-v2
+                  description: '抓取引擎（映射为 `X-Engine`）：`direct` 极速直抓、`browser` 无头浏览器渲染、`cf-browser-rendering` 或 `readerlm-v2`。'
+                respond_with:
+                  type: string
+                  enum:
+                    - markdown
+                    - html
+                    - text
+                    - screenshot
+                    - pageshot
+                    - readerlm-v2
+                    - jina-ocr-v1
+                  description: 输出形态（映射为 `X-Respond-With`）。`readerlm-v2`、`screenshot` 与 `jina-ocr-v1` 由 Jina 自动在 `usage.scaled_tokens` 中折算计费 token。
+                token_budget:
+                  type: integer
+                  minimum: 1
+                  description: 最大输出 token 预算（映射为 `X-Token-Budget`）。
+                target_selector:
+                  type: string
+                  description: CSS 选择器，仅抓取指定 DOM 节点（映射为 `X-Target-Selector`）。
+                wait_for_selector:
+                  type: string
+                  description: CSS 选择器，等待动态元素加载后再提取（映射为 `X-Wait-For-Selector`）。
+                remove_selector:
+                  type: string
+                  description: CSS 选择器，提取前移除指定节点（映射为 `X-Remove-Selector`）。
+                no_cache:
+                  type: boolean
+                  default: false
+                  description: '设为 `true` 时附加 `X-No-Cache: true` 绕过缓存。'
+                with_links_summary:
+                  type: boolean
+                  default: false
+                  description: 是否在响应中附带页面链接汇总（映射为 `X-With-Links-Summary`）。
+                with_images_summary:
+                  type: boolean
+                  default: false
+                  description: 是否在响应中附带图片汇总（映射为 `X-With-Images-Summary`）。
+              example:
+                model: jina/jina-fetch
+                url: https://example.com
+      responses:
+        '200':
+          description: 网页抓取成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    example: page
+                    description: 对象类型，固定为 `page`。
+                  model:
+                    type: string
+                    example: jina/jina-fetch
+                    description: 实际执行的模型规范 ID。
+                  url:
+                    type: string
+                    example: https://example.com/
+                    description: 抓取的页面 URL。
+                  title:
+                    type: string
+                    example: Example Domain
+                    description: 页面标题。
+                  content:
+                    type: string
+                    example: '# Example Domain'
+                    description: 清洗后的页面正文。
+                  usage:
+                    type: object
+                    description: 计费用量信息（含倍率或保底折算后的实际计费 token）。
+                    properties:
+                      total_tokens:
+                        type: integer
+                        example: 341
+                        description: 本次请求实际计费 token 总数。
+                      measured_tokens:
+                        type: integer
+                        example: 341
+                        description: 原始文本 token 数。
+                      scaled_tokens:
+                        type: integer
+                        example: 341
+                        description: 折算倍率或保底后的最终计费 token 数。
+        '400':
+          description: 请求参数或 URL 不合法。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: 工作区可用余额不足。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

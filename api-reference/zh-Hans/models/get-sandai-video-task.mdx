@@ -1,0 +1,29 @@
+---
+title: Get Sand.ai video task
+description: 兼容 Sand.ai 原生 v2 任务查询接口，按官方 5 字段结构返回异步视频任务状态与产物地址。
+updatedAt: '2026-12-02'
+section: 模型端点
+group: Sand.ai
+order: 66
+method: GET
+openapi: 'gateway.yaml#getSandaiVideoTask'
+---
+
+兼容 Sand.ai 原生 v2 任务查询接口（`GET /v2/generations/{id}`），按官方 5 个顶层字段 `{ id, status, output, error, createdAt }` 返回任务状态与视频地址，并附带 `Cache-Control: no-store`。
+
+<Operation />
+
+## 状态说明
+
+| `status` | 含义 |
+|---|---|
+| `queued` | 任务已入队，等待执行 |
+| `processing` | 模型正在生成或进行内容安全审核，请继续轮询 |
+| `succeeded` | 生成完成，输出视频链接位于 `output.videoUrl` |
+| `failed` | 任务终止，失败详情位于 `error`（超时任务同样映射至 `failed`） |
+| `canceled` | 任务已取消（单 `l`，与 Sand.ai 原生枚举一致） |
+
+## 产物与用量
+
+- `output` 仅在 `status` 为 `succeeded` 时非空，包含 `videoUrl`（Amux AI 托管转存并签发的 MP4 直链，无需附带额外鉴权头）与 `urlExpiresAt`；非终态与失败时 `output` 为 `null`。
+- 原生 v2 查询响应不包含计费与用量字段；如需程序化获取实际出片秒数与结算费用，请调用 [`GET /v1/tasks/{id}`](/api-reference/models/get-task)。更多模型参数说明请参阅 [MAGI-2 专属文档](/api-reference/videos/magi-2-retrieve)。

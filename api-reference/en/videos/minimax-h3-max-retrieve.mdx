@@ -1,0 +1,43 @@
+---
+title: Retrieve video task
+description: "Retrieve the status and video URL of a minimax/minimax-h3-max task in MiniMax's native schema."
+updatedAt: '2026-10-30'
+section: Video
+group: MiniMax
+subgroup: MiniMax H3 Max
+order: 106
+method: GET
+openapi: 'models-minimax-h3-max.yaml#videoTaskMinimaxH3Max'
+source:
+  locale: zh-Hans
+  hash: 'sha256:782989dfff931e2d'
+---
+
+Query the status and output of a `minimax/minimax-h3-max` task in **MiniMax's native query schema**, compatible with default MiniMax client polling paths.
+
+<Operation />
+
+## Relationship to the Unified Retrieval Endpoint
+
+This endpoint reads the same task record as the [unified task retrieval endpoint](/api-reference/videos/minimax-h3-max-task-retrieve), returning MiniMax's native fields including `model`, `created_at`, `updated_at`, `resolution`, `duration`, `ratio`, `task_type`, `modality`, and `usage` (passing through usage metrics reported by the model).
+
+Because MiniMax's native envelope does not include a billing cost field, query the [unified task retrieval endpoint](/api-reference/videos/minimax-h3-max-task-retrieve) when settled `cost` is needed.
+
+## Task Status and Billing
+
+Both running and completed tasks return HTTP `200`; inspect `task.status` to determine task state:
+
+| `task.status` | Meaning | Billing |
+|---|---|---|
+| `queued` | Queued | Quota reserved |
+| `running` | Generating | Quota reserved |
+| `succeeded` | Completed; video URL at `task.content.url` | Settled by actual usage |
+| `failed` | Task failed | Not billed; reservation released |
+| `cancelled` | Task canceled | Not billed; reservation released |
+
+Note that `cancelled` is spelled with two `l` characters, matching MiniMax's native specification.
+
+## Polling and Video URL Retention
+
+- **Polling cadence**: End-to-end latency is primarily driven by queue scheduling; wait 20 seconds after submission before polling, then poll every 10–15 seconds without scaling client timeouts linearly by requested duration.
+- **Video URL retention**: `task.content.url` provides a direct download link for the generated video. Video URLs expire periodically; download the file promptly for long-term storage.

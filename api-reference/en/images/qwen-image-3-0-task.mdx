@@ -1,0 +1,55 @@
+---
+title: Create task
+description: "Submit an asynchronous qwen/qwen-image-3.0 task via the unified /v1/tasks endpoint with flat parameters and file uploads."
+updatedAt: '2026-09-07'
+section: Images
+group: Alibaba
+subgroup: qwen-image-3.0
+order: 83
+method: POST
+openapi: 'models-qwen-image-3-0.yaml#taskQwenImage30'
+source:
+  locale: zh-Hans
+  hash: 'sha256:c5a826271df532e4'
+---
+
+Submit an asynchronous `qwen/qwen-image-3.0` task to `/v1/tasks`. Returns a task `id` immediately while generation executes in the background.
+
+**This endpoint unifies image generation and image editing**: omit `image` for text-to-image generation, or upload `image` files for image-to-image editing. The parameter table below documents the `multipart/form-data` schema (the full superset); when no reference images are needed, the same fields may be sent as `application/json`.
+
+<Operation />
+
+## Uploading reference images
+
+Pass reference images as binary file uploads in the `image` (or `image[]`) field via `multipart/form-data` (**up to 3 images**).
+
+Do not pass `media` (reserved for role-tagged video inputs such as first/last frames and reference videos); sending `media` to an image model returns HTTP `400`.
+
+## Obtaining task results
+
+| Delivery mode | Usage | When to use |
+|---|---|---|
+| **Polling** | [`GET /v1/tasks/{id}`](/api-reference/images/qwen-image-3-0-task-retrieve) | Simple integration; poll every 5–10 seconds |
+| **Webhook** | Pass `webhook_url` at submission | Event-driven server workflows without holding connections |
+| **Synchronous wait** | Pass `Prefer: wait=60` header | Wait inline for terminal results in a single HTTP call |
+
+For task lifecycle states, webhook signature verification examples, and idempotency keys, see [Create task](/api-reference/models/create-task).
+
+## Calling methods compared
+
+| Method | Endpoint | Delivery | Recommended use case |
+|---|---|---|---|
+| DashScope native (sync) | [`POST …/multimodal-generation/generation`](/api-reference/images/qwen-image-3-0-create) | Synchronous (35–70 s) | Existing DashScope synchronous clients with sufficient timeout budgets |
+| DashScope native (async) | [`POST …/image-generation/generation`](/api-reference/images/qwen-image-3-0-create-async) | Returns `task_id` | Existing DashScope asynchronous clients avoiding long-held connections |
+| Amux Tasks | [`POST /v1/tasks`](/api-reference/images/qwen-image-3-0-task) | Returns `id` + optional webhook | **Recommended for new integrations**; vendor-neutral |
+
+## Billing
+
+Billed **per image**, not per token (all three token fields in `usage` are `0`). Billable items are **input reference images** and **output images**; prompt text is not billed. For unit prices, see the model page and pricing page.
+
+- **Flat output rate**: Output images from `qwen/qwen-image-3.0` are priced uniformly across resolutions; `size` changes image dimensions without affecting the per-image output rate.
+- **Pre-authorization & settlement**: An upper-bound hold is reserved upon acceptance (`402` if workspace balance is insufficient) and settled against actual usage upon completion, releasing any unused difference. Failed and expired tasks are not charged.
+
+## Errors
+
+Error responses follow the OpenAI error schema. See [Errors and retries](/api-reference/errors) for `type` values and retry semantics.

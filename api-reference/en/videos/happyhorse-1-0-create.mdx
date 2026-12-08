@@ -1,0 +1,78 @@
+---
+title: Create video
+description: 'Create an asynchronous video task with alibaba/happyhorse-1.0 in the Alibaba Model Studio schema; compatible with DashScope SDKs.'
+updatedAt: '2026-09-06'
+section: Video
+group: Alibaba
+subgroup: HappyHorse 1.0
+order: 95
+method: POST
+openapi: 'models-happyhorse-1-0.yaml#videoHappyhorse10'
+source:
+  locale: zh-Hans
+  hash: 'sha256:bc82de8373a64b1b'
+---
+
+Submit an asynchronous video generation task with `alibaba/happyhorse-1.0` using the **Alibaba Model Studio nested schema** (`input.*` / `parameters.*`). Existing DashScope SDK clients can integrate directly by setting `base_url` to the gateway host.
+
+<Operation />
+
+## Capability Routing and Model Aliases
+
+HappyHorse 1.0 comprises three generation capabilities aggregated under `alibaba/happyhorse-1.0`. When submitted with the aggregate ID, requests route automatically based on supplied input media:
+
+| Input media | Routed capability | Mode |
+|---|---|---|
+| `prompt` only | `happyhorse-1.0-t2v` | Text-to-video |
+| 1 `first_frame` item | `happyhorse-1.0-i2v` | First-frame image-to-video |
+| 1–9 `reference_image` items | `happyhorse-1.0-r2v` | Reference-image-to-video |
+
+Explicit capability aliases are also accepted in the `model` field:
+
+| Accepted `model` value | Behavior |
+|---|---|
+| `alibaba/happyhorse-1.0` · `happyhorse-1.0` | Aggregate ID; capability selected by input media |
+| `happyhorse-1.0-t2v` | Explicit text-to-video capability |
+| `happyhorse-1.0-i2v` | Explicit first-frame image-to-video capability |
+| `happyhorse-1.0-r2v` | Explicit reference-image-to-video capability |
+
+**When an explicit capability alias is specified, supplied media must match that capability**; mismatched requests return HTTP 400 rather than silently switching to another capability. All three capabilities are priced identically, and the `model` field in responses and logs echoes the exact identifier submitted.
+
+## Asynchronous Execution and Retrieval
+
+This endpoint executes asynchronously, returning HTTP `200` (matching Alibaba Model Studio) and an Amux AI task ID in `output.task_id`. Because generation typically takes several minutes, poll one of the retrieval endpoints or configure `webhook_url`:
+
+- [Retrieve video task (Alibaba Model Studio schema)](/api-reference/videos/happyhorse-1-0-retrieve)
+- [Retrieve task (Amux Tasks unified schema)](/api-reference/videos/happyhorse-1-0-task-retrieve) (includes `usage` and `cost`)
+
+## Input Media and Parameter Notes
+
+- **Mutual exclusivity and URL scheme**: `first_frame` (1 item) and `reference_image` (1–9 items) belong to separate capabilities and cannot be combined (returns HTTP `400`). Only publicly accessible HTTPS URLs are accepted (`oss://` URIs and Base64 payloads are unsupported).
+- **Provide `prompt`, `media`, or both**: First-frame image-to-video requests may omit `prompt`; do not submit an empty string when no text prompt is needed.
+- **Reference image syntax**: When supplying `reference_image` items, reference them in `media` order using `[Image 1]`, `[Image 2]` (with square brackets) in the prompt and specify the target subject; other notations do not bind reference images.
+- **`resolution` billing tiers**: **Only 720P and 1080P** are supported on HappyHorse 1.0 (`480P` returns HTTP `400`).
+
+## Parameter Differences from Wan 3.0
+
+Although served on the same Alibaba Model Studio video synthesis endpoint, HappyHorse 1.0 differs from Wan 3.0 across the following parameters:
+
+| Parameter | Wan 3.0 | HappyHorse 1.0 |
+|---|---|---|
+| `duration` | `2`–`30` or `-1` (smart duration) | **`3`–`15`**, `-1` unsupported |
+| `ratio` | Supports `adaptive` | **No `adaptive`**; adds `4:5`, `5:4`, `9:21`, `21:9` |
+| `audio` | Configurable boolean | **Unsupported**; output always includes audio |
+| `prompt_extend` | Supported | **Unsupported** |
+| `watermark` default | `false` | **`true`** (pass `false` explicitly to disable) |
+| Prompt length limit | 20,000 characters | **5,000 non-Chinese / 2,500 Chinese characters** |
+| Media reference syntax | "Image 1" / "Video 1" | **`[Image 1]`** (with square brackets) |
+| Output frame rate | 30fps | **24fps** |
+
+Unsupported parameters (`audio`, `prompt_extend`) are ignored if supplied and documented in the task's `notes` array. Out-of-range values (such as `duration: 30`) return HTTP `400` specifying the accepted range.
+
+## Billing
+
+Video tasks produce no tokens and are billed at **output resolution tier rate × actual output seconds**; input images are not billed separately. Quota is reserved at submission and settled against actual output duration upon completion, with unused reservations released. Failed, canceled, and timed-out tasks are not billed. Current per-tier rates are listed in the [model catalog](/models).
+
+## Error Handling
+
+Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

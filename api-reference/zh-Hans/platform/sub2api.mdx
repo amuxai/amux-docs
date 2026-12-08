@@ -1,0 +1,32 @@
+---
+title: sub2api 格式
+description: 兼容 sub2api 用量查询接口，供以「Sub2API」类型接入的 new-api 及 cc-switch 等工具查询余额。
+updatedAt: '2026-10-29'
+section: 账户与平台
+group: 中转兼容
+order: 10
+method: GET
+openapi: 'gateway.yaml#getSub2ApiUsage'
+---
+
+兼容 sub2api 用量查询接口，适用于以下场景的余额同步：
+
+- new-api 以「Sub2API」渠道类型接入 Amux AI 时的余额查询
+- cc-switch 等客户端工具的余额查询
+
+<Operation />
+
+## 限额模式说明
+
+| `mode` | 含义 | 返回的余额字段 |
+|---|---|---|
+| `unrestricted` | 仅受账户可用余额约束 | `remaining`、`balance` |
+| `quota_limited` | 同时受密钥或工作区消费限额约束 | `remaining` |
+
+`remaining` 表示当前密钥的[可用额度](/api-reference/platform/credits#可用额度)，单位为美元。
+
+当可用额度不受限时，响应中将省略 `remaining` 与 `balance` 字段（sub2api 原生约定以 `-1` 表示不限额，但部分下游中转服务会将 `-1` 解析为实际负数余额，因此网关直接省略这两个字段）。
+
+## 使用限制
+
+sub2api 原生仅对 OAuth 账号及特定官方厂商密钥发起余额查询；若在 sub2api 中以通用 API 密钥账号方式添加 Amux AI，sub2api 客户端自身不会调用此余额接口。

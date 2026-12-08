@@ -1,0 +1,40 @@
+---
+title: Jina Embeddings v5 Text Small
+description: Specifications, Matryoshka dimensions, and API examples for Jina Embeddings v5 Text Small (jina/jina-embeddings-v5-text-small).
+updatedAt: '2026-11-22'
+section: Embeddings
+group: Jina AI
+order: 160
+method: POST
+openapi: 'models-jina-embeddings-v5-text-small.yaml#embedJinaV5TextSmall'
+source:
+  locale: zh-Hans
+  hash: 'sha256:93fc497d723a6acb'
+---
+
+Jina Embeddings v5 Text Small is Jina AI’s fifth-generation flagship multilingual text embedding model (677M parameters, Qwen3-0.6B-Base backbone) using last-token pooling. It supports a 32K context window, task-specific adapters, and Matryoshka dimension truncation (1024 default, down to 32), sharing its exact vector space with `jina-embeddings-v5-omni-small`.
+
+Invoke this model via [Create Embeddings](/api-reference/models/embeddings) (`POST /v1/embeddings`) using `Authorization: Bearer <key>`.
+
+## Model specifications
+
+| Property | Details |
+|---|---|
+| Model ID | `jina/jina-embeddings-v5-text-small` |
+| Aliases | `jina-embeddings-v5-text-small` |
+| Context window | 32,768 tokens (32K) |
+| Output dimensions | Default 1024 (API range 1–1024, Matryoshka recommended 32–1024) |
+| Supported inputs | Text only (string, `{ text }` object, or list; OpenAI SDK compatible) |
+| Task adapters | `retrieval.query`, `retrieval.passage`, `text-matching`, `clustering`, `classification` |
+| Billing | Billed by total input tokens (`usage.total_tokens`) only with no output token charges; see the model detail page for live pricing |
+| Streaming | Not supported |
+
+<Operation />
+
+## Usage notes
+
+Aligned in the same vector space as [Jina Embeddings v5 Omni Small](/api-reference/embeddings/jina-embeddings-v5-omni-small), allowing you to index text corpora with this model and query or add multimodal assets later without re-indexing. Note that v5 uses `clustering` (not v3’s `separation`) and does not include `late_chunking`.
+
+## Error handling
+
+Errors follow the standard OpenAI error schema (`{ "error": { "type", "message", … } }`). Context overflows or schema validation errors return `400 invalid_request`; payloads exceeding 32 MB are rejected immediately without cross-channel retries. See [Errors and retries](/api-reference/errors).

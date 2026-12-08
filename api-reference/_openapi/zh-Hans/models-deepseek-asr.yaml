@@ -1,0 +1,94 @@
+# deepseek/deepseek-asr 模型专属接口规范（简体中文）
+
+openapi: 3.1.0
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: '`deepseek/deepseek-asr` 模型专属接口规范。'
+servers:
+  - url: https://{{GATEWAY_HOST}}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 在控制台创建的 Amux AI API 密钥。
+  schemas:
+    Error:
+      type: object
+      description: 标准错误响应对象。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: 错误类型标识。
+            message:
+              type: string
+              example: Invalid request payload.
+              description: 错误描述信息。
+paths:
+  /v1/tools/asr:
+    post:
+      operationId: toolAsrDeepSeek
+      summary: 使用 DeepSeek ASR 识别语音
+      description: 通过 `POST /v1/tools/asr` 调用 DeepSeek Speech to Text（官方端点 `/v1/tools/asr`），以 `multipart/form-data` 上传 WAV 或 Ogg Opus 音频，自动检测 20+ 种语言并返回转写文本与音频时长。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - model
+                - file
+              properties:
+                model:
+                  type: string
+                  example: deepseek/deepseek-asr
+                  description: '模型标识，支持规范 ID `deepseek/deepseek-asr` 或裸名别名 `deepseek-asr`。'
+                file:
+                  type: string
+                  format: binary
+                  description: '待转写音频文件。支持 16-bit PCM WAV（采样率 8 kHz–48 kHz）或 Ogg Opus；单文件上限 8 MiB，音频时长上限 120 秒。'
+      responses:
+        '200':
+          description: 语音转写成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    example: asr-0196a1b2c3d4
+                    description: 本次语音识别请求 ID。
+                  model:
+                    type: string
+                    example: deepseek/deepseek-asr
+                    description: 实际执行的规范模型 ID。
+                  text:
+                    type: string
+                    example: Hello, welcome to DeepSeek speech recognition.
+                    description: 识别出的文本内容。
+                  duration_ms:
+                    type: integer
+                    example: 2450
+                    description: 音频实际时长（毫秒）。计费时按 `ceil(duration_ms / 1000)` 向上取整为整秒。
+        '400':
+          description: 音频格式不支持、文件超过 8 MiB 或时长超过 120 秒。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: 工作区可用余额不足。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

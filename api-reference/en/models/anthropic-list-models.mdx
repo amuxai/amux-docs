@@ -1,0 +1,67 @@
+---
+title: List Models
+description: Return available models in the Anthropic response schema with capability, provider, and pricing metadata.
+updatedAt: '2026-12-04'
+section: Model endpoints
+group: Anthropic compatible
+order: 21
+method: GET
+openapi: 'models-anthropic.yaml#listAnthropicModels'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1c8ddae46bc93f15'
+---
+
+Returns currently available models in the Anthropic Models response schema. Official Anthropic SDKs can call this endpoint directly.
+
+<Operation />
+
+## Authentication and filtering
+
+Authentication is optional on this endpoint:
+
+- **Valid API key**: Returns only models accessible to that key after applying model allowlists, routing scopes, and pinned provider rules. Each model's `providers[]` lists only reachable providers, and `protocols` and pricing are recalculated across those providers with account-level discounts applied.
+- **Missing or invalid API key**: Invalid, expired, or disabled keys do not raise an error; they are treated as unauthenticated requests and receive the full public catalog. To validate an API key explicitly, use [Verify Key](/api-reference/platform/me).
+
+## Shared endpoint path
+
+`/v1/models` is shared across all three compatible protocols, selecting the response schema from the request headers:
+
+| Authentication | Response format |
+|---|---|
+| `x-api-key` **together with** `anthropic-version` | Anthropic (this page) |
+| `Authorization: Bearer` | [OpenAI](/api-reference/models/list-models) |
+| `x-goog-api-key` or `?key=` | [Gemini](/api-reference/models/gemini-list-models) |
+
+Both `x-api-key` and `anthropic-version` must be present to receive the Anthropic schema; sending `x-api-key` alone returns the OpenAI schema to preserve compatibility with OpenAI clients that pass keys in `x-api-key`. Official Anthropic SDKs include both headers automatically.
+
+Google Gemini also exposes a dedicated `/v1beta/models` path.
+
+## Field comparison with OpenAI format
+
+| Aspect | OpenAI format | Anthropic format |
+|---|---|---|
+| Top-level envelope | `object: "list"` + `data` | `data` + cursor pagination fields (`first_id`, `last_id`, `has_more`) |
+| Entry type field | `object` | `type` |
+| Timestamp | `created` (Unix seconds) | `created_at` (RFC 3339 string) |
+| Context window | `context_length` | `max_input_tokens` |
+| Max output tokens | `max_output` | `max_tokens` |
+| Capability flags | Flat booleans | Nested `{ supported: boolean }` objects |
+
+`capabilities` includes the three keys defined by Anthropic: `thinking`, `image_input`, and `structured_outputs`. For additional capability flags, refer to `capabilities` on [List Models (OpenAI)](/api-reference/models/list-models).
+
+## Extra fields
+
+`canonical_id`, `model_type`, `status`, `protocols`, `aliases`, `pricing`, and `providers` are Amux AI extension fields (ignored by Anthropic SDKs and readable over direct HTTP):
+
+- `canonical_id`: Canonical model ID (`vendor/model`). `id` returns the short name without the vendor prefix, or `canonical_id` when no short name exists; both forms are accepted in inference calls.
+- `model_type`: Model category (such as `chat`, `image`, `video`, `audio`, `embedding`, `rerank`, `decision`).
+- `status`: Model lifecycle status (`active` or `deprecated`).
+- `protocols`: Entry protocols that can invoke this model across reachable providers (narrowed for restricted API keys).
+- `aliases`: Additional accepted identifiers for the model, including `canonical_id`.
+- `pricing`: Discounted starting price per billing component, including unit and currency.
+- `providers`: Reachable providers with per-provider context limits (`context_length`, `max_output`), supported `protocols`, pricing, and parameter support; actual charges follow the provider selected for the request.
+
+## Error handling
+
+Errors follow the standard Anthropic error schema. See [Errors and retries](/api-reference/errors).

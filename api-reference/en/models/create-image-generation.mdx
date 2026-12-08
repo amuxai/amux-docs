@@ -1,0 +1,60 @@
+---
+title: Create image
+description: Generate images synchronously in the Alibaba Model Studio (DashScope) multimodal schema.
+updatedAt: '2026-09-07'
+section: Model endpoints
+group: Alibaba
+order: 37
+method: POST
+openapi: 'gateway.yaml#createImageGeneration'
+source:
+  locale: zh-Hans
+  hash: 'sha256:589771c3b6ebdf7d'
+---
+
+Compatible with the Alibaba Model Studio (DashScope) multimodal synchronous image generation API. Existing DashScope clients can integrate directly by pointing `base_url` to Amux AI without changing request or response schemas.
+
+Both text prompts and reference images are passed inside the multimodal message array `input.messages[].content[]`.
+
+<Operation />
+
+## Supported models
+
+| Model ID | Model reference |
+|---|---|
+| `qwen/qwen-image-3.0` | [Qwen-Image 3.0](/api-reference/images/qwen-image-3-0-create) |
+| `qwen/qwen-image-3.0-pro` | [Qwen-Image 3.0 Pro](/api-reference/images/qwen-image-3-0-pro-create) |
+
+Both models accept identical request parameters and differ only in image quality and pricing tiers: `qwen-image-3.0` uses flat per-image pricing, whereas `qwen-image-3.0-pro` prices output images across `1K` and `2K` pixel-area tiers. Refer to each model detail page for current unit rates.
+
+## Synchronous execution and async alternatives
+
+This endpoint executes synchronously and holds the HTTP connection open until synthesis finishes (typically 35–70 seconds). If an intermediate proxy, gateway, or client timeout drops the connection before completion, the response is lost even though upstream synthesis has executed and incurred charges. For production workloads, prefer an asynchronous endpoint:
+
+| Mode | Endpoint | Schema |
+|---|---|---|
+| DashScope async compatible | [`POST /api/v1/services/aigc/image-generation/generation`](/api-reference/models/create-image-generation-async) | Alibaba Model Studio native |
+| Unified async tasks | [`POST /v1/tasks`](/api-reference/models/create-task) | Vendor-neutral flat schema |
+
+## Text-to-image and image-to-image
+
+Text-to-image and image-to-image share the same parameter surface:
+
+- **Text-to-image**: Pass text items only in `input.messages[].content[]`.
+- **Image-to-image**: Include up to **3** `{"image": "…"}` entries in `content[]`, supplied as public `https` URLs or `data:image/png;base64,...` Data URIs.
+
+## Billing
+
+Requests on this endpoint are billed **per image** rather than per token (token fields in the response are always `0`):
+
+- Input reference images and generated output images are billed per image; text prompts are not billed separately.
+- On `qwen-image-3.0-pro`, output images are classified into `1K` or `2K` tiers based on pixel area and reported in `usage`. Submitting a request reserves the upper-tier rate and settles against the actual tier reported upon completion, releasing any difference.
+
+## Behavior notes
+
+- **Output URL retention**: Returned image URLs have a limited retention period and are purged periodically. Download any outputs requiring long-term retention promptly.
+- **Upfront parameter validation**: `size` area bounds (`262,144`–`6,553,600` pixels) and aspect ratio bounds (`1:8`–`8:1`) are validated synchronously at submission; out-of-range values immediately return `400` with accepted bounds rather than silently substituting dimensions.
+
+## Error handling
+
+Errors follow the Alibaba Model Studio error schema. For `type` values and retry guidelines, see [Errors and retries](/api-reference/errors).

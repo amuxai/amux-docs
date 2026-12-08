@@ -1,0 +1,36 @@
+---
+title: Retrieve video task
+description: 'Retrieve task status and video output for bytedance/seedance-2.5 in the Volcengine Ark native format.'
+updatedAt: '2026-11-22'
+section: Video
+group: Bytedance
+subgroup: Seedance 2.5
+order: 111
+method: GET
+openapi: 'models-seedance-2-5.yaml#videoTaskSeedance25'
+source:
+  locale: zh-Hans
+  hash: 'sha256:5383e21cc5deeab9'
+---
+
+Retrieve task status and generation output for `bytedance/seedance-2.5` in the Volcengine Ark native response format. This endpoint reads the same task record as [the unified retrieval endpoint](/api-reference/videos/seedance-2-5-task-retrieve), differing only in response schema.
+
+<Operation />
+
+## Task status
+
+| Status | Description |
+|---|---|
+| `queued` / `running` | Queued or in progress; continue polling |
+| `succeeded` | Completed; generated video URL is returned in `content.video_url` |
+| `failed` | Failed; error details are returned in `error` |
+| `cancelled` | Cancelled (spelled with two `l`s to match the Volcengine Ark native schema) |
+| `expired` | Timed out past `execution_expires_after` (default 48 hours); not billed and reserved balance is released |
+
+## Usage and cost
+
+This endpoint returns Volcengine Ark-compatible `usage.completion_tokens` (the billed video token count) and `usage.total_tokens`. To inspect the settled `cost` in USD, call [the unified retrieval endpoint](/api-reference/videos/seedance-2-5-task-retrieve).
+
+## Output URLs
+
+When `status` is `succeeded`, the generated video URL is returned in `content.video_url` (named `video_url` rather than `url`). Links expire periodically; download files needed for long-term storage.

@@ -1,0 +1,30 @@
+---
+title: Get task
+description: '通过统一任务端点查询 x-ai/grok-imagine-video-1.5 任务状态、视频链接、实际用量与结算费用。'
+updatedAt: '2026-09-13'
+section: 视频
+group: xAI
+subgroup: Grok Imagine Video 1.5
+order: 133
+method: GET
+openapi: 'models-grok-imagine-video-1-5.yaml#getTaskGrokImagineVideo15'
+---
+
+按统一任务格式查询 `x-ai/grok-imagine-video-1.5` 任务状态、视频产物、实际用量与结算费用。
+
+<Operation />
+
+## 核心响应字段
+
+| 字段 | 说明 |
+|---|---|
+| `output.videos[].url` | MP4 视频下载链接（视频链接具有时效性，如需长期保存请及时下载） |
+| `usage.output_video_seconds` | 实际输出视频秒数（输出计费依据） |
+| `cost` | 本次任务实际扣费金额（美元）；失败或过期任务为 `'0'` |
+| `notes` | 请求参数规范化说明（仅在网关执行了规范化处理时返回） |
+
+`output.images` 为兼容统一任务结构始终保留且恒为空数组。
+
+## 与 xAI 兼容查询端点的对照
+
+本端点与 [xAI 兼容查询端点](/api-reference/videos/grok-imagine-video-1-5-retrieve)读取同一任务记录；xAI 原生结构不包含 `usage` 与 `cost` 字段，需要费用对账时请使用本端点。

@@ -1,0 +1,568 @@
+# MiniMax H3 模型专属接口规范（简体中文）
+#
+# 路径与 gateway.yaml 中的协议级端点一致，参数范围按 minimax/minimax-h3 实际支持能力收窄。
+# 与 ../en/ 下同名文件结构保持完全一致（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: MiniMax H3 模型专属接口规范，定义该模型支持的请求参数与响应结构。
+
+servers:
+  # 网关域名占位符，站点渲染时替换为实际网关地址。
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: API 密钥（Bearer Token）。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1VD9E8WRYVBR7ES10SNQQQT
+          description: |
+            Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。`expired` 表示任务超时未完成且无法获取结果，此类任务不计费，预留额度自动释放。
+        model:
+          type: string
+          example: minimax/minimax-h3
+          description: |
+            本次任务使用的模型名称，原样回显请求中传入的值。
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            任务创建时间（ISO 8601 格式）。
+        updated_at:
+          type: string
+          format: date-time
+          description: |
+            任务状态最后更新时间（ISO 8601 格式）。终态任务对应完成或回调投递更新时间。
+        resolution:
+          type: string
+          example: '768P'
+          description: |
+            视频分辨率档位。任务完成前为请求值（未指定时为默认填充值），完成后为实际结算档位。
+        duration:
+          type: number
+          example: 5
+          description: |
+            视频时长（秒）。任务完成前为请求时长，完成后为实际生成的视频秒数。
+        aspect_ratio:
+          type: string
+          example: '16:9'
+          description: |
+            画面宽高比。任务完成前为请求值，完成后为实际生成比例（`adaptive` 模式下随输入素材确定）。
+        output:
+          type: object
+          description: |
+            生成结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                图像结果列表。本模型仅生成视频，该数组恒为空，为兼容统一任务结构始终保留。
+              items:
+                type: object
+                description: |
+                  单张图像产物对象（视频模型下该数组恒为空）。
+            videos:
+              type: array
+              description: |
+                生成的视频结果列表。
+              items:
+                type: object
+                description: |
+                  单个视频结果对象。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      结果序号，从 `0` 开始。
+                  url:
+                    type: string
+                    description: |
+                      MP4 视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在任务处于终态时返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                输入 Token 数量，视频生成任务恒为 `0`。
+            output_tokens:
+              type: integer
+              description: |
+                输出 Token 数量，视频生成任务恒为 `0`。
+            total_tokens:
+              type: integer
+              description: |
+                总 Token 数量，视频生成任务恒为 `0`。
+            output_video_seconds:
+              type: number
+              description: |
+                实际输出视频秒数，作为输出视频的计费依据。
+            input_video_seconds:
+              type: number
+              description: |
+                输入参考视频总秒数，仅在传入参考视频时返回。
+            input_images:
+              type: integer
+              description: |
+                输入图片总张数（含首帧、尾帧与参考图），仅在传入图片时返回。
+        cost:
+          type: string
+          example: '0.36'
+          description: |
+            本次任务实际结算费用（美元）。任务失败或过期时为 `'0'`。
+        notes:
+          type: array
+          description: |
+            请求参数规范化说明列表，仅在网关自动填充默认参数（如纯文生视频未指定比例时补全 `ratio=16:9`）时返回。
+          items:
+            type: string
+            description: |
+              单条参数处理说明。
+        error:
+          type: object
+          description: |
+            错误信息，仅在 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因说明。
+            code:
+              type: string
+              description: |
+                错误分类码。
+
+    MiniMaxVideoTask:
+      type: object
+      description: |
+        MiniMax 视频任务原生响应结构。任务详情位于 `task` 对象下，`request_id` 与任务 ID 一致。
+      properties:
+        task:
+          type: object
+          description: |
+            任务详情对象，包含的字段随 `status` 状态变化。
+          properties:
+            id:
+              type: string
+              description: |
+                Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+            model:
+              type: string
+              description: |
+                原样回显提交任务时传入的模型名称。
+            status:
+              type: string
+              enum: [queued, running, succeeded, failed, cancelled]
+              description: |
+                任务状态。`succeeded`、`failed`、`cancelled` 为终态（注意 `cancelled` 拼写含两个 `l`，与 MiniMax 官方协议一致）。
+            content:
+              type: object
+              description: |
+                生成结果内容，仅在 `status` 为 `succeeded` 时返回。
+              properties:
+                url:
+                  type: string
+                  description: |
+                    生成的视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+            error:
+              type: object
+              description: |
+                错误信息，仅在任务失败时返回。
+              properties:
+                code:
+                  type: string
+                  description: |
+                    错误码。
+                message:
+                  type: string
+                  description: |
+                    错误原因描述。
+            created_at:
+              type: integer
+              description: |
+                任务创建时间，Unix 时间戳（秒）。
+            updated_at:
+              type: integer
+              description: |
+                任务状态最后更新时间，Unix 时间戳（秒）。
+            resolution:
+              type: string
+              example: '768P'
+              description: |
+                输出视频分辨率档位。完成前为请求值（未传时默认 `'768P'`），完成后为实际输出档位。
+            duration:
+              type: integer
+              example: 5
+              description: |
+                输出视频时长（秒）。完成前为请求值（未传时默认 `5`），完成后为实际输出时长。
+            usage:
+              type: object
+              description: |
+                资源用量统计。任务成功时返回具体字段，失败或取消时为空对象 `{}`，进行中不返回；按模型实际回报字段原样透出。
+              properties:
+                total_seconds:
+                  type: integer
+                  description: |
+                    计量总秒数（`input_seconds` + `output_seconds`）。
+                input_seconds:
+                  type: integer
+                  description: |
+                    输入参考视频秒数，无参考视频时为 `0`。
+                output_seconds:
+                  type: integer
+                  description: |
+                    实际输出视频秒数。
+                input_image_count:
+                  type: integer
+                  description: |
+                    输入图片总张数（首帧、尾帧与参考图之和）。
+                input_audio_seconds:
+                  type: integer
+                  description: |
+                    输入参考音频秒数（模型返回该指标时包含）。
+                total_tokens:
+                  type: integer
+                  description: |
+                    总 Token 数（模型返回时展示，不参与计费）。
+                prompt_tokens:
+                  type: integer
+                  description: |
+                    输入 Token 数（模型返回时展示）。
+                completion_tokens:
+                  type: integer
+                  description: |
+                    输出 Token 数（模型返回时展示）。
+            ratio:
+              type: string
+              example: '16:9'
+              description: |
+                输出画面宽高比；不适用时可能为空字符串。
+            task_type:
+              type: string
+              example: generation
+              description: |
+                任务类型，固定为 `generation`。
+            modality:
+              type: string
+              example: video
+              description: |
+                输出模态，固定为 `video`。
+        request_id:
+          type: string
+          description: |
+            请求追踪 ID，与任务 ID 一致。
+
+    Error:
+      type: object
+      description: |
+        与当前调用协议一致的标准错误响应结构。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: |
+                错误类型码。
+            message:
+              type: string
+              example: '"duration" does not accept 3 on minimax/minimax-h3. Accepted range: 4-15.'
+              description: |
+                错误原因描述。
+
+paths:
+  /v2/video_generation:
+    post:
+      operationId: videoMinimaxH3
+      summary: 创建视频生成任务（MiniMax 兼容格式）
+      description: |
+        使用 MiniMax 原生请求结构（提示词与素材统一置于 `content[]` 数组）提交 `minimax/minimax-h3` 异步视频生成任务。现有 MiniMax 客户端只需将 `base_url` 配置为网关地址即可直接调用。
+
+        接口采用异步模式，请求成功后立即返回 `task_id`。
+
+        ## 关键参数约束
+
+        1. **文本提示词必填**：即使已提供首帧图，`content` 数组中仍须包含一条非空的 `type: "text"` 项；
+        2. **媒体类型与用途分离**：`type` 表示媒体类别（`image_url` / `video_url` / `audio_url`），素材角色由 `role` 指定且不可省略，媒体 URL 嵌套在同名对象下（如 `image_url: {"url": "..."}`）；
+        3. **纯文生视频需具体宽高比**：无输入素材时不支持 `adaptive`；若未传 `ratio`，网关默认补全为 `'16:9'` 并在任务 `notes` 中记录。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, content]
+              example:
+                model: minimax/minimax-h3
+                content:
+                  - type: text
+                    text: A ginger cat running through fresh snow, slow motion
+                resolution: '768P'
+                duration: 4
+                ratio: '16:9'
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3
+                  description: |
+                    模型 ID，可传 `minimax/minimax-h3` 或 `minimax-h3`（大小写不敏感）。
+                content:
+                  type: array
+                  description: |
+                    输入内容列表，包含文本提示词与多媒体素材。必须包含一条非空的 `type: "text"` 项。
+                  items:
+                    type: object
+                    required: [type]
+                    properties:
+                      type:
+                        type: string
+                        enum: [text, image_url, video_url, audio_url]
+                        description: |
+                          内容项类型（媒体类别）；素材用途请通过 `role` 字段指定。
+                      text:
+                        type: string
+                        description: |
+                          当 `type` 为 `text` 时的文本提示词，最大长度 7,000 字符。引用输入素材时请使用自然语言描述。
+                      role:
+                        type: string
+                        enum: [first_frame, last_frame, reference_image, reference_video, reference_audio]
+                        description: |
+                          多媒体素材用途角色。本模型支持：`first_frame` / `last_frame` / `reference_image` / `reference_video` / `reference_audio`。传入媒体项时必填，省略返回 HTTP 400。
+                      image_url:
+                        type: object
+                        description: |
+                          图片地址对象（URL 嵌套在与 `type` 同名的对象内），仅支持公网可访问的 HTTPS URL。
+                        properties:
+                          url:
+                            type: string
+                            description: |
+                              公网可访问的 HTTPS 素材地址，由模型服务端直接拉取。
+                resolution:
+                  type: string
+                  enum: ['768P', '2K']
+                  default: '768P'
+                  description: |
+                    输出视频分辨率档位（计价维度），支持 `768P` 与 `2K`。未传入时网关默认填充 `'768P'` 并在任务 `notes` 中记录。
+                duration:
+                  type: integer
+                  default: 4
+                  description: |
+                    输出视频秒数，取值范围 `4-15` 的整数（不支持 `-1` 智能时长）。未传入时网关默认填充 `5` 并在任务 `notes` 中记录。
+                ratio:
+                  type: string
+                  enum: [adaptive, '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
+                  description: |
+                    输出画面宽高比。纯文生视频不可设为 `adaptive`；未传入时默认填充 `'16:9'` 并在任务 `notes` 中记录。
+                aigc_watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出视频中添加 AIGC 水印，默认 `false`。
+                callback_url:
+                  type: string
+                  description: |
+                    任务进入终态后的回调通知地址（等价于统一任务端点的 `webhook_url`，载荷格式与签名规则完全一致）。必须为公网可访问的 HTTPS URL。
+      responses:
+        '200':
+          description: 任务已受理，返回 `task_id`。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task_id:
+                    type: string
+                    description: |
+                      Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        '400':
+          description: 请求参数无效、缺少文本提示词或包含本模型不支持的素材角色。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v2/query/video_generation/{id}:
+    get:
+      operationId: videoTaskMinimaxH3
+      summary: 查询视频生成任务（MiniMax 兼容格式）
+      description: |
+        按 MiniMax 原生响应结构查询 `minimax/minimax-h3` 任务状态与结果。本端点与 `GET /v1/tasks/{id}` 读取同一任务记录；如需查询实际扣费金额（`cost`），请调用 `GET /v1/tasks/{id}`。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 创建任务时返回的 Amux AI 任务 ID。
+      responses:
+        '200':
+          description: 返回任务当前状态（进行中与已完成均返回 HTTP 200，状态见 `task.status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MiniMaxVideoTask' }
+        '404':
+          description: 任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskMinimaxH3
+      summary: 创建视频生成任务（Amux Tasks 统一格式）
+      description: |
+        通过统一异步任务接口提交 `minimax/minimax-h3` 视频生成任务，请求体采用顶层平铺结构（`prompt`、`media` 与控制参数均位于顶层）。
+
+        本端点与 MiniMax 兼容端点的路由、计费与额度预留规则完全一致，通过 `GET /v1/tasks/{id}` 查询时额外返回标准化 `usage` 与结算费用 `cost`。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt]
+              example:
+                model: minimax/minimax-h3
+                prompt: A ginger cat running through fresh snow, slow motion
+                resolution: '768P'
+                duration: 4
+                aspect_ratio: '16:9'
+              properties:
+                model:
+                  type: string
+                  example: minimax/minimax-h3
+                  description: |
+                    模型 ID，可传 `minimax/minimax-h3` 或 `minimax-h3`（大小写不敏感）。
+                prompt:
+                  type: string
+                  description: |
+                    视频内容文本描述（必填，最大长度 7,000 字符）。
+                media:
+                  type: array
+                  description: |
+                    输入素材列表，每项通过 `type` 指定角色。本模型支持：`first_frame` / `last_frame` / `reference_image` / `reference_video` / `reference_audio`。仅支持公网可访问的 HTTPS URL。
+                  items:
+                    type: object
+                    required: [type, url]
+                    properties:
+                      type:
+                        type: string
+                        enum: [first_frame, last_frame, reference_image, reference_video, reference_audio]
+                        description: |
+                          素材用途角色。
+                      url:
+                        type: string
+                        description: |
+                          公网可访问的 HTTPS 素材地址，由模型服务端直接拉取。
+                resolution:
+                  type: string
+                  enum: ['768P', '2K']
+                  default: '768P'
+                  description: |
+                    输出视频分辨率档位（计价维度），支持 `768P` 与 `2K`。未传入时网关默认填充 `'768P'` 并在任务 `notes` 中记录。
+                duration:
+                  type: integer
+                  default: 4
+                  description: |
+                    输出视频秒数，取值范围 `4-15` 的整数（不支持 `-1` 智能时长）。未传入时网关默认填充 `5` 并在任务 `notes` 中记录。
+                aspect_ratio:
+                  type: string
+                  enum: [adaptive, '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']
+                  description: |
+                    输出画面宽高比。纯文生视频不可设为 `adaptive`；未传入时默认填充 `'16:9'` 并在任务 `notes` 中记录。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出视频中添加 AIGC 水印，默认 `false`。
+                webhook_url:
+                  type: string
+                  description: |
+                    任务进入终态后的回调通知地址，必须为公网可访问的 HTTPS URL。
+      responses:
+        '200':
+          description: 任务已创建，请使用 `id` 调用 `GET /v1/tasks/{id}` 轮询结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: 请求参数无效、缺少文本提示词或包含本模型不支持的素材角色。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskMinimaxH3
+      summary: 查询任务（Amux Tasks 统一格式）
+      description: |
+        按统一任务结构查询 `minimax/minimax-h3` 任务状态、视频下载链接、实际用量与结算费用（进行中与已完成均返回 HTTP 200，状态见 `status`）。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 创建任务时返回的 Amux AI 任务 ID。
+      responses:
+        '200':
+          description: 返回任务当前状态（见 `status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: 任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

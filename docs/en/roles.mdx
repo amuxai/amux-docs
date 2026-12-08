@@ -1,0 +1,67 @@
+---
+title: Roles and permissions
+description: What the organization-level and workspace-level roles can each do, and the three fixed rules that prevent permission deadlock.
+updatedAt: '2026-11-19'
+group: Accounts and teams
+order: 42
+source:
+  locale: zh-Hans
+  hash: 'sha256:c4b45d7c070ec462'
+
+---
+
+Permissions come in two layers: **organization level** governs billing and member administration, while **workspace level** governs operations within a specific workspace. Neither implies the other — an organization finance role has no calling rights in any workspace, and a workspace admin cannot see the organization's total balance or invoices.
+
+## Organization roles
+
+| Role | Can | Explicitly cannot |
+|---|---|---|
+| **Owner** | Add credit, manage billing and exclusive discounts, create and close workspaces, allocate workspace budgets and quotas, invite members, assign admins and finance, view organization-wide usage, cost, and call logs, transfer and close the organization | —— |
+| **Admin** | The same, except **cannot act on peers** (see the fixed rules below) | Cannot change another admin's role, cannot promote anyone to admin, cannot transfer or close the organization |
+| **Finance** | Add credit, view invoices, receipts, exclusive discounts, and organization-wide usage/cost amounts, handle billing support tickets | **Cannot view call logs or prompt content**, cannot view the member list, cannot manage workspaces or quotas |
+| **Member** | Only denotes "belongs to this organization" | Cannot enter the organization console, cannot create workspaces, **cannot view the organization's total balance** |
+
+**Finance is a separate role**, meant to cover funding, discount verification, and reconciliation without exposing call logs or prompt content.
+
+**Organization membership alone grants no workspace access.** A member's actual work happens inside a specific workspace, which is why inviting an ordinary member requires naming one.
+
+> Organization owners and admins share the same day-to-day management permissions; the distinction is that the owner created or was transferred the organization, holds the exclusive ability to transfer it, close it, and assign admins, and cannot be removed.
+
+## Workspace roles
+
+| Role | Can |
+|---|---|
+| **Admin** | Manage **all** keys in the workspace, invite and remove its members, allocate member quotas and set spend limits, view all its usage and logs (**cannot view organization total balance**) |
+| **Member** | Create their own keys, **see only the keys they created**, see only their own usage, logs, and remaining personal quota |
+
+Keys record their creator, which is what allows a member's visibility to be scoped to their own keys. Legacy keys with no recorded owner are visible to workspace admins only.
+
+Organization owners and admins hold admin-level authority in every workspace under the organization.
+
+## Three fixed rules
+
+These apply at both the organization and workspace level, and exist to prevent permission deadlock and circular grants:
+
+1. **You cannot modify or remove yourself.** Changing your own role, or removing yourself from the member list, is rejected. Use "leave organization" instead.
+2. **Admins cannot act on admins.** Demotion, removal, and promotion to admin are reserved to the owner.
+3. **Inviting an admin is likewise reserved to the owner.** Otherwise "admins cannot create admins" would have a bypass: the role could not be changed, but someone could be invited straight in as an admin.
+
+Rules two and three together guarantee that "who manages this organization" always has a final arbiter. If any admin could pull in a peer, A could add B and B could add C, while each could in turn demote the one before.
+
+## Visibility by page
+
+| Page | Org owner / admin | Org finance | Workspace admin | Workspace member |
+|---|---|---|---|---|
+| Organization console | Full access | "Analytics" (excluding logs), "Billing & Discounts", and billing tickets | —— | —— |
+| Workspaces, members, org settings | Manage | Not visible | Own workspace's members only | Not visible |
+| Invoices, receipts, top-ups, exclusive discounts | Manage | Manage | Not visible | Not visible |
+| Organization account balance | Visible | Visible | **Not visible** | **Not visible** |
+| Workspace budgets & member quotas | Manage all workspaces & members | Not visible | View own workspace budget, manage own workspace member quotas | Own remaining quota only |
+| Usage and cost | Organization-wide | Organization-wide amounts | All of own workspace | Own only |
+| Call logs and prompts | Organization-wide | **Not visible** | All of own workspace | Own only |
+| API keys | All | Not visible | All of own workspace | Only those they created |
+
+## Related
+
+- [Accounts, organizations, and workspaces](/docs/organizations) — invitation rules and member spend limits
+- [API keys](/docs/api-keys) — key ownership and management boundaries

@@ -1,0 +1,33 @@
+---
+title: Retrieve video task
+description: '按火山方舟原生格式查询 bytedance/seedance-2.5-flash 视频生成任务状态与结果。'
+updatedAt: '2026-11-22'
+section: 视频
+group: Bytedance
+subgroup: Seedance 2.5 Flash
+order: 115
+method: GET
+openapi: 'models-seedance-2-5-flash.yaml#videoTaskSeedance25Flash'
+---
+
+按火山方舟原生响应格式查询 `bytedance/seedance-2.5-flash` 的任务状态与生成结果。该端点与[统一查询接口](/api-reference/videos/seedance-2-5-flash-task-retrieve)访问同一任务记录，仅响应结构不同。
+
+<Operation />
+
+## 任务状态
+
+| 状态 | 说明 |
+|---|---|
+| `queued` / `running` | 排队或生成中，继续轮询 |
+| `succeeded` | 生成成功，视频访问地址位于 `content.video_url` |
+| `failed` | 生成失败，原因详见 `error` |
+| `cancelled` | 已取消（拼写与火山方舟原生接口一致，为双 `l`） |
+| `expired` | 超过 `execution_expires_after`（默认 48 小时）未完成，不计费且预扣额度自动释放 |
+
+## 用量与费用
+
+该端点返回火山方舟兼容字段 `usage.completion_tokens`（即计费视频 token 用量）与 `usage.total_tokens`。如需读取实际结算金额 `cost`，请调用[统一查询接口](/api-reference/videos/seedance-2-5-flash-task-retrieve)。
+
+## 产物地址
+
+任务成功时，输出视频访问地址位于 `content.video_url`（字段名为 `video_url` 而非 `url`）。链接具有时效性，如需长期保存请及时下载。

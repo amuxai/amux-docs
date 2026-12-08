@@ -1,0 +1,103 @@
+---
+title: OpenCode
+seoTitle: 'Use OpenCode with Any Model: Custom Provider Setup'
+description: Connect OpenCode to Amux AI by configuring a custom OpenAI-compatible provider in opencode.json.
+updatedAt: '2026-08-26'
+group: Best practices
+order: 40
+icon: opencode
+source:
+  locale: zh-Hans
+  hash: 'sha256:16ae41e301ac3a66'
+---
+
+OpenCode is a terminal-based coding agent that uses the OpenAI protocol and supports custom providers. Adding an Amux AI provider block to `opencode.json` completes the integration.
+
+## Recommended: configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports OpenCode. Add a provider with Base URL `{{BASE_URL}}` without editing JSON manually, then **open a new terminal**.
+
+Follow the steps below for manual configuration.
+
+## 1. Install
+
+```bash
+curl -fsSL https://opencode.ai/install | bash
+# or
+npm i -g opencode-ai@latest
+```
+
+## 2. Create an Amux AI key
+
+Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+
+Export the key as an environment variable:
+
+```bash
+export AMUX_API_KEY=<your Amux key>
+```
+
+Add this export to `~/.zshrc` or `~/.bashrc` to persist it across sessions.
+
+## 3. Configure
+
+Add the provider configuration to `opencode.json` in your project directory:
+
+<ToolSnippet id="opencode" />
+
+| Field | Description |
+|---|---|
+| `npm` | `@ai-sdk/openai-compatible` targets `/v1/chat/completions`. To use `/v1/responses`, set `@ai-sdk/openai`; both endpoints are natively implemented |
+| `options.baseURL` | **Must include `/v1`**; the client appends endpoint paths directly |
+| `options.apiKey` | Reference an environment variable using `{env:NAME}`. **Do not hardcode the API key**, as `opencode.json` is typically committed to source control |
+| `models` | Only models listed here appear in the model picker. Keys must be canonical model IDs |
+
+## 4. Launch and verify
+
+```bash
+source ~/.zshrc
+cd my-project
+opencode
+```
+
+Inside OpenCode, run:
+
+```
+/models
+```
+
+If the configured models appear, the file was loaded successfully. Select a model and send a test message.
+
+## Choosing models
+
+Any model defined under `models` is available in the model picker. Use canonical model IDs—**selection is not limited to OpenAI models**, and compatible models such as `anthropic/claude-opus-5` and `deepseek/deepseek-v3.2` are supported.
+
+To pin a specific provider or routing strategy, append a colon and suffix to the model ID (for example, `anthropic/claude-opus-5:anthropic` or `:@price`). See the [API reference](/api-reference#model-identifiers). Use the full suffixed identifier as the key under `models`.
+
+## Troubleshooting
+
+### Amux AI models do not appear under `/models`
+
+OpenCode reads `opencode.json` from the **current working directory**; launching it from another directory skips the file. Also verify the JSON syntax is valid.
+
+### Authentication failure
+
+Verify the environment variable is exported:
+
+```bash
+echo $AMUX_API_KEY
+```
+
+If empty, export `AMUX_API_KEY` and open a new terminal. If a value is printed, confirm the key is enabled in the console and the workspace has sufficient balance.
+
+### Connection failure
+
+```bash
+curl {{BASE_URL}}/models -H "Authorization: Bearer $AMUX_API_KEY"
+```
+
+If this returns a model list, network connectivity and credentials are valid.
+
+### Model reported as unsupported
+
+`npm` is set to `@ai-sdk/openai-compatible` (Chat Completions) while the target model only supports Responses, or vice versa. Check the model details page for supported protocols, then switch models or update `npm`.

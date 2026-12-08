@@ -1,0 +1,40 @@
+---
+title: Retrieve video task
+description: '按 MiniMax 原生格式查询 minimax/minimax-h3 视频任务状态与生成结果。'
+updatedAt: '2026-10-30'
+section: 视频
+group: MiniMax
+subgroup: MiniMax H3
+order: 101
+method: GET
+openapi: 'models-minimax-h3.yaml#videoTaskMinimaxH3'
+---
+
+按 **MiniMax 原生查询格式**获取 `minimax/minimax-h3` 视频生成任务的状态与结果，兼容 MiniMax 客户端默认轮询路径。
+
+<Operation />
+
+## 与统一任务查询端点的关系
+
+本端点与[统一任务查询端点](/api-reference/videos/minimax-h3-task-retrieve)读取同一任务记录，并按 MiniMax 官方查询接口结构返回 `model`、`created_at`、`updated_at`、`resolution`、`duration`、`ratio`、`task_type`、`modality` 及 `usage` 等字段（`usage` 按模型实际回报指标原样透出）。
+
+MiniMax 原生结构不包含结算费用字段；如需获取本次任务的实际扣费金额（`cost`），请调用[统一任务查询端点](/api-reference/videos/minimax-h3-task-retrieve)。
+
+## 任务状态与计费
+
+接口对进行中与已完成的任务均返回 HTTP `200`，请通过 `task.status` 判断当前状态：
+
+| `task.status` | 含义 | 计费说明 |
+|---|---|---|
+| `queued` | 排队中 | 预留额度冻结中 |
+| `running` | 生成中 | 预留额度冻结中 |
+| `succeeded` | 生成成功，视频地址位于 `task.content.url` | 按实际用量结算 |
+| `failed` | 任务失败 | 不计费，预留额度已释放 |
+| `cancelled` | 任务已取消 | 不计费，预留额度已释放 |
+
+注意 `cancelled` 拼写包含两个 `l`，与 MiniMax 官方协议保持一致。
+
+## 轮询建议与结果链接
+
+- **轮询间隔**：视频生成耗时主要取决于队列调度，建议提交任务 20 秒后开始轮询，轮询间隔设为 10–15 秒，并避免按请求秒数线性缩短客户端总超时。
+- **视频链接时效**：`task.content.url` 为生成的视频下载链接。视频链接具有时效性，如需长期保存请及时下载。

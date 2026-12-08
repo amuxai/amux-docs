@@ -1,0 +1,47 @@
+---
+title: Create image edit
+description: 'Edit and composite images with openai/gpt-image-2 using multipart/form-data requests and official SDKs.'
+updatedAt: '2026-09-01'
+section: Images
+group: OpenAI
+subgroup: gpt-image-2
+order: 44
+method: POST
+openapi: 'models-gpt-image-2.yaml#createGptImage2Edit'
+---
+
+Reference-based image editing with `openai/gpt-image-2`. Send requests as **`multipart/form-data`**, passing reference images and optional mask as file parts and remaining parameters as form fields.
+
+<Operation />
+
+## Reference images and mask constraints
+
+Both `image` and `image[]` field names are accepted (used by OpenAI SDKs for single-image and multi-image calls respectively), up to **16 files** per request and **25 MB** per file.
+
+An optional `mask` file must satisfy three constraints:
+
+1. PNG format with an alpha channel, where transparent pixels (alpha = 0) mark the area to edit;
+2. Identical pixel dimensions to the source image, and file size under 4 MB;
+3. Applies only to the first reference image when multiple images are provided.
+
+`mask` takes effect only alongside a reference image; if sent alone, it is ignored and recorded in `amux.notes`.
+
+## Billing
+
+Reference images are metered as input image tokens. An estimated amount is reserved when the request is accepted and settled against actual usage upon completion.
+
+## `input_fidelity`
+
+Per OpenAI's specification, `gpt-image-2` always processes reference images at high fidelity and does not accept the `input_fidelity` parameter.
+
+## Asynchronous editing
+
+Submit the same `multipart/form-data` fields to `/v1/tasks` to run edits asynchronously.
+
+## Streaming
+
+Streaming works identically to the generation endpoint with SSE events `image_edit.partial_image` and `image_edit.completed`. Because raw `multipart/form-data` fields are strings, pass `stream=true` as text.
+
+## Errors
+
+Error responses follow OpenAI's standard schema. See [Errors and retries](/api-reference/errors) for `type` codes and retry guidance.

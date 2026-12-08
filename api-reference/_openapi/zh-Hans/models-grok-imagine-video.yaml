@@ -1,0 +1,604 @@
+# Grok Imagine Video 模型专属接口规范（简体中文）
+#
+# 路径与 gateway.yaml 中的协议级端点一致，参数范围按 x-ai/grok-imagine-video 实际支持能力收窄。
+# 与 ../en/ 下同名文件结构保持完全一致（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Grok Imagine Video 模型专属接口规范，定义该模型支持的请求参数与响应结构。
+
+servers:
+  # 网关域名占位符，站点渲染时替换为实际网关地址。
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: API 密钥（Bearer Token）。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M2D8FH1TKGP6VJJX1X3SYY7Q
+          description: |
+            Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。`expired` 表示任务超时未完成且无法获取结果，此类任务不计费，预留额度自动释放。
+        model:
+          type: string
+          example: x-ai/grok-imagine-video
+          description: |
+            本次任务使用的模型名称，原样回显请求中传入的值。
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            任务创建时间（ISO 8601 格式）。
+        output:
+          type: object
+          description: |
+            生成结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                图像结果列表。本模型仅生成视频，该数组恒为空，为兼容统一任务结构始终保留。
+              items:
+                type: object
+                description: |
+                  单张图像产物对象（视频模型下该数组恒为空）。
+            videos:
+              type: array
+              description: |
+                生成的视频结果列表。
+              items:
+                type: object
+                description: |
+                  单个视频结果对象。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      结果序号，从 `0` 开始。
+                  url:
+                    type: string
+                    description: |
+                      MP4 视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在任务处于终态时返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                输入 Token 数量，视频生成任务恒为 `0`。
+            output_tokens:
+              type: integer
+              description: |
+                输出 Token 数量，视频生成任务恒为 `0`。
+            total_tokens:
+              type: integer
+              description: |
+                总 Token 数量，视频生成任务恒为 `0`。
+            output_video_seconds:
+              type: integer
+              description: |
+                实际输出视频秒数（取模型实际生成时长而非请求中的 `duration`），作为输出计费依据。
+        cost:
+          type: string
+          example: '0.08'
+          description: |
+            本次任务实际结算费用（美元）。任务失败或过期时为 `'0'`。
+        notes:
+          type: array
+          description: |
+            请求参数规范化说明列表，仅在网关对请求参数执行了规范化处理时返回。
+          items:
+            type: string
+            description: |
+              单条参数处理说明。
+        error:
+          type: object
+          description: |
+            错误信息，仅在 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因说明。
+            code:
+              type: string
+              description: |
+                错误分类码。
+
+    XaiVideoTask:
+      type: object
+      description: |
+        xAI 原生视频任务响应结构。任务字段直接位于顶层（`request_id` 已在提交时返回，此处不再重复回显）。
+      properties:
+        status:
+          type: string
+          enum: [pending, done, failed]
+          description: |
+            任务状态。`done` 与 `failed` 为终态，进入终态后即可停止轮询。
+        model:
+          type: string
+          description: |
+            本次任务使用的模型 ID。
+        video:
+          type: object
+          description: |
+            生成的视频结果对象，仅在 `status` 为 `done` 时返回。
+          properties:
+            url:
+              type: string
+              description: |
+                生成的视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+            duration:
+              type: integer
+              description: |
+                实际输出视频秒数（结算计费所依据的实际生成时长）。
+        error:
+          type: object
+          description: |
+            错误信息，仅在 `status` 为 `failed` 时返回。
+          properties:
+            code:
+              type: string
+              enum: [invalid_argument, permission_denied, failed_precondition, service_unavailable, internal_error]
+              description: |
+                错误分类码（内容安全审核拦截归入 `invalid_argument`）。
+            message:
+              type: string
+              description: |
+                错误原因描述。
+
+    Error:
+      type: object
+      description: |
+        与当前调用协议一致的标准错误响应结构。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情对象。
+          properties:
+            type:
+              type: string
+              example: invalid_request
+              description: |
+                错误类型码。
+            message:
+              type: string
+              example: '"resolution" does not accept "1080p" on x-ai/grok-imagine-video. Accepted: 480p, 720p.'
+              description: |
+                错误原因描述。
+
+paths:
+  /v1/videos/generations:
+    post:
+      operationId: videoGrokImagineVideo
+      summary: 创建视频生成任务（xAI 兼容格式）
+      description: |
+        使用 xAI 原生请求结构提交 `x-ai/grok-imagine-video` 异步视频生成任务。现有 xAI 客户端只需将 `base_url` 配置为网关地址即可直接调用。
+
+        | 规格项 | 支持范围 |
+        |---|---|
+        | 分辨率 | `480p` / `720p` 两档，各档位单价见定价页 |
+        | 时长范围 | 文生视频与首帧图生视频支持 `1`–`15` 秒；包含 `reference_images` 或 `last_frame` 时上限为 **`10` 秒** |
+        | 参考图数量 | 最多 14 张 |
+        | 输入图片计费 | 按张计费（首帧、尾帧与参考图均计入） |
+
+        接口采用异步模式，请求成功后返回 `request_id`，通过轮询查询端点获取最终视频。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              example:
+                model: x-ai/grok-imagine-video
+                prompt: A red paper boat drifting down a rain puddle, camera slowly pans out
+                duration: 8
+                resolution: 480p
+              properties:
+                model:
+                  type: string
+                  example: x-ai/grok-imagine-video
+                  description: |
+                    模型 ID，固定传 `x-ai/grok-imagine-video`。
+                prompt:
+                  type: string
+                  description: |
+                    视频内容文本描述。已提供任意图片素材时可省略；若提示词与素材均未提供则返回 HTTP 400。
+                duration:
+                  type: integer
+                  minimum: 1
+                  maximum: 15
+                  default: 8
+                  description: |
+                    目标输出视频秒数，默认 `8`。文生与首帧图生视频支持 `1`–`15`；包含 `reference_images` 或 `last_frame` 时上限为 `10` 秒（超出时同步返回 HTTP 400）。
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3']
+                  default: '16:9'
+                  description: |
+                    输出画面宽高比，默认 `'16:9'`。图生视频场景下输出宽高比跟随输入图片，该字段不生效。
+                resolution:
+                  type: string
+                  enum: [480p, 720p]
+                  default: 480p
+                  description: |
+                    输出分辨率与计价档位，支持 `480p` 与 `720p`，默认 `480p`（本模型不支持 `1080p`，传入 `1080p` 返回 HTTP 400）。
+                image:
+                  type: object
+                  description: 首帧图片对象；传入该字段即启用图生视频模式。
+                  properties:
+                    url: { type: string, description: "首帧图片地址，须为公网可访问的 HTTPS URL。" }
+                last_frame:
+                  type: object
+                  description: 尾帧图片对象；与 `image` 同时传入即启用首尾帧控制模式。
+                  properties:
+                    url: { type: string, description: "尾帧图片地址，须为公网可访问的 HTTPS URL。" }
+                reference_images:
+                  type: array
+                  description: |
+                    风格与主体参考图片列表，最多 14 张。
+                  items:
+                    type: object
+                    properties:
+                      url: { type: string, description: "参考图片地址，须为公网可访问的 HTTPS URL。" }
+                generate_audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否生成音频轨道，默认 `true`；传入 `false` 时输出静音视频。
+                moderation:
+                  type: string
+                  enum: [low, auto, high]
+                  description: 内容审核级别，未指定时采用模型默认值。
+                user:
+                  type: string
+                  description: 终端用户标识符（用于滥用排查，建议传入哈希脱敏值）。
+      responses:
+        '200':
+          description: 任务已创建，返回 `request_id`。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    description: |
+                      Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        '400':
+          description: 请求参数无效（参数超出合法范围、素材组合不支持，或提示词与素材均未提供）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/videos/edits:
+    post:
+      operationId: videoEditGrokImagineVideo
+      summary: 编辑视频（xAI 兼容格式）
+      description: |
+        使用 `x-ai/grok-imagine-video` 根据文本指令编辑已有视频（本能力为 `x-ai/grok-imagine-video` 独有，`x-ai/grok-imagine-video-1.5` 不支持）。
+
+        - **参数差异**：`prompt` 与 `video` 均为必填；不支持传入 `duration`、宽高比、分辨率与音频开关，输出视频的时长、宽高比与分辨率均跟随源视频。
+        - **源视频限制**：源视频时长上限为 **8.7 秒**。
+        - **计费规则**：按「输出视频秒数 × 分辨率档位单价 + 源视频秒数 × 输入视频每秒单价」计费（编辑模式下输出时长等于源视频时长）。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt, video]
+              example:
+                model: x-ai/grok-imagine-video
+                prompt: Make it start snowing
+                video:
+                  url: https://…/source.mp4
+              properties:
+                model:
+                  type: string
+                  description: 模型 ID，固定传 `x-ai/grok-imagine-video`。
+                prompt:
+                  type: string
+                  description: |
+                    视频编辑文本指令（必填）。
+                video:
+                  type: object
+                  description: 待编辑的源视频对象，时长不超过 8.7 秒。
+                  properties:
+                    url: { type: string, description: "源视频地址（MP4 格式），须为公网可访问的 HTTPS URL。" }
+                moderation:
+                  type: string
+                  enum: [low, auto, high]
+                  description: 内容审核级别，未指定时采用模型默认值。
+                user:
+                  type: string
+                  description: 终端用户标识符（用于滥用排查，建议传入哈希脱敏值）。
+      responses:
+        '200':
+          description: 任务已创建，返回 `request_id`。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    description: |
+                      Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        '400':
+          description: 请求参数无效（如缺少提示词或源视频，或源视频时长超出上限）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/videos/extensions:
+    post:
+      operationId: videoExtendGrokImagineVideo
+      summary: 延长视频（xAI 兼容格式）
+      description: |
+        使用 `x-ai/grok-imagine-video` 在已有视频末尾续写新片段（本能力为 `x-ai/grok-imagine-video` 独有，`x-ai/grok-imagine-video-1.5` 不支持）。
+
+        ## `duration` 表示新增片段时长
+
+        请求中的 `duration` 及查询响应中的 `video.duration` 均指**新增续写片段的秒数**，而非拼接后的成片总时长（例如 3 秒源视频配合 `duration: 2`，最终视频总长为 5 秒，`video.duration` 为 `2`）。
+
+        - **源视频限制**：源视频时长须在 **2–15 秒**之间。
+        - **计费规则**：按「新增片段秒数 × 分辨率档位单价 + 源视频秒数 × 输入视频每秒单价」计费，源视频部分不重复收取输出生成费用。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, prompt, video]
+              example:
+                model: x-ai/grok-imagine-video
+                prompt: The boat drifts further into the distance
+                duration: 5
+                video:
+                  url: https://…/source.mp4
+              properties:
+                model:
+                  type: string
+                  description: 模型 ID，固定传 `x-ai/grok-imagine-video`。
+                prompt:
+                  type: string
+                  description: |
+                    后续续写片段的内容描述（必填）。
+                video:
+                  type: object
+                  description: 待延长的源视频对象，时长须在 2–15 秒之间。
+                  properties:
+                    url: { type: string, description: "源视频地址（MP4 格式），须为公网可访问的 HTTPS URL。" }
+                duration:
+                  type: integer
+                  minimum: 2
+                  maximum: 10
+                  default: 6
+                  description: |
+                    新增续写片段时长（秒），取值范围 `2`–`10`，默认 `6`（最终视频总时长等于源视频时长加该值）。
+      responses:
+        '200':
+          description: 任务已创建，返回 `request_id`。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id:
+                    type: string
+                    description: |
+                      Amux AI 任务 ID，所有任务查询接口均以该 ID 作为查询凭证。
+        '400':
+          description: 请求参数无效（如缺少提示词或源视频、源视频时长不在 2–15 秒内，或 `duration` 超出 2–10 秒）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/videos/{id}:
+    get:
+      operationId: videoTaskGrokImagineVideo
+      summary: 查询视频生成任务（xAI 兼容格式）
+      description: |
+        按 xAI 原生响应结构查询 `x-ai/grok-imagine-video` 任务状态与结果。本端点与 `GET /v1/tasks/{id}` 读取同一任务记录。
+
+        xAI 原生响应结构不包含资源用量与扣费金额字段；如需查询实际结算费用（`cost`），请调用 `GET /v1/tasks/{id}`。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 创建任务时返回的 Amux AI 任务 ID。
+      responses:
+        '200':
+          description: 返回任务当前状态（进行中与已完成均返回 HTTP 200，状态见 `status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/XaiVideoTask' }
+        '404':
+          description: 任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskGrokImagineVideo
+      summary: 创建视频生成任务（Amux Tasks 统一格式）
+      description: |
+        通过统一异步任务接口提交 `x-ai/grok-imagine-video` 视频生成任务，参数范围与计费规则与 xAI 兼容端点一致，并额外支持统一的 `media[]` 素材数组格式及 `webhook_url` 终态回调通知。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              example:
+                model: x-ai/grok-imagine-video
+                prompt: A red paper boat drifting down a rain puddle, camera slowly pans out
+                duration: 8
+                resolution: 480p
+              properties:
+                model:
+                  type: string
+                  example: x-ai/grok-imagine-video
+                  description: |
+                    模型 ID，固定传 `x-ai/grok-imagine-video`。
+                prompt:
+                  type: string
+                  description: |
+                    视频内容文本描述。已提供任意图片素材时可省略；若提示词与素材均未提供则返回 HTTP 400。
+                duration:
+                  type: integer
+                  minimum: 1
+                  maximum: 15
+                  default: 8
+                  description: |
+                    目标输出视频秒数，默认 `8`。文生与首帧图生视频支持 `1`–`15`；包含 `reference_images` 或 `last_frame` 时上限为 `10` 秒（超出时同步返回 HTTP 400）。
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3']
+                  default: '16:9'
+                  description: |
+                    输出画面宽高比，默认 `'16:9'`。图生视频场景下输出宽高比跟随输入图片，该字段不生效。
+                resolution:
+                  type: string
+                  enum: [480p, 720p]
+                  default: 480p
+                  description: |
+                    输出分辨率与计价档位，支持 `480p` 与 `720p`，默认 `480p`（本模型不支持 `1080p`，传入 `1080p` 返回 HTTP 400）。
+                image:
+                  type: object
+                  description: 首帧图片对象；传入该字段即启用图生视频模式。
+                  properties:
+                    url: { type: string, description: "首帧图片地址，须为公网可访问的 HTTPS URL。" }
+                last_frame:
+                  type: object
+                  description: 尾帧图片对象；与 `image` 同时传入即启用首尾帧控制模式。
+                  properties:
+                    url: { type: string, description: "尾帧图片地址，须为公网可访问的 HTTPS URL。" }
+                reference_images:
+                  type: array
+                  description: |
+                    风格与主体参考图片列表，最多 14 张。
+                  items:
+                    type: object
+                    properties:
+                      url: { type: string, description: "参考图片地址，须为公网可访问的 HTTPS URL。" }
+                audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否生成音频轨道，默认 `true`；传入 `false` 时输出静音视频。
+                moderation:
+                  type: string
+                  enum: [low, auto, high]
+                  description: 内容审核级别，未指定时采用模型默认值。
+                user:
+                  type: string
+                  description: 终端用户标识符（用于滥用排查，建议传入哈希脱敏值）。
+                media:
+                  type: array
+                  description: |
+                    统一输入素材数组格式（可替代 `image`、`last_frame`、`reference_images` 字段）。每项形如 `{"type": "first_frame", "url": "https://..."}`，`type` 支持 `first_frame`、`last_frame`、`reference_image`。
+                  items:
+                    type: object
+                    properties:
+                      type: { type: string, description: "素材角色类型。" }
+                      url: { type: string, description: "公网可访问的 HTTPS 素材地址。" }
+                webhook_url:
+                  type: string
+                  description: |
+                    任务进入终态后的回调通知地址，仅支持公网可访问的 HTTPS URL。
+      responses:
+        '200':
+          description: 任务已创建，返回统一任务对象。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: 请求参数无效（参数超出合法范围、素材组合不支持，或提示词与素材均未提供）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskGrokImagineVideo
+      summary: 查询任务（Amux Tasks 统一格式）
+      description: |
+        按统一任务结构查询 `x-ai/grok-imagine-video` 任务状态、视频产物、实际输出秒数（`usage.output_video_seconds`）与结算费用（`cost`）。
+      security:
+        - bearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: 创建任务时返回的 Amux AI 任务 ID。
+      responses:
+        '200':
+          description: 返回任务当前状态（进行中与已完成均返回 HTTP 200，状态见 `status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: 任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

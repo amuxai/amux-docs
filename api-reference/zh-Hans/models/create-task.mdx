@@ -1,0 +1,108 @@
+---
+title: Create task
+description: 统一的异步媒体生成端点，支持提交任务后通过轮询或 Webhook 获取生成结果。
+updatedAt: '2026-09-01'
+section: 模型端点
+group: Amux Tasks
+order: 5
+method: POST
+openapi: 'gateway.yaml#createTask'
+---
+
+统一的异步媒体生成任务创建端点。不同模态（图像、视频、音频等）共用同一提交路径与响应结构，具体任务模态由请求中的 `model` 参数决定。
+
+<Operation />
+
+## 适用场景
+
+高分辨率图像或视频生成耗时较长（例如高质量图像生成通常耗时 80–115 秒）。在同步接口上，反向代理、网关或客户端超时断开会导致调用方无法获取返回结果，而已触发生成的任务仍会产生实际费用。
+
+异步任务接口将请求提交与结果获取解耦：提交请求后立即返回任务 ID，生成任务在后台队列中执行，客户端可通过轮询查询接口或配置 Webhook 回调安全接收最终产物。
+
+## 计费与额度预留
+
+异步任务与对应同步端点的计费标准完全一致：
+
+- **提交时预留**：任务提交时按该次请求的用量上界预留账户额度；若当前可用余额不足以覆盖预留金额，提交请求立即返回 `402` 错误。
+- **完成时结算**：任务成功完成后按实际用量扣费并退还预留差额；若任务失败、取消或超时，预留额度全额释放。
+
+## 请求格式与模态路由
+
+- **模态路由**：任务模态由 `model` 参数自动识别，请求体中无需额外传入任务类型字段。
+- **请求编码**：纯文本或 URL 参数请求使用 `application/json`；需要上传本地参考图或蒙版文件时使用 `multipart/form-data`（参考图传入 `image` 或 `image[]` 字段，蒙版传入 `mask` 字段，其余参数使用同名表单字段）。
+
+## Webhook 回调通知
+
+在请求中指定 `webhook_url` 后，任务进入终态时平台会向该地址发送 `POST` 请求：
+
+```json
+{
+  "event": "task.succeeded",
+  "sent_at": "2026-09-01T04:31:00.000Z",
+  "task": {
+    "id": "task_…",
+    "status": "succeeded",
+    "output": { "images": [...] },
+    "usage": {...},
+    "cost": "0.005925"
+  }
+}
+```
+
+回调体中的 `task` 对象与[查询任务端点](/api-reference/models/get-task)的响应结构完全一致，可复用同一套解析逻辑。
+
+### 验证签名
+
+回调请求携带 `Amux-Signature: t=<秒级时间戳>,v1=<hex>` 请求头，签名为基于工作区 Webhook 密钥对 `` `${t}.${原始请求体}` `` 计算的 HMAC-SHA256 摘要（密钥可在控制台工作区设置中获取）。接收端必须校验签名以防伪造请求：
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+function verify(rawBody, header, secretHex) {
+  const m = /t=(\d+),v1=([0-9a-f]+)/.exec(header)
+  if (!m) return false
+
+  // 校验时间戳窗口，防止重放攻击
+  const age = Math.abs(Math.floor(Date.now() / 1000) - Number(m[1]))
+  if (age > 300) return false
+
+  const expected = createHmac('sha256', Buffer.from(secretHex, 'hex'))
+    .update(`${m[1]}.${rawBody}`)
+    .digest('hex')
+
+  // 使用常量时间比较，防止时序攻击
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(m[2]))
+}
+```
+
+> **注意**：签名计算必须针对**原始请求体字节流**执行，请勿对 `JSON.parse` 后重新 `JSON.stringify` 的字符串验签，以免键顺序或空白字符变化导致验签失败。
+
+### 重试策略与幂等处理
+
+非 `2xx` 响应（含 `3xx` 重定向）与请求超时均视为投递失败。首次投递失败后，系统将按 10 秒、1 分钟、5 分钟、30 分钟、1 小时的退避间隔最多重试 5 次（总计最多投递 6 次，跨度约 2 小时）。
+
+- 接收端应在校验签名后尽快返回 `2xx`，并将耗时业务处理异步化。
+- 请以 `task.id` 作为幂等键进行去重处理，避免重试投递导致重复消费。
+
+### 回调地址要求
+
+- 仅支持公网 `https` 地址，禁止指向私有网络或回环地址（提交时同步校验，不合规直接返回 `400`）。
+- 投递请求不跟随 HTTP 重定向，目标端点须直接返回 `2xx` 状态码。
+
+## 流式调用限制
+
+本端点为异步队列接口，不支持流式传输：传入 `stream: true` 或大于 `0` 的 `partial_images` 将返回 `400` 错误（默认值 `partial_images: 0` 正常受理）。
+
+- 如需在单次 HTTP 请求内等待结果返回，请使用下方的 `Prefer: wait` 请求头。
+- 如需获取图像生成过程中的中间预览帧，请改用同步端点 [`POST /v1/images/generations`](/api-reference/models/create-image) 并设置 `stream: true`。
+
+## 同步等待响应：`Prefer: wait`
+
+传入请求头 `Prefer: wait=60` 时，服务端将在当前连接上最多等待指定秒数（上限为 `90` 秒，超出按 `90` 秒处理）：
+
+- 若任务在等待窗口内进入终态，直接返回 `200` 状态码与完整任务对象（结构与查询接口一致）。
+- 若等待超时任务仍在执行，返回 `202` 状态码，客户端后续可继续通过任务 ID 轮询结果。
+
+## 幂等性保护：`Idempotency-Key`
+
+在创建请求中传入 `Idempotency-Key` 请求头后，使用相同幂等键发起的重试请求不会重复创建任务或重复预留额度，而是直接返回首次创建的任务对象。适用于网络超时等客户端未收到响应需安全重试的场景。幂等键按**工作区**维度隔离。
