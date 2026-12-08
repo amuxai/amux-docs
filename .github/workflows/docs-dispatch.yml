@@ -1,45 +1,61 @@
 name: Notify Upstream on Merged PR
 
-# 使用 pull_request_target（而非 pull_request）：
-# 社区贡献者的 PR 来自 Fork，GitHub Actions 对 Fork PR 的 `pull_request` 事件
-# 即使在合并后也会清空所有 Secrets；仅 `pull_request_target` 能在受信任的 base
-# 分支上下文中访问 dispatch Secret。
-#
-# 安全保证：本工作流严禁 checkout 任何 PR 代码，仅在维护者合并到 main 后向
-# 上游发送经正则校验的纯数字 PR 编号与 40 位 hex commit SHA。
+# 使用 `push` 到 `main`（而不是 `pull_request` 或 `pull_request_target`）：
+# 1. 社区贡献者的 PR 来自 Fork，普通 `pull_request` 即使合并后也拿不到 Secrets；
+# 2. GitHub 新公开仓库默认阻止 `pull_request_target`（会 startup_failure）；
+# 3. 合并到 `main` 必然触发 `push` 事件，在受信任的 `main` 上拥有完整 Secrets，
+#    再通过 `commits/{sha}/pulls` 精确识别是否为合并进来的社区 PR（排除同步 Bot
+#    的正向推送与直接提交），彻底零死循环、兼容 100% 外部 Fork PR。
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: '要补发回流通知的 main 合并提交 SHA（留空则使用当前 HEAD）'
+        type: string
+        required: false
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   dispatch:
     name: Dispatch merged PR metadata to upstream
     if: >-
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.user.type != 'Bot' &&
+      github.actor != 'amuxai-docs-sync[bot]' &&
       vars.UPSTREAM_SYNC_REPO != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Validate PR metadata
+      - name: Find merged community PR for commit
+        id: pr
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
         run: |
-          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "Invalid PR number: $PR_NUMBER" >&2
-            exit 1
-          fi
-          if ! [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid merge commit SHA: $MERGE_SHA" >&2
+          if ! [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit SHA: $COMMIT_SHA" >&2
             exit 1
           fi
 
+          PR_NUMBER=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${COMMIT_SHA}/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.COMMIT_SHA and .user.type != "Bot")] | .[0].number // ""')
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "Commit ${COMMIT_SHA} is not a merged community PR on main; skipping."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Detected merged PR #${PR_NUMBER} (${COMMIT_SHA})"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "merge_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+
       - name: Mint minimal dispatch GitHub App token
+        if: steps.pr.outputs.found == 'true'
         id: app_token
         uses: actions/create-github-app-token@v2
         with:
@@ -49,12 +65,13 @@ jobs:
           repositories: ${{ vars.UPSTREAM_SYNC_REPO }}
 
       - name: Send repository_dispatch (metadata only)
+        if: steps.pr.outputs.found == 'true'
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           TARGET_OWNER: ${{ github.repository_owner }}
           TARGET_REPO: ${{ vars.UPSTREAM_SYNC_REPO }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          MERGE_SHA: ${{ steps.pr.outputs.merge_sha }}
         run: |
           gh api "repos/${TARGET_OWNER}/${TARGET_REPO}/dispatches" \
             -f event_type=amux-docs-pr-merged \
