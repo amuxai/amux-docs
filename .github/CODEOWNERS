@@ -2,5 +2,6 @@
 /.github/ @isboyjc
 /scripts/ @isboyjc
 /package.json @isboyjc
+/package-lock.json @isboyjc
 /docs/*/legal/ @isboyjc
 /docs/*/refund.md @isboyjc

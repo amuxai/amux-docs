@@ -15,7 +15,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { compile } from '@mdx-js/mdx'
 import GithubSlugger from 'github-slugger'
@@ -52,6 +52,47 @@ const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'updatedAt must be quoted YYYY-MM-DD (e.g. \'2026-12-08\')')
 
+const safeRedirectPath = z
+  .string()
+  .regex(
+    /^\/?[a-zA-Z0-9_-][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*)*$/,
+    'redirectFrom must be a static internal path (no root "/", "..", ":param", or wildcards)'
+  )
+
+const rejectFrontmatterEngine = (name) => ({
+  parse: () => {
+    throw new Error(`frontmatter engine "${name}" is disabled for security; only pure YAML is allowed`)
+  },
+  stringify: () => {
+    throw new Error(`frontmatter engine "${name}" is disabled`)
+  },
+})
+
+const SAFE_MATTER_OPTIONS = {
+  language: 'yaml',
+  engines: {
+    js: rejectFrontmatterEngine('js'),
+    javascript: rejectFrontmatterEngine('javascript'),
+    coffee: rejectFrontmatterEngine('coffee'),
+    coffeescript: rejectFrontmatterEngine('coffeescript'),
+    cson: rejectFrontmatterEngine('cson'),
+    json: rejectFrontmatterEngine('json'),
+  },
+}
+
+function parseSafeFrontmatter(raw) {
+  const normalized = raw.replace(/^\uFEFF/, '')
+  if (normalized.startsWith('---') && !normalized.startsWith('----')) {
+    const firstLineEnd = normalized.search(/\r?\n/)
+    const firstLine = firstLineEnd === -1 ? normalized : normalized.slice(0, firstLineEnd)
+    const lang = firstLine.slice(3).trim().toLowerCase()
+    if (lang && lang !== 'yaml' && lang !== 'yml') {
+      throw new Error(`non-YAML frontmatter engine "${lang}" is not allowed`)
+    }
+  }
+  return matter(raw, SAFE_MATTER_OPTIONS)
+}
+
 const frontmatterSchema = z.object({
   title: z.string().min(1),
   seoTitle: z.string().min(1).optional(),
@@ -66,7 +107,7 @@ const frontmatterSchema = z.object({
   openapi: z.string().optional(),
   omitParams: z.array(z.string()).optional(),
   draft: z.boolean().default(false),
-  redirectFrom: z.array(z.string()).default([]),
+  redirectFrom: z.array(safeRedirectPath).default([]),
   source: z
     .object({
       locale: z.string().min(1),
@@ -170,12 +211,39 @@ function remarkMdxSafety() {
   }
 }
 
+function auditTreeSafety(dir, errors) {
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name)
+    const rel = relative(ROOT, full).replaceAll('\\', '/')
+    const st = lstatSync(full)
+    if (st.isSymbolicLink()) {
+      errors.push(`${rel}: symlinks are not allowed in documentation directories`)
+      continue
+    }
+    if (name.startsWith('.')) {
+      errors.push(`${rel}: hidden files/directories are not allowed in documentation directories`)
+      continue
+    }
+    if (st.isDirectory()) {
+      auditTreeSafety(full, errors)
+    } else if (st.isFile()) {
+      const isOpenApi = /^api-reference\/_openapi\/[^/]+\/[^/]+\.yaml$/.test(rel)
+      const isMarkdown = /^(?:docs|api-reference|integrations)\/(?!_openapi\/).+\.mdx?$/.test(rel)
+      if (!isOpenApi && !isMarkdown) {
+        errors.push(`${rel}: disallowed file type/location (only .md/.mdx docs and api-reference/_openapi/*.yaml are permitted)`)
+      }
+    }
+  }
+}
+
 function walkContentFiles(dir) {
   const out = []
   for (const name of readdirSync(dir).sort()) {
     if (name.startsWith('_') || name.startsWith('.')) continue
     const full = join(dir, name)
-    if (statSync(full).isDirectory()) out.push(...walkContentFiles(full))
+    const st = lstatSync(full)
+    if (st.isSymbolicLink()) continue
+    if (st.isDirectory()) out.push(...walkContentFiles(full))
     else if (name.endsWith('.md') || name.endsWith('.mdx')) out.push(full)
   }
   return out
@@ -223,11 +291,12 @@ async function main() {
   const warnings = []
   const entries = []
 
-  // 1. Read and validate frontmatter
+  // 1. Audit filesystem safety & validate frontmatter
   for (const collection of COLLECTIONS) {
     const colRoot = join(ROOT, collection)
     let locales
     try {
+      auditTreeSafety(colRoot, errors)
       locales = readdirSync(colRoot)
         .filter((name) => !name.startsWith('.') && !name.startsWith('_'))
         .sort()
@@ -238,12 +307,12 @@ async function main() {
 
     for (const locale of locales) {
       const localeDir = join(colRoot, locale)
-      if (!statSync(localeDir).isDirectory()) continue
+      if (!lstatSync(localeDir).isDirectory()) continue
       for (const file of walkContentFiles(localeDir)) {
         const filePath = relative(ROOT, file).replaceAll('\\', '/')
         let parsed
         try {
-          parsed = matter(readFileSync(file, 'utf8'))
+          parsed = parseSafeFrontmatter(readFileSync(file, 'utf8'))
         } catch (err) {
           errors.push(`${filePath}: invalid YAML frontmatter (${err.message})`)
           continue
@@ -325,7 +394,8 @@ async function main() {
     }
 
     for (const match of entry.body.matchAll(/\]\((\/[^)\s]*#[^)\s]+)\)/g)) {
-      const [path, fragment] = match[1].split('#')
+      const [rawPath, fragment] = match[1].split('#')
+      const path = rawPath.replace(/\/$/, '')
       const targetCol = path.split('/')[1]
       if (!targetCol || !COLLECTIONS.includes(targetCol)) continue
       const anchors = knownAnchors.get(`${entry.locale}:${path}`)
@@ -348,7 +418,7 @@ async function main() {
   let openApiLocales = []
   try {
     openApiLocales = readdirSync(openApiRoot)
-      .filter((name) => !name.startsWith('.') && statSync(join(openApiRoot, name)).isDirectory())
+      .filter((name) => !name.startsWith('.') && lstatSync(join(openApiRoot, name)).isDirectory())
       .sort()
   } catch {
     errors.push('Missing api-reference/_openapi directory')
@@ -359,8 +429,10 @@ async function main() {
     const docsMap = new Map()
     for (const file of readdirSync(localeDir).sort()) {
       if (!file.endsWith('.yaml')) continue
+      const fullPath = join(localeDir, file)
+      if (!lstatSync(fullPath).isFile()) continue
       const rel = `api-reference/_openapi/${locale}/${file}`
-      const raw = readFileSync(join(localeDir, file), 'utf8')
+      const raw = readFileSync(fullPath, 'utf8')
       const serverUrls = [...raw.matchAll(/^\s*- url: (\S+)/gm)].map((m) => m[1])
       if (serverUrls.length === 0) {
         errors.push(`${rel}: missing servers[].url`)
