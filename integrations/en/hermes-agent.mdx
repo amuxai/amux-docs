@@ -1,73 +1,123 @@
 ---
 title: Hermes Agent
-description: Connect Hermes Agent to Amux AI through its custom endpoint configuration wizard.
-updatedAt: '2026-08-26'
+seoTitle: 'Connect Hermes Agent to Amux AI: Official Plugin & Setup Guide'
+description: Install the official Amux AI provider plugin from the Hermes Marketplace (recommended), or connect via CC Switch or a custom endpoint.
+updatedAt: '2026-12-09'
 group: Best practices
 order: 55
 icon: hermesagent
 source:
   locale: zh-Hans
-  hash: 'sha256:3a86dc07121648b6'
+  hash: 'sha256:a15d115a16856556'
 ---
 
-Hermes Agent is an agent framework supporting multi-step tool calling, browser automation, code execution, and file operations. It uses the **OpenAI protocol**.
-
-## Recommended: configure with CC Switch
-
-[CC Switch](/integrations/cc-switch) natively supports Hermes Agent. Add a provider with Base URL `{{BASE_URL}}` and open a new terminal after switching.
-
-Follow the steps below for manual configuration.
+Hermes Agent is an agent framework supporting multi-step tool calling, browser automation, code execution, and file operations. The **recommended** way to connect Hermes Agent to Amux AI is to install the official **Amux AI** plugin from the [Hermes Marketplace](https://hermesagent.com/marketplace/amuxai) for zero-config base URL setup, live tool-capable model discovery, accurate context windows, and reasoning effort support. You can also connect via [CC Switch](/integrations/cc-switch) or a custom endpoint.
 
 ## 1. Create an Amux AI key
 
-Create an API key on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
+Create an API key (starts with `amux-`) on the keys page in the console. Keys remain viewable after creation, so you do not need to rotate a key just to retrieve it.
 
-## 2. Run the configuration wizard
+## 2. Option A: Official Hermes Marketplace plugin (recommended)
+
+The official plugin ([Hermes Marketplace](https://hermesagent.com/marketplace/amuxai) · [GitHub](https://github.com/amuxai/hermes-provider-amuxai)) uses only the Python standard library and provides:
+
+- **Pre-configured endpoint**: Defaults to the official gateway `{{BASE_URL}}` with profile-isolated secret storage across Hermes profiles.
+- **Live tool-capable model picker**: Automatically pulls active chat models that support tool calling (filtering out image, video, and embedding models) and falls back cleanly to a curated flagship lineup when offline.
+- **Accurate context windows & reasoning effort**: Syncs per-model and per-provider context lengths, vision, and reasoning capabilities, and maps Hermes reasoning effort levels (`minimal`, `low`, `medium`, `high`, `xhigh`, `max`) directly to the gateway.
+
+### 1. Install the plugin
+
+```bash
+hermes plugins install amuxai
+```
+
+### 2. Configure your API key
+
+Save your key in the active Hermes profile:
+
+```bash
+hermes config set AMUX_API_KEY "<YOUR_AMUX_API_KEY>"
+```
+
+If you route through a private proxy or custom gateway endpoint, optionally configure `AMUX_BASE_URL`:
+
+```bash
+hermes config set AMUX_BASE_URL "{{BASE_URL}}"
+```
+
+### 3. Pick a model and launch
+
+Run the interactive model picker to select **Amux AI**, or pass `--provider` directly on the CLI (aliases `amux` and `amux-ai` are also supported):
+
+```bash
+# Pick Amux AI and a model interactively
+hermes model
+
+# Or specify the provider and model directly
+hermes --provider amuxai -m anthropic/claude-sonnet-5-5
+```
+
+After new models launch on Amux AI, run `/model --refresh` inside a session to refresh the cached catalog immediately.
+
+## 3. Option B: Use CC Switch or configure a custom endpoint
+
+### Configure with CC Switch
+
+[CC Switch](/integrations/cc-switch) natively supports Hermes Agent. Add a provider with Base URL `{{BASE_URL}}` and open a new terminal after switching.
+
+### Manual configuration wizard
+
+Without installing the plugin, run the interactive wizard to add a custom endpoint:
 
 ```bash
 hermes model
 ```
 
-This interactive wizard writes the configuration for you. Select **Custom endpoint** from the provider list and enter the following values:
+Select **Custom endpoint** from the provider list and enter:
 
 | Prompt | Value |
 |---|---|
-| API Base URL | `{{BASE_URL}}` |
+| API Base URL | `{{BASE_URL}}` (**must include `/v1`**) |
 | API Key | Your Amux AI key |
-| Model name | Canonical model ID, e.g. `anthropic/claude-opus-5` |
+| Model name | Canonical model ID, e.g. `anthropic/claude-sonnet-5-5` |
 
-**Must include `/v1`**: OpenAI clients append `/chat/completions` directly to the base URL.
+The wizard writes your settings to `~/.hermes/config.yaml` with `provider` set to `custom` and `base_url` set to the endpoint above.
 
-## 3. Configuration file location
+## 4. Verification & routing strategies
 
-The wizard writes your settings to `~/.hermes/config.yaml` with `provider` set to `custom` and `base_url` set to the configured endpoint. Inspect this file when troubleshooting.
-
-## 4. Verification
+### Verify tool calling
 
 Launch Hermes Agent and run a simple task requiring tool execution (for example, "Read the README in the current directory and summarize it"). A plain-text prompt does not verify the agent's tool-calling pipeline.
 
-## Choosing models
+### Per-request routing strategies & provider pinning
 
-Run `hermes model` again to change the active model.
+Use canonical model IDs—**selection is not limited to OpenAI models**. After enabling **Allow per-request routing overrides** on your key in the console, append a colon and suffix to any model ID (the official plugin automatically preserves the matching base-model or upstream-provider context window):
 
-Use canonical model IDs—**selection is not limited to OpenAI models**. Because Hermes Agent relies heavily on tool calling, select a model with strong tool-use capabilities (listed on each model's details page).
+- `anthropic/claude-sonnet-5-5:@reliability` (highest success rate first; recommended for long agentic runs)
+- `anthropic/claude-sonnet-5-5:@price` (lowest price first)
+- `anthropic/claude-sonnet-5-5:@latency` (lowest TTFT first)
+- `anthropic/claude-sonnet-5-5:anthropic` (pin a specific upstream provider)
 
-To pin a specific provider or routing strategy, append a colon and suffix (for example, `anthropic/claude-opus-5:@reliability`). See the [API reference](/api-reference#model-identifiers). For long-running tasks, `:@reliability` is recommended to prioritize higher-success-rate providers.
+See [routing and failover](/docs/routing) and the [API reference](/api-reference#model-identifiers) for full syntax rules.
 
-## Troubleshooting
+## 5. Troubleshooting
 
 ### Authentication failure
 
-Confirm the API key was copied completely without extra whitespace, is enabled in the console, and belongs to a workspace with sufficient balance. Also verify that the Base URL includes `/v1`—omitting `/v1` can also return authentication errors.
+Confirm the API key was copied completely without leading or trailing whitespace, is enabled in the console, and belongs to a workspace with sufficient balance. When using a custom endpoint or custom `AMUX_BASE_URL`, verify that the URL includes `/v1`—omitting `/v1` can also return authentication errors.
+
+### Newly added models do not appear yet
+
+The official plugin caches the model catalog for 10 minutes by default. Run `/model --refresh` in your session to pull the latest list immediately.
 
 ### Configuration changes not taking effect
 
-Open a new terminal and inspect `~/.hermes/config.yaml` to verify that `provider` is set to `custom` and `base_url` is configured correctly.
+Open a new terminal and verify `AMUX_API_KEY` in your active profile; for manual setups, inspect `~/.hermes/config.yaml` to confirm `provider` and `base_url` are set correctly.
 
 ### Repeated tool-call failures
 
-This is typically caused by insufficient tool-calling support in the selected model rather than a configuration error. Switch to a model with stronger tool-calling capabilities as indicated on its details page.
+This is typically caused by insufficient tool-calling support in the selected model rather than a configuration error. Prefer the tool-capable models listed by the official plugin, or switch to a model with stronger tool-use ratings on its details page.
 
 ### Long tasks failing mid-run
 
-Append `:@reliability` to prioritize high-reliability providers, and confirm your workspace has sufficient balance to avoid mid-run quota failures.
+Append `:@reliability` to prioritize higher-success-rate providers, and confirm your workspace has sufficient balance to avoid mid-run quota failures.
