@@ -2600,6 +2600,8 @@ paths:
 
                     | Model | Description |
                     |---|---|
+                    | `alibaba/happywan` | HappyWan standard tier |
+                    | `alibaba/happywan-prime` | HappyWan high-speed tier |
                     | `alibaba/wan3.0-video` | Wan 3.0 multimodal video model |
                     | `alibaba/wan3.0-video-prime` | Wan 3.0 high-speed tier |
                     | `alibaba/happyhorse-1.1` | HappyHorse 1.1 |
@@ -2615,9 +2617,9 @@ paths:
                     prompt:
                       type: string
                       description: |
-                        Video generation prompt (supports Chinese and English; text exceeding the model limit is truncated).
+                        Video generation prompt (supports Chinese and English).
 
-                        Character limits and media reference syntax vary by model (Wan: up to 20,000 characters, `图1`; HappyHorse: up to 5,000 non-Chinese or 2,500 Chinese characters, `[Image 1]`). Refer to the respective model documentation.
+                        Character limits and media reference syntax vary by model (HappyWan and Wan: up to 20,000 characters, `图1`/`视频1`; HappyHorse: up to 5,000 non-Chinese or 2,500 Chinese characters, `[Image 1]`). Refer to the respective model documentation.
                     media:
                       type: array
                       description: |
@@ -2631,6 +2633,7 @@ paths:
                             description: |
                               Media role. Supported values are the protocol union across models:
 
+                              - **HappyWan**: Supports keyframes and reference image/video/audio (5 roles, up to 70 reference items total; excludes `file` and `link`);
                               - **Wan**: Supports all seven roles (`first_frame`/`last_frame` and `reference_*` are mutually exclusive; `file` and `link` are mutually exclusive);
                               - **HappyHorse**: Supports `first_frame` and `reference_image` only (mutually exclusive).
 
@@ -2659,13 +2662,13 @@ paths:
                     resolution:
                       type: string
                       description: |
-                        Output resolution and per-second billing tier (note: `alibaba/happyhorse-1.0` supports `720P` and `1080P` only).
+                        Output resolution and per-second billing tier (default varies by model: `720P` on HappyWan, `1080P` on Wan; `alibaba/happyhorse-1.0` supports `720P` and `1080P` only).
                       enum: ['480P', '720P', '1080P']
                       default: '1080P'
                     ratio:
                       type: string
                       description: |
-                        Output aspect ratio. Protocol union; supported values narrow per model: `adaptive` (matches input media) is supported on Wan only, whereas `4:5`, `5:4`, `9:21`, and `21:9` are supported on HappyHorse only.
+                        Output aspect ratio. Protocol union; supported values narrow per model: `adaptive` is supported on Wan and HappyWan, `21:9` on HappyHorse and HappyWan, and `4:5`, `5:4`, `9:21` on HappyHorse only.
                       enum:
                         [
                           adaptive,
@@ -2683,27 +2686,34 @@ paths:
                     duration:
                       type: integer
                       description: |
-                        Output video duration in seconds (Wan: `2`–`30`; HappyHorse: `3`–`15`, default `5`).
+                        Output video duration in seconds (HappyWan: `4`–`45`, default `5`; Wan: `2`–`30`; HappyHorse: `3`–`15`).
 
                         `-1` (automatic duration) is supported on Wan only and reserves funds for the 30-second maximum at submit time.
                       default: 5
+                    reference_task_type:
+                      type: string
+                      description: |
+                        Multimodal reference task mode (HappyWan only, default `auto`; ignored with a note on other families). `edit` and `extend` require at least one `reference_video` and `ratio: "adaptive"`.
+                      enum: [auto, reference, edit, extend]
+                      default: auto
                     audio:
                       type: boolean
                       description: |
-                        Whether to include audio in the output video (does not affect pricing). Supported on Wan only; HappyHorse always generates audio (passing this parameter on HappyHorse ignores it and records a note in `result_meta.notes`). Output frame rate is fixed per model (Wan: 30 fps; HappyHorse: 24 fps).
+                        Whether to include audio in the output video (does not affect pricing). Supported on HappyWan and Wan; HappyHorse always generates audio (passing this parameter on HappyHorse ignores it and records a note in `result_meta.notes`). Output frame rate is fixed per model (Wan: 30 fps; HappyWan and HappyHorse: 24 fps).
                       default: true
                     seed:
                       type: integer
-                      description: Random seed for reproducibility (`-1` or `0`–`2147483647`; randomly assigned if omitted).
+                      description: |
+                        Random seed for reproducibility (supported on Wan and HappyHorse: `-1` or `0`–`2147483647`; ignored with a note on HappyWan).
                     prompt_extend:
                       type: boolean
                       description: |
-                        Whether to automatically expand and refine the prompt before generation. Supported on Wan only (ignored with a note on HappyHorse).
+                        Whether to automatically expand and refine the prompt before generation. Supported on Wan only (ignored with a note on HappyWan and HappyHorse).
                       default: true
                     watermark:
                       type: boolean
                       description: |
-                        Whether to apply a watermark to the output video. Default varies by model (`false` on Wan, `true` on HappyHorse; set `false` explicitly to disable watermarks on HappyHorse).
+                        Whether to apply a watermark to the output video. Default varies by model (`false` on HappyWan and Wan, `true` on HappyHorse; set `false` explicitly to disable watermarks on HappyHorse).
                       default: false
 
                 webhook_url:

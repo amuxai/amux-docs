@@ -1,7 +1,7 @@
 ---
 title: Create video
-description: 兼容阿里云百炼视频合成接口，支持万相 3.0 与 HappyHorse 系列模型，兼容 DashScope 客户端直接调用。
-updatedAt: '2026-09-06'
+description: 兼容阿里云百炼视频合成接口，支持 HappyWan、万相 3.0 与 HappyHorse 系列模型，兼容 DashScope 客户端直接调用。
+updatedAt: '2026-12-09'
 section: 模型端点
 group: Alibaba
 order: 35
@@ -15,10 +15,12 @@ openapi: 'gateway.yaml#createVideoSynthesis'
 
 ## 支持的模型
 
-本端点支持两个系列共四个视频生成模型：
+本端点支持三个系列共六个视频生成模型：
 
 | 模型 ID | 所属系列 | 模型专属文档 |
 |---|---|---|
+| `alibaba/happywan` | HappyWan | [HappyWan](/api-reference/videos/happywan-create) |
+| `alibaba/happywan-prime` | HappyWan | [HappyWan Prime](/api-reference/videos/happywan-prime-create) |
 | `alibaba/wan3.0-video` | 万相 3.0 | [Wan3.0 Video](/api-reference/videos/wan3-0-video-create) |
 | `alibaba/wan3.0-video-prime` | 万相 3.0 | [Wan3.0 Video Prime](/api-reference/videos/wan3-0-video-prime-create) |
 | `alibaba/happyhorse-1.1` | HappyHorse | [HappyHorse 1.1](/api-reference/videos/happyhorse-1-1-create) |
@@ -26,20 +28,21 @@ openapi: 'gateway.yaml#createVideoSynthesis'
 
 ### 系列间参数差异
 
-上方参数面板展示的是本端点的协议参数并集，万相 3.0 与 HappyHorse 两个系列实际支持的参数范围不同。接入具体模型时，建议直接参考上表对应的模型专属文档：
+上方参数面板展示的是本端点的协议参数并集，HappyWan、万相 3.0 与 HappyHorse 三个系列实际支持的参数范围不同。接入具体模型时，建议直接参考上表对应的模型专属文档：
 
-| 参数 / 特性 | 万相 3.0 系列 | HappyHorse 系列 |
-|---|---|---|
-| 支持时长 | 2–30 秒，或 `-1`（自动时长） | 3–15 秒（不支持 `-1`） |
-| 画面比例 | 支持 `adaptive`（跟随输入素材） | 不支持 `adaptive`；额外支持 `4:5`、`5:4`、`9:21`、`21:9` |
-| 有声开关 `audio` | 支持布尔开关 | 无此参数（固定生成有声视频） |
-| 提示词改写 `prompt_extend` | 支持 | 不支持 |
-| `watermark` 默认值 | `false` | `true` |
-| 提示词长度上限 | 20,000 字符 | 非中文 5,000 字符 / 中文 2,500 字符 |
-| 提示词指代素材语法 | `图1`、`视频1` | `[Image 1]`（带方括号） |
-| 支持的输入素材类型 | 7 类（首尾帧、参考图/视频/音频、文件、链接） | 仅支持首帧图与参考图，且两者互斥 |
-| 支持分辨率档位 | 三档（480P / 720P / 1080P） | 1.1 支持三档；1.0 仅支持 720P / 1080P |
-| 输出帧率 | 30 fps | 24 fps |
+| 参数 / 特性 | HappyWan 系列 | 万相 3.0 系列 | HappyHorse 系列 |
+|---|---|---|---|
+| 支持时长 | 4–45 秒，默认 5 秒（不支持 `-1`） | 2–30 秒，或 `-1`（自动时长） | 3–15 秒（不支持 `-1`） |
+| 画面比例 | 7 档（含 `adaptive` 与 `21:9`，默认 `16:9`） | 6 档（含 `adaptive`，默认 `adaptive`） | 不支持 `adaptive`；额外支持 `4:5`、`5:4`、`9:21`、`21:9` |
+| 参考子任务 `reference_task_type` | 支持（`auto` / `reference` / `edit` / `extend`） | 不支持 | 不支持 |
+| 有声开关 `audio` | 支持布尔开关 | 支持布尔开关 | 无此参数（固定生成有声视频） |
+| `seed` / `prompt_extend` | 不支持 | 支持 | 仅支持 `seed`，不支持 `prompt_extend` |
+| `watermark` 默认值 | `false` | `false` | `true` |
+| 提示词长度上限 | 20,000 字符 | 20,000 字符 | 非中文 5,000 字符 / 中文 2,500 字符 |
+| 提示词指代素材语法 | `图1`、`视频1`、`音频1` | `图1`、`视频1` | `[Image 1]`（带方括号） |
+| 支持的输入素材类型 | 5 类（首尾帧、参考图 50 / 视频 10 / 音频 10，合计 ≤70） | 7 类（首尾帧、参考图/视频/音频、文件、链接） | 仅支持首帧图与参考图，且两者互斥 |
+| 支持分辨率档位 | 三档（480P / 720P / 1080P，默认 `720P`） | 三档（480P / 720P / 1080P，默认 `1080P`） | 1.1 支持三档；1.0 仅支持 720P / 1080P |
+| 输出帧率 | 24 fps | 30 fps | 24 fps |
 
 - 传入目标模型不支持的参数字段时，网关会自动过滤并在任务的 `result_meta.notes` 中记录说明。
 - 传入超出目标模型允许范围的参数取值时，提交请求立即返回 `400` 错误并列出合法取值，不会静默替换。
@@ -47,6 +50,7 @@ openapi: 'gateway.yaml#createVideoSynthesis'
 
 ### 系列内型号差异
 
+- **HappyWan 系列**：`alibaba/happywan` 与 `alibaba/happywan-prime` 参数定义完全一致，`happywan-prime` 生成速度更快，且参考视频输入按输出单价的 60% 单独计费。
 - **万相 3.0 系列**：`alibaba/wan3.0-video` 与 `alibaba/wan3.0-video-prime` 参数定义完全一致，`wan3.0-video-prime` 生成速度更快且单价更高。
 - **HappyHorse 系列**：`alibaba/happyhorse-1.1` 新增 `480P` 档位且单价更低；`alibaba/happyhorse-1.0` 仅支持 `720P` 与 `1080P`。
 
@@ -71,14 +75,14 @@ openapi: 'gateway.yaml#createVideoSynthesis'
 
 ## 计费规则
 
-视频合成不按 token 计费，费用计算方式为：**请求分辨率档位的每秒单价 × 实际输出视频秒数**（输入参考素材不单独计费）。
+视频合成不按 token 计费，费用计算方式为：**请求分辨率档位的每秒单价 × 计费视频秒数**（含参考视频输入时，按对应模型规则计入参考视频输入秒数；图片与音频参考素材不单独计费）。
 
-- 提交任务时按用量上界预留额度；当 `duration` 设为 `-1`（自动时长）时，按最大时长 **30 秒**预留额度（可用余额不足以覆盖预留上界时返回 `402` 错误；如需降低冻结额度，请显式指定目标时长）。
-- 任务完成后按实际生成的秒数结算并退还差额；任务失败或超时不计费，预留额度自动释放。
+- 提交任务时按用量上界预留额度（例如万相 3.0 `duration: -1` 按 30 秒预留，HappyWan `edit` 按 45 秒预留；可用余额不足以覆盖预留上界时返回 `402` 错误）。
+- 任务完成后按实际用量结算并退还差额；任务失败或超时不计费，预留额度自动释放。
 
 ## 协议行为说明
 
-1. **输入素材地址要求**：仅支持公网 `https` URL；不支持 `oss://` 协议或内联 base64 字符串，非 `https` 或指向私有网段的地址将返回 `400` 错误。各类素材的数量上限（如参考图最多 10 张、参考视频最多 5 段）遵循模型限制，单次请求总素材数上限为 24 件。
+1. **输入素材地址要求**：仅支持公网 `https` URL；不支持 `oss://` 协议或内联 base64 字符串，非 `https` 或指向私有网段的地址将返回 `400` 错误。各类素材的数量上限遵循目标模型限制（HappyWan 最多 70 项参考素材，其余系列最多 24 项）。
 2. **统一任务标识**：返回的 `task_id` 为 Amux AI 任务 ID，用于所有查询接口。
 3. **产物链接有效期**：生成完成后返回的 `video_url` 为托管下载链接，具有存储时效性，如需长期保存请及时下载至自有存储。
 

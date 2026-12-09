@@ -1,7 +1,7 @@
 ---
 title: Create video
-description: Submit asynchronous video synthesis tasks in the Alibaba Model Studio (DashScope) schema for Wan 3.0 and HappyHorse models.
-updatedAt: '2026-09-06'
+description: Submit asynchronous video synthesis tasks in the Alibaba Model Studio (DashScope) schema for HappyWan, Wan 3.0, and HappyHorse models.
+updatedAt: '2026-12-09'
 section: Model endpoints
 group: Alibaba
 order: 35
@@ -9,7 +9,7 @@ method: POST
 openapi: 'gateway.yaml#createVideoSynthesis'
 source:
   locale: zh-Hans
-  hash: 'sha256:148abf77e21c8da4'
+  hash: 'sha256:f66f62e2c28235b3'
 ---
 
 Compatible with the Alibaba Model Studio (DashScope) asynchronous video synthesis API. Existing DashScope clients can integrate directly by pointing `base_url` to Amux AI without modifying request or response schemas.
@@ -18,10 +18,12 @@ Compatible with the Alibaba Model Studio (DashScope) asynchronous video synthesi
 
 ## Supported models
 
-Four video synthesis models across two model families are served on this endpoint:
+Six video synthesis models across three model families are served on this endpoint:
 
 | Model ID | Family | Model reference |
 |---|---|---|
+| `alibaba/happywan` | HappyWan | [HappyWan](/api-reference/videos/happywan-create) |
+| `alibaba/happywan-prime` | HappyWan | [HappyWan Prime](/api-reference/videos/happywan-prime-create) |
 | `alibaba/wan3.0-video` | Wan 3.0 | [Wan3.0 Video](/api-reference/videos/wan3-0-video-create) |
 | `alibaba/wan3.0-video-prime` | Wan 3.0 | [Wan3.0 Video Prime](/api-reference/videos/wan3-0-video-prime-create) |
 | `alibaba/happyhorse-1.1` | HappyHorse | [HappyHorse 1.1](/api-reference/videos/happyhorse-1-1-create) |
@@ -29,20 +31,21 @@ Four video synthesis models across two model families are served on this endpoin
 
 ### Cross-family parameter differences
 
-The parameter panel above represents the protocol union across both model families. When integrating a single model, refer directly to its dedicated model page:
+The parameter panel above represents the protocol union across all three model families. When integrating a single model, refer directly to its dedicated model page:
 
-| Parameter / capability | Wan 3.0 family | HappyHorse family |
-|---|---|---|
-| Duration | 2–30s, or `-1` (automatic duration) | 3–15s (`-1` unsupported) |
-| Aspect ratio | Includes `adaptive` (follows input media) | No `adaptive`; adds `4:5`, `5:4`, `9:21`, `21:9` |
-| `audio` toggle | Boolean toggle | Not applicable (always generates audio) |
-| `prompt_extend` | Supported | Unsupported |
-| `watermark` default | `false` | `true` |
-| Prompt length limit | 20,000 characters | 5,000 non-Chinese / 2,500 Chinese characters |
-| Media reference syntax | `图1`, `视频1` | `[Image 1]` (square brackets) |
-| Input media types | 7 types (frames, reference image/video/audio, file, link) | First frame and reference images only (mutually exclusive) |
-| Resolution tiers | 3 tiers (480P / 720P / 1080P) | 1.1 supports 3 tiers; 1.0 supports 720P / 1080P only |
-| Output frame rate | 30 fps | 24 fps |
+| Parameter / capability | HappyWan family | Wan 3.0 family | HappyHorse family |
+|---|---|---|---|
+| Duration | 4–45s, default 5s (`-1` unsupported) | 2–30s, or `-1` (automatic duration) | 3–15s (`-1` unsupported) |
+| Aspect ratio | 7 options (includes `adaptive` and `21:9`, default `16:9`) | 6 options (includes `adaptive`, default `adaptive`) | No `adaptive`; adds `4:5`, `5:4`, `9:21`, `21:9` |
+| `reference_task_type` | Supported (`auto` / `reference` / `edit` / `extend`) | Unsupported | Unsupported |
+| `audio` toggle | Boolean toggle | Boolean toggle | Not applicable (always generates audio) |
+| `seed` / `prompt_extend` | Unsupported | Supported | `seed` only (`prompt_extend` unsupported) |
+| `watermark` default | `false` | `false` | `true` |
+| Prompt length limit | 20,000 characters | 20,000 characters | 5,000 non-Chinese / 2,500 Chinese characters |
+| Media reference syntax | `图1`, `视频1`, `音频1` | `图1`, `视频1` | `[Image 1]` (square brackets) |
+| Input media types | 5 types (frames, up to 50 ref images / 10 videos / 10 audio; ≤70 total) | 7 types (frames, reference image/video/audio, file, link) | First frame and reference images only (mutually exclusive) |
+| Resolution tiers | 3 tiers (480P / 720P / 1080P, default `720P`) | 3 tiers (480P / 720P / 1080P, default `1080P`) | 1.1 supports 3 tiers; 1.0 supports 720P / 1080P only |
+| Output frame rate | 24 fps | 30 fps | 24 fps |
 
 - Parameters unsupported by the target model are stripped automatically and noted in `result_meta.notes`.
 - Out-of-range parameter values fail synchronously with `400` listing the accepted domain, rather than being silently substituted.
@@ -50,6 +53,7 @@ The parameter panel above represents the protocol union across both model famili
 
 ### Intra-family differences
 
+- **HappyWan family**: `alibaba/happywan` and `alibaba/happywan-prime` share identical parameter schemas; `happywan-prime` offers faster synthesis and bills input reference video at 60% of the matching resolution output rate.
 - **Wan 3.0 family**: `alibaba/wan3.0-video` and `alibaba/wan3.0-video-prime` share identical parameter schemas; `wan3.0-video-prime` offers faster synthesis at a higher per-second rate.
 - **HappyHorse family**: `alibaba/happyhorse-1.1` adds the `480P` tier and lower pricing; `alibaba/happyhorse-1.0` supports `720P` and `1080P` only.
 
@@ -74,14 +78,14 @@ The returned `task_id` is an Amux AI task ID accepted by both retrieval endpoint
 
 ## Billing
 
-Video synthesis is billed as **per-second resolution tier rate × actual output video seconds** (no tokens are generated, and input media is not billed separately).
+Video synthesis produces no tokens and is billed at **per-second resolution tier rate × billed video seconds** (when reference videos are supplied, input reference video seconds are metered per model rules; image and audio inputs are not billed separately).
 
-- Submitting a request reserves credits up to the upper-bound duration. When `duration` is `-1` (automatic duration), the reservation assumes the **30-second** maximum; if available balance is insufficient, submission fails with `402` (pass an explicit `duration` to reduce the held amount).
-- Upon completion, charges settle against actual output seconds and release any unused reservation. Failed or expired tasks incur no charge.
+- Submitting a request reserves credits up to the upper bound (for example, 30 seconds for Wan 3.0 `duration: -1`, or 45 seconds for HappyWan `edit`; if available balance is insufficient, submission fails with `402`).
+- Upon completion, charges settle against actual usage and release any unused reservation. Failed or expired tasks incur no charge.
 
 ## Protocol notes
 
-1. **Public `https` media URLs**: Input media must be supplied as public `https` URLs; `oss://` URIs, inline base64 strings, non-`https` URLs, and private network addresses return `400`. Per-type media limits (such as 10 reference images or 5 reference videos) follow model specifications, with an overall cap of 24 media items per request.
+1. **Public `https` media URLs**: Input media must be supplied as public `https` URLs; `oss://` URIs, inline base64 strings, non-`https` URLs, and private network addresses return `400`. Per-type and aggregate media limits follow the target model specification (up to 70 reference items on HappyWan, 24 items on other families).
 2. **Unified task identifier**: `task_id` is an Amux AI task ID used across all retrieval endpoints.
 3. **Output URL retention**: Returned `video_url` links are hosted download URLs with a limited retention period — download any outputs requiring long-term storage promptly.
 

@@ -1,0 +1,70 @@
+---
+title: Create video
+description: 'Create an asynchronous video task with alibaba/happywan-prime in the Alibaba Model Studio schema for high-speed multimodal video generation, editing, and continuation.'
+updatedAt: '2026-12-09'
+section: Video
+group: Alibaba
+subgroup: HappyWan Prime
+order: 103
+method: POST
+openapi: 'models-happywan-prime.yaml#videoHappywanPrime'
+source:
+  locale: zh-Hans
+  hash: 'sha256:3147fd5e380cb1be'
+---
+
+Submit an asynchronous video generation task with `alibaba/happywan-prime` using the **Alibaba Model Studio nested schema** (`input.*` / `parameters.*`). Existing DashScope SDK clients can connect directly by pointing `base_url` at the gateway host.
+
+This model is the **high-speed tier** of the HappyWan family and accepts the exact same parameter schema as the standard tier, offering faster synthesis and a separate discounted per-second rate for input reference videos. See the [video synthesis protocol guide](/api-reference/models/create-video-synthesis) for a tier comparison.
+
+<Operation />
+
+## Asynchronous Execution and Retrieval
+
+This endpoint executes asynchronously, returning HTTP `200` (matching Alibaba Model Studio) and an Amux AI task ID in `output.task_id`. Because video generation typically takes several minutes, `Prefer: wait` (capped at 90 seconds) will generally return before completion; use polling or `webhook_url` callbacks instead.
+
+Query task status through either retrieval endpoint (both read the same task record):
+
+- [Retrieve video task (Alibaba Model Studio schema)](/api-reference/videos/happywan-prime-retrieve)
+- [Retrieve task (Amux Tasks unified schema)](/api-reference/videos/happywan-prime-task-retrieve) (includes `cost`)
+
+## Input Media Constraints
+
+Each item in `input.media` declares its role via `type`. Per-role count, format, and size limits are documented under `input.media[].type` in the parameter reference above.
+
+Requests violating any of the following rules return HTTP `400`:
+
+1. **Keyframes and reference media are mutually exclusive**: `first_frame` / `last_frame` cannot be combined with any `reference_*` item;
+2. **`last_frame` requires `first_frame`**: standalone `last_frame` without `first_frame` is not allowed;
+3. **`reference_audio` cannot be used alone**: pair with at least one `reference_image` or `reference_video`;
+4. **Count and duration limits**: at most 1 `first_frame` and 1 `last_frame`; up to 50 `reference_image`, 10 `reference_video`, and 10 `reference_audio` items, with at most 70 total reference items; total reference video duration and total reference audio duration must each be at most 45 seconds.
+
+All media URLs must be publicly accessible HTTPS URLs (`oss://` URIs and Base64 payloads are unsupported; non-HTTPS or private-network URLs return HTTP `400`).
+
+## Parameter Notes
+
+- **Provide `prompt`, `media`, or both**: First-frame image-to-video requests without text guidance may omit `prompt` entirely (do not pass an empty string). Prompts support Chinese and English up to 20,000 characters and can reference `media` items using labels such as "Image 1", "Video 1", and "Audio 1".
+- **`duration` domain**: Valid values are integers `4`–`45`, defaulting to `5` (out-of-range values return HTTP `400`). In video editing mode (`reference_task_type: "edit"`), output duration follows the input video (up to 45 seconds).
+- **`ratio` and `reference_task_type`**: Supports `adaptive`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, and `21:9` (default `16:9`); `edit` and `extend` require at least one `reference_video` and only accept `ratio: "adaptive"`.
+- **`audio` and frame rate**: Synchronized native audio is enabled by default and does not change the per-second rate. Output frame rate is fixed at 24fps.
+
+## Billing and Quota Reservation
+
+Video generation produces no tokens and meters output video and input reference video separately by **output resolution tier**:
+
+```
+cost = actual output video seconds × output rate + reference video input seconds × input rate (60% of output rate)
+```
+
+Keyframes, reference images, and reference audio are not billed separately.
+
+Quota is reserved at submission against the upper bound and settled against actual usage upon completion:
+
+- **Standard generation**: Reserves output seconds against the requested `duration` (default `5` seconds);
+- **Video editing (`edit`)**: Reserves output seconds against the **45-second** upper bound;
+- **Requests with reference video**: Additionally reserves up to **45 seconds** for input reference video, settling against actual seconds and releasing any unused balance;
+- **Failed, canceled, or timed-out tasks**: Not billed, and reserved quota is released in full. Current per-tier rates are listed in the [model catalog](/models).
+
+## Error Handling
+
+Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

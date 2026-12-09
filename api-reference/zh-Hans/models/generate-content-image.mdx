@@ -1,7 +1,7 @@
 ---
 title: Generate Content (图像)
 description: 通过 Google Gemini generateContent 协议生成与编辑图像，支持官方 SDK 直接调用。
-updatedAt: '2026-09-02'
+updatedAt: '2026-12-09'
 section: 模型端点
 group: Gemini 兼容
 order: 31
@@ -19,12 +19,12 @@ Gemini 图像生成模型与文本模型共用同一请求路径：`POST /v1beta
 
 生成图像时，必须将 `generationConfig.responseModalities` 设为 `["TEXT", "IMAGE"]`；未设置该字段时，接口仅返回文本内容。
 
-输出尺寸通过 `generationConfig.responseFormat.image` 配置：
+输出尺寸与扩展选项通过 `generationConfig.imageConfig`（亦兼容 `generationConfig.responseFormat.image`）配置：
 
 - **`aspectRatio`**：输出画面宽高比。
-- **`imageSize`**：输出分辨率档位，可选值为 `512`、`1K`、`2K`、`4K`（注意 `512` 不带单位后缀，其余三档须使用大写 `K`）。
+- **`imageSize`**：输出分辨率档位，协议并集覆盖 `512`、`1K`、`2K`、`4K`、`8K`（`512` 不带单位后缀，其余档位须使用大写 `K`）；部分新模型（如 [gemini-nano-banana-3](/api-reference/images/gemini-nano-banana-3-generate)）还支持直接传入 `<width>x<height>` 自定义像素串，以及 `background`、`imageOutputOptions`、`task`、`imageMetadata` 蒙版等增强字段。
 
-各模型支持的宽高比与分辨率档位有所不同，具体取值范围请参阅「图像」分组下对应的模型文档（例如 [gemini-3-pro-image](/api-reference/images/gemini-3-pro-image-generate)）。本端点原样转发请求体，传入目标模型不支持的档位将由上游直接返回 `400` 错误；若通过 [OpenAI 兼容图像端点](/api-reference/models/create-image)或 [Amux Tasks](/api-reference/models/create-task) 调用，超出模型支持范围的尺寸参数会被网关自动移除并记录于 `amux.notes`，随后按模型默认值执行。
+各模型支持的宽高比、分辨率档位与扩展字段有所不同，具体取值范围请参阅「图像」分组下对应的模型文档（例如 [gemini-nano-banana-3](/api-reference/images/gemini-nano-banana-3-generate) 或 [gemini-3-pro-image](/api-reference/images/gemini-3-pro-image-generate)）。超出目标模型支持范围的尺寸或扩展字段会被网关按参数矩阵收窄/移除并记录于 `amux.notes`，随后按模型默认值执行。
 
 ## 参考图与图像编辑
 
@@ -57,7 +57,7 @@ Gemini 图像生成模型与文本模型共用同一请求路径：`POST /v1beta
 
 部分 Gemini 图像模型支持传入 `tools: [{ "google_search": {} }]`，允许模型在生成图像前执行网页检索（不支持该能力的模型将由上游返回错误）。
 
-联网增强按实际触发的检索查询次数计费，单次请求可能执行多条检索查询，实际查询列表见响应中的 `candidates[].groundingMetadata.webSearchQueries`。
+联网增强按实际触发的唯一检索查询次数计费，单次请求可能执行多条检索查询，实际查询列表见响应中的 `candidates[].groundingMetadata.webSearchQueries` 与 `imageSearchQueries`。
 
 ## 其他兼容调用方式
 

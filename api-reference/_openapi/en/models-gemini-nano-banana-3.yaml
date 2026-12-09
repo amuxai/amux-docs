@@ -1,0 +1,472 @@
+# google/gemini-nano-banana-3 model-specific OpenAPI specification (English)
+#
+# Structure must remain identical to the matching file under ../zh-Hans/; only prose descriptions differ (enforced by CI).
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: Model-specific API specification for google/gemini-nano-banana-3. Shares endpoints with the protocol-level specification while documenting this model's exact verified capabilities and parameter domains.
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+    geminiKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+  schemas:
+    Task:
+      type: object
+      description: Asynchronous generation task object. Submission and retrieval endpoints return the same schema.
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: Unique task identifier used to poll task status and query request logs.
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            Current task status. `succeeded`, `failed`, `canceled`, and `expired` are terminal states and do not transition further.
+
+            `expired` indicates the task timed out before completion and its output is unavailable; failed and expired tasks are not billed and any reserved funds are released.
+        model:
+          type: string
+          description: Model identifier used to execute the task.
+        created_at:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the task was created.
+        output:
+          type: object
+          description: Task output payload, present only when `status` is `succeeded`.
+          properties:
+            images:
+              type: array
+              description: Generated output artifacts. Single-image calls return one item; `svg_layering` returns both `.svg` and `.png` preview artifacts, and prompt-driven layer decomposition returns multiple RGBA PNG layers.
+              items:
+                type: object
+                description: Single generated output artifact.
+                properties:
+                  index:
+                    type: integer
+                    description: Zero-based index of the artifact within this result set.
+                  url:
+                    type: string
+                    description: |
+                      Temporary URL to the generated artifact file. Download files promptly if long-term storage is required; expired URLs return 404.
+        usage:
+          type: object
+          description: Actual token usage, populated once the task reaches a terminal state.
+          properties:
+            input_tokens:
+              type: integer
+              description: Total input tokens, including prompt text and reference inputs.
+            output_tokens:
+              type: integer
+              description: Total output tokens, including generated image tokens and thinking tokens.
+            total_tokens:
+              type: integer
+              description: Sum of input and output tokens.
+        cost:
+          type: string
+          example: '0.0336'
+          description: Actual settled charge in USD. `0` for failed or expired tasks.
+        error:
+          type: object
+          description: Error details, present only when `status` is `failed`.
+          properties:
+            message:
+              type: string
+              description: Human-readable failure description.
+            code:
+              type: string
+              description: Machine-readable error code.
+    Error:
+      type: object
+      description: Protocol-native error payload compatible with standard SDK error handling.
+      properties:
+        error:
+          type: object
+          description: Error detail object.
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: Error category identifier.
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: Human-readable error message.
+
+paths:
+  '/v1beta/models/google/gemini-nano-banana-3:generateContent':
+    post:
+      operationId: createGeminiNanoBananaThree
+      x-amux-sdk: google
+      summary: Generate image
+      description: Generates, edits, upscales, or creates layered SVG outputs with `google/gemini-nano-banana-3` via Gemini's native `generateContent` endpoint. Supports up to `8K` resolution, custom `<width>x<height>` pixel dimensions, native RGBA transparent backgrounds, mask-guided editing (`imageMetadata`), `UPSCALE`, `SVG_LAYERING`, configurable reasoning (`MINIMAL`/`MEDIUM`/`HIGH`), and Google Web + Image Search grounding. Streaming is not supported on this endpoint.
+      security:
+        - geminiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents, generationConfig]
+              properties:
+                contents:
+                  type: array
+                  description: >-
+                    Conversation turns containing prompt text and reference inputs. Place text in `parts[].text`; pass reference media (images, video, or PDF) inline via `parts[].inline_data` or by URI via `parts[].file_data`. For `task: "UPSCALE"`, `text` may be omitted when passing source images. For mask-guided editing, tag parts with `imageMetadata.referenceType` (`BASE_IMAGE` and `MASK`).
+                  items:
+                    type: object
+                    description: Single conversation turn.
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                        description: >-
+                          Turn author: `user` for caller input, `model` for prior model responses. Optional for single-turn requests.
+                      parts:
+                        type: array
+                        description: >-
+                          Ordered content parts for this turn. Text and reference media may be interleaved within a single turn.
+                        items:
+                          type: object
+                          description: Single content part; specify `text`, `inline_data`, or `file_data`, optionally accompanied by `imageMetadata`.
+                          properties:
+                            text:
+                              type: string
+                              description: >-
+                                Text prompt segment. Optional for `task: "UPSCALE"`.
+                            inline_data:
+                              type: object
+                              description: >-
+                                Inline reference media (image, video, or PDF). Total inline payload per request must not exceed 100 MB, and each PDF must not exceed 50 MB; use `file_data` for larger files.
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: image/png
+                                  description: Media MIME type, such as `image/png`, `image/jpeg`, `video/mp4`, or `application/pdf`.
+                                data:
+                                  type: string
+                                  description: >-
+                                    Raw file bytes encoded as Base64 without a `data:...;base64,` Data URL prefix.
+                            file_data:
+                              type: object
+                              description: >-
+                                Reference media supplied via URI and fetched upstream; recommended for larger assets.
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: video/mp4
+                                  description: Media MIME type, formatted identically to `inline_data.mime_type`.
+                                file_uri:
+                                  type: string
+                                  example: https://example.com/clip.mp4
+                                  description: >-
+                                    Files API URI or publicly reachable HTTPS URL (up to 15 MB per file). Upstream returns an error if the URI cannot be fetched.
+                            imageMetadata:
+                              type: object
+                              description: >-
+                                Optional role annotation for mask-guided editing on image parts.
+                              properties:
+                                referenceType:
+                                  type: string
+                                  enum: [BASE_IMAGE, MASK]
+                                  description: >-
+                                    Identifies whether the image part is the source canvas (`BASE_IMAGE`) or the binary edit mask (`MASK`, white = editable region, black = preserved).
+                generationConfig:
+                  type: object
+                  required: [responseModalities]
+                  description: >-
+                    Generation configuration. Image output is governed by `responseModalities`, `imageConfig`, and optional `thinkingConfig`.
+                  properties:
+                    responseModalities:
+                      type: array
+                      items: { type: string, enum: [TEXT, IMAGE] }
+                      description: >-
+                        Output modalities. Include `IMAGE` (typically `["TEXT", "IMAGE"]`) to enable image generation.
+                      example: [TEXT, IMAGE]
+                    imageConfig:
+                      type: object
+                      description: Output image specification, format, background, task mode, and safety policy controls.
+                      properties:
+                        aspectRatio:
+                          type: string
+                          enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                          description: >-
+                            Output aspect ratio across the 14 supported values. Unsupported values (such as `9:21`) are ignored, recorded in `amux.notes`, and replaced by the model default.
+                          example: '1:1'
+                        imageSize:
+                          type: string
+                          description: >-
+                            Output resolution tier (`1K`, `2K`, `4K`, `8K`, default `1K`) or exact pixel dimensions formatted as `<width>x<height>` (for example `1280x768`). `512` is not supported. `UPSCALE` requires `2K`, `4K`, or `8K` (max 4x scale factor); `SVG_LAYERING` supports up to `2K`.
+                          example: '1K'
+                        background:
+                          type: string
+                          enum: [AUTO, OPAQUE, TRANSPARENT]
+                          description: >-
+                            Background transparency mode. `TRANSPARENT` produces an 8-bit RGBA PNG (`image/png`) with a native alpha channel and cannot be combined with `image/jpeg`.
+                          example: AUTO
+                        task:
+                          type: string
+                          enum: [UPSCALE, SVG_LAYERING]
+                          description: >-
+                            Specialized task mode. Omit for standard generation/editing. `UPSCALE` enlarges input images to `2K`/`4K`/`8K` (max 4x scale, prompt optional). `SVG_LAYERING` outputs an editable `image/svg+xml` document plus an `image/png` preview (max `2K`).
+                        imageOutputOptions:
+                          type: object
+                          description: >-
+                            Output encoding options. Default output format is `image/jpeg` (switches automatically to `image/png` when `background: "TRANSPARENT"`).
+                          properties:
+                            mimeType:
+                              type: string
+                              enum: [image/jpeg, image/png]
+                              description: Output MIME type. Only `image/jpeg` and `image/png` are supported (`image/webp` is rejected upstream).
+                              example: image/jpeg
+                            compressionQuality:
+                              type: integer
+                              minimum: 0
+                              maximum: 100
+                              description: JPEG compression quality (`0`–`100`).
+                              example: 85
+                        personGeneration:
+                          type: string
+                          enum: [ALLOW_NONE, ALLOW_ADULT, ALLOW_ALL]
+                          description: >-
+                            Controls whether people may appear in generated images (`ALLOW_NONE`, `ALLOW_ADULT`, or `ALLOW_ALL`). Forwarded natively on this endpoint.
+                        prominentPeople:
+                          type: string
+                          enum: [ALLOW_PROMINENT_PEOPLE, BLOCK_PROMINENT_PEOPLE]
+                          description: >-
+                            Controls depiction of prominent public figures. Forwarded natively on this endpoint.
+                    thinkingConfig:
+                      type: object
+                      description: Internal pre-render reasoning configuration.
+                      properties:
+                        thinkingLevel:
+                          type: string
+                          enum: [MINIMAL, MEDIUM, HIGH]
+                          description: >-
+                            Reasoning depth before image rendering. Supported values are `MINIMAL`, `MEDIUM` (default), and `HIGH`; `LOW` is not supported by this model.
+                          example: MEDIUM
+                        includeThoughts:
+                          type: boolean
+                          description: >-
+                            When `true`, returns intermediate reasoning text parts marked with `thought: true`.
+                tools:
+                  type: array
+                  description: >-
+                    Grounding tool configuration. Pass `[{ "googleSearch": { "searchTypes": { "webSearch": {}, "imageSearch": {} } } }]` (or `[{ "google_search": {} }]`) to enable Google Web and Image Search grounding. Billed per unique query across `webSearchQueries` and `imageSearchQueries`.
+                  items: { type: object }
+      responses:
+        '200':
+          description: Generation succeeded. Output images, SVGs, and optional commentary are interleaved in `candidates[].content.parts`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    description: Candidate responses; this endpoint returns a single candidate per request.
+                    items:
+                      type: object
+                      description: Single candidate response.
+                      properties:
+                        content:
+                          type: object
+                          description: Candidate content payload.
+                          properties:
+                            parts:
+                              type: array
+                              description: >-
+                                Ordered output parts containing generated images (`image/jpeg`, `image/png`), layered SVG (`image/svg+xml`), and optional text or thought parts.
+                              items:
+                                type: object
+                                description: Single output part (`text` for commentary/thoughts, `inlineData` for image or SVG bytes).
+                                properties:
+                                  text:
+                                    type: string
+                                    description: Text commentary or thought text returned by the model.
+                                  thought:
+                                    type: boolean
+                                    description: Indicates whether this part is an intermediate reasoning trace.
+                                  inlineData:
+                                    type: object
+                                    description: Inline generated image or SVG payload.
+                                    properties:
+                                      mimeType:
+                                        type: string
+                                        example: image/jpeg
+                                        description: MIME type (`image/jpeg`, `image/png`, or `image/svg+xml`).
+                                      data:
+                                        type: string
+                                        description: Base64-encoded artifact bytes without a `data:` prefix.
+                  usageMetadata:
+                    type: object
+                    description: Token consumption breakdown for this call, used to calculate billing.
+                    properties:
+                      promptTokenCount:
+                        type: integer
+                        description: Total input tokens, including text prompts and reference inputs (omitted / 0 for prompt-less `UPSCALE`).
+                      candidatesTokenCount:
+                        type: integer
+                        description: >-
+                          Total non-thinking output tokens, including generated image tokens. See `candidatesTokensDetails` for per-modality counts.
+                      thoughtsTokenCount:
+                        type: integer
+                        description: Reasoning tokens billed at the text output rate.
+                      totalTokenCount:
+                        type: integer
+                        description: Sum of input, output, and thinking tokens.
+                      promptTokensDetails:
+                        type: array
+                        description: Input token breakdown by modality (`TEXT`, `IMAGE`).
+                        items:
+                          type: object
+                          description: Token count entry for a single modality.
+                          properties:
+                            modality:
+                              type: string
+                              example: TEXT
+                              description: Modality identifier (`TEXT` or `IMAGE`).
+                            tokenCount:
+                              type: integer
+                              description: Token count for the modality.
+                      candidatesTokensDetails:
+                        type: array
+                        description: >-
+                          Output token breakdown by modality (`TEXT`, `IMAGE`). Image output tokens (`1K`=1,120, `2K`=1,680, `4K`=3,780, `8K`=11,340 per image/layer) and text output tokens are billed separately.
+                        items:
+                          type: object
+                          description: Token count entry for a single modality.
+                          properties:
+                            modality:
+                              type: string
+                              example: IMAGE
+                              description: Modality identifier (`TEXT` or `IMAGE`).
+                            tokenCount:
+                              type: integer
+                              description: Token count for the modality.
+
+  /v1/tasks:
+    post:
+      operationId: taskGeminiNanoBananaThree
+      summary: Create async task
+      description: |
+        Submits an asynchronous image generation, editing, upscaling, or SVG layering task for `google/gemini-nano-banana-3`. Returns a task `id` immediately while execution runs in the background—recommended for `4K`/`8K` renders, high reasoning depth, and `svg_layering`.
+
+        **Unified endpoint for generation, editing, mask inpainting, and upscaling**: omit `image` for text-to-image, supply `image` for editing or `image_task: "upscale"` (prompt optional), and include `mask` for mask-guided inpainting.
+
+        The schema below shows the `multipart/form-data` superset; requests without file uploads may send the same fields as `application/json`.
+
+        For task lifecycle states, webhook signature verification, and idempotency keys, see [Create task](/api-reference/models/create-task).
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model:
+                  type: string
+                  description: Model identifier.
+                  example: google/gemini-nano-banana-3
+                prompt:
+                  type: string
+                  description: >-
+                    Text prompt for generation, editing, or SVG layering. Optional only when `image_task` is `"upscale"` with uploaded `image` files.
+                image:
+                  type: array
+                  description: |
+                    Optional reference image files (maximum 25 MB each, up to 14 files). Required when `image_task` is `"upscale"` or when supplying `mask`.
+
+                    Both `image` and `image[]` field names are accepted.
+                  items: { type: string, format: binary }
+                mask:
+                  type: string
+                  format: binary
+                  description: Optional binary mask PNG for mask-guided editing (requires at least one `image`). White regions are edited; black regions are preserved.
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                  description: Output aspect ratio across the 14 supported values.
+                image_size:
+                  type: string
+                  description: >-
+                    Output resolution tier (`1K`, `2K`, `4K`, `8K`, default `1K`) or exact pixel dimensions `<width>x<height>` (for example `1280x768`). `upscale` requires `2K`/`4K`/`8K`; `svg_layering` supports up to `2K`.
+                  example: '1K'
+                size:
+                  type: string
+                  example: 1280x768
+                  description: >-
+                    Exact pixel dimension string (`<width>x<height>`) forwarded directly to Nano Banana 3 when `aspect_ratio` and `image_size` are omitted.
+                background:
+                  type: string
+                  enum: [auto, opaque, transparent]
+                  description: >-
+                    Background mode (`auto` default, `opaque`, or `transparent` for native RGBA PNG). `transparent` cannot be combined with `output_format: "jpeg"`.
+                output_format:
+                  type: string
+                  enum: [jpeg, png]
+                  description: Output file format (`jpeg` default, `png` for lossless / alpha transparency).
+                output_compression:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: JPEG compression quality (`0`–`100`).
+                image_task:
+                  type: string
+                  enum: [upscale, svg_layering]
+                  description: >-
+                    Specialized task mode: `upscale` (requires `image` and `image_size` in `2K`/`4K`/`8K`, max 4x scale, prompt optional) or `svg_layering` (max `2K`, outputs `.svg` and `.png` preview).
+                thinking_level:
+                  type: string
+                  enum: [minimal, medium, high]
+                  description: Internal reasoning depth before rendering (`minimal`, `medium` default, `high`).
+                web_search:
+                  type: boolean
+                  description: Enable Google Search grounding (billed per unique search query).
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    Public HTTPS endpoint to receive the task completion callback (`{event, sent_at, task}` envelope signed with `Amux-Signature` and retried with exponential backoff), identical to `POST /v1/tasks`.
+
+                    Must be a publicly routable HTTPS URL (private and loopback addresses are rejected); validated at submission time.
+      responses:
+        '202':
+          description: |
+            Task accepted and upper-bound funds reserved. Poll or await webhook delivery using the returned `id`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            Invalid request parameters (such as `background: "transparent"` with `output_format: "jpeg"`, `thinking_level: "low"`, `upscale` without `image` or at `1K`, or `svg_layering` above `2K`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: Insufficient available workspace balance to cover the upper-bound reservation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Concurrent task limit reached; retry after the interval indicated in `Retry-After`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

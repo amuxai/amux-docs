@@ -1,0 +1,43 @@
+---
+title: Retrieve video task
+description: 'Retrieve alibaba/happywan-prime video task status, output URL, and video usage in the Alibaba Model Studio schema.'
+updatedAt: '2026-12-09'
+section: Video
+group: Alibaba
+subgroup: HappyWan Prime
+order: 104
+method: GET
+openapi: 'models-happywan-prime.yaml#videoTaskHappywanPrime'
+source:
+  locale: zh-Hans
+  hash: 'sha256:1f8162a642a0548f'
+---
+
+Query the status, artifact URL, and video metering for an `alibaba/happywan-prime` task in the **Alibaba Model Studio native schema**, compatible with default DashScope SDK polling paths.
+
+<Operation />
+
+## Task Status and Billing
+
+Both in-progress and completed tasks return HTTP `200`; inspect `output.task_status` to determine execution state:
+
+| `task_status` | Meaning | Billing |
+|---|---|---|
+| `PENDING` | Queued | Quota reservation held |
+| `RUNNING` | Generating | Quota reservation held |
+| `SUCCEEDED` | Completed; video URL in `output.video_url` | Settled against actual usage |
+| `FAILED` | Failed | Not billed; reservation released |
+| `CANCELED` | Canceled | Not billed; reservation released |
+| `UNKNOWN` | Reserved protocol enum value | See note below |
+
+Task records persist permanently on the gateway and always return their actual terminal state rather than expiring to `UNKNOWN` after 24 hours.
+
+## Polling Interval and Timeouts
+
+Video generation latency depends on resolution, duration, and queue depth. Wait 20 seconds after submission before starting to poll, poll every 10–15 seconds, and configure a generous overall client timeout for longer or 1080P videos.
+
+## Output URLs and Usage Fields
+
+- **Video download URL**: `output.video_url` is an MP4 download link with a limited retention period; download promptly for long-term storage.
+- **Usage and cost reconciliation**: `SUCCEEDED` responses include top-level `usage` (`output_video_duration`, `input_video_duration`, `duration`, `SR`, etc.). Call the [unified task retrieval endpoint](/api-reference/videos/happywan-prime-task-retrieve) to retrieve settled USD `cost`.
+- **404 responses**: Non-existent task IDs or tasks belonging to another workspace return HTTP `404`.

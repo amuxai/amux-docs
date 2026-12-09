@@ -1,0 +1,64 @@
+---
+title: Create task
+description: 'Submit an asynchronous alibaba/happywan-prime video generation task via the unified /v1/tasks endpoint (flat JSON schema).'
+updatedAt: '2026-12-09'
+section: Video
+group: Alibaba
+subgroup: HappyWan Prime
+order: 105
+method: POST
+openapi: 'models-happywan-prime.yaml#taskHappywanPrime'
+source:
+  locale: zh-Hans
+  hash: 'sha256:881b7afcd090b992'
+---
+
+Submit an asynchronous `alibaba/happywan-prime` video generation task through the unified `POST /v1/tasks` endpoint, receiving a task `id` immediately upon acceptance.
+
+This model is the **high-speed tier** of the HappyWan family and accepts the exact same parameter schema as the standard tier; see the [video synthesis protocol guide](/api-reference/models/create-video-synthesis) for a tier comparison.
+
+<Operation />
+
+## Schema Comparison with Alibaba Model Studio
+
+This endpoint shares identical routing, billing, quota reservation, and rate limiting with the [Alibaba Model Studio endpoint](/api-reference/videos/happywan-prime-create), differing only in request field layout:
+
+| Aspect | [Alibaba Model Studio endpoint](/api-reference/videos/happywan-prime-create) | Unified endpoint (`/v1/tasks`) |
+|---|---|---|
+| Request layout | Nested (`input.prompt` / `parameters.duration`) | **Flat top-level fields** (`prompt` / `duration`) |
+| Aspect ratio field | `ratio` | **`aspect_ratio`** |
+| Reference task type | `reference_task_type` | **`omni_reference_task_type`** (`reference_task_type` also accepted) |
+
+Use `aspect_ratio` on `/v1/tasks` (passing `ratio` has no effect). This endpoint is recommended when integrating multiple video providers behind one shared submission and polling client.
+
+## Input Media Constraints
+
+Each item in `media` declares its role via `type`. Per-role limits, formats, and size constraints are documented under `media[].type` above. Violations return HTTP `400`:
+
+1. **Keyframes and reference media are mutually exclusive**: `first_frame` / `last_frame` cannot be combined with any `reference_*` item;
+2. **`last_frame` requires `first_frame`**: standalone `last_frame` without `first_frame` is not allowed;
+3. **`reference_audio` cannot be used alone**: pair with at least one `reference_image` or `reference_video`;
+4. **Count and duration limits**: up to 50 `reference_image`, 10 `reference_video`, and 10 `reference_audio` items, with at most 70 total reference items; total reference video duration and total reference audio duration must each be at most 45 seconds.
+
+All media URLs must be publicly accessible HTTPS URLs (`oss://` URIs and Base64 payloads are unsupported).
+
+## Parameter Notes
+
+- **Provide `prompt`, `media`, or both**: First-frame image-to-video requests without text guidance may omit `prompt`; prompts support Chinese and English up to 20,000 characters.
+- **`duration` domain**: Valid values are integers `4`–`45`, defaulting to `5`; in video editing mode (`edit`), output duration follows the input video (up to 45 seconds).
+- **`omni_reference_task_type`**: Accepts `auto`, `reference`, `edit`, or `extend` (default `auto`; `reference_task_type` is also accepted as an alias). `edit` and `extend` require at least one `reference_video` and `aspect_ratio: "adaptive"`.
+- **`audio` and frame rate**: Toggling audio does not change the per-second rate. Output frame rate is fixed at 24fps.
+
+## Billing and Quota Reservation
+
+Video tasks are billed by **output resolution tier rate**: output video is billed at the output rate, while input reference video is billed separately at 60% of the matching resolution output rate. Keyframes, reference images, and reference audio are not billed separately.
+
+Quota is reserved against the upper bound at submission (requested `duration` or default `5` seconds for standard generation, `45` seconds for `edit`, plus up to `45` input seconds when `reference_video` is provided) and settled against actual usage upon completion, releasing any unused balance. Failed and timed-out tasks are not billed. Current rates are listed in the [model catalog](/models).
+
+## Webhooks, Idempotency Keys, and `Prefer: wait`
+
+See [Create task](/api-reference/models/create-task) for `webhook_url` payload schemas, `Amux-Signature` verification, idempotency keys, and `Prefer: wait`. `webhook_url` must be a publicly accessible HTTPS URL and is validated synchronously at submission.
+
+## Error Handling
+
+Error `type` codes and retry semantics are documented in [Errors and retries](/api-reference/errors).

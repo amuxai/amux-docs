@@ -1,0 +1,472 @@
+# google/gemini-nano-banana-3 模型专属 OpenAPI 规范（简体中文）
+#
+# 与 ../en/ 下同名文件保持严格结构一致，仅描述文案不同（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: google/gemini-nano-banana-3 模型专属接口规范，路径与协议级端点一致，完整记录该模型实测验证的能力与参数取值域。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+    geminiKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+  schemas:
+    Task:
+      type: object
+      description: 异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: 任务唯一标识符，用于查询任务结果及检索请求日志。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务当前状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且结果不可取回；失败与过期任务不计费，预留额度自动释放。
+        model:
+          type: string
+          description: 执行本次任务的模型标识。
+        created_at:
+          type: string
+          format: date-time
+          description: 任务提交时间（ISO 8601）。
+        output:
+          type: object
+          description: 任务输出结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: 生成产物列表。常规调用返回单张图像；`svg_layering` 会同时返回 `.svg` 源码与 `.png` 预览；Prompt 驱动的图层拆解会返回多张 RGBA PNG 图层。
+              items:
+                type: object
+                description: 单个生成产物信息。
+                properties:
+                  index:
+                    type: integer
+                    description: 产物在本次结果中的序号，从 0 开始。
+                  url:
+                    type: string
+                    description: |
+                      产物文件访问地址。链接具有时效性，如需长期保存请及时下载；过期后返回 404。
+        usage:
+          type: object
+          description: 实际 token 用量，仅在任务进入终态后返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: 输入 token 总数，包含提示词与参考素材。
+            output_tokens:
+              type: integer
+              description: 输出 token 总数，包含输出图像 token 与思考 token。
+            total_tokens:
+              type: integer
+              description: 输入与输出 token 总数之和。
+        cost:
+          type: string
+          example: '0.0336'
+          description: 本次任务实际结算金额（美元）。失败或过期任务为 `0`。
+        error:
+          type: object
+          description: 错误详情，仅在 `status` 为 `failed` 时返回。
+          properties:
+            message:
+              type: string
+              description: 可读的错误原因说明。
+            code:
+              type: string
+              description: 错误类型代码。
+    Error:
+      type: object
+      description: 协议原生格式的错误响应体，官方 SDK 可直接解析。
+      properties:
+        error:
+          type: object
+          description: 错误详情对象。
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: 错误分类标识。
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: 可读的错误描述信息。
+
+paths:
+  '/v1beta/models/google/gemini-nano-banana-3:generateContent':
+    post:
+      operationId: createGeminiNanoBananaThree
+      x-amux-sdk: google
+      summary: 生成图像
+      description: 通过 Gemini 原生 `generateContent` 端点调用 `google/gemini-nano-banana-3` 执行图像生成、编辑、无损放大或可编辑分层 SVG 生成。支持最高 `8K` 分辨率、自定义 `<width>x<height>` 像素尺寸、原生 RGBA 透明背景、`imageMetadata` 蒙版局部重绘、`UPSCALE`、`SVG_LAYERING`、三档推理深度（`MINIMAL`/`MEDIUM`/`HIGH`）及 Google 网页+图片检索增强。本端点不支持流式传输。
+      security:
+        - geminiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents, generationConfig]
+              properties:
+                contents:
+                  type: array
+                  description: >-
+                    输入内容列表（包含文本提示词与参考素材）。文本置于 `parts[].text`；参考素材（图像、视频或 PDF）可通过 `parts[].inline_data` 内联传入，或通过 `parts[].file_data` 以链接方式提供。`task: "UPSCALE"` 模式下可省略文本片段；蒙版局部重绘时通过 `imageMetadata.referenceType` 标注 `BASE_IMAGE` 与 `MASK`。
+                  items:
+                    type: object
+                    description: 单轮对话消息。
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, model]
+                        description: >-
+                          消息角色：`user` 表示调用方输入，`model` 表示模型历史回复。单轮请求可省略。
+                      parts:
+                        type: array
+                        description: >-
+                          当前轮次的内容片段列表，按数组顺序依次生效；文本与参考素材可在同一轮次中混排。
+                        items:
+                          type: object
+                          description: 单个内容片段，可填 `text`、`inline_data` 或 `file_data`，图像片段可附加 `imageMetadata`。
+                          properties:
+                            text:
+                              type: string
+                              description: >-
+                                文本提示片段。`task: "UPSCALE"` 模式下可省略。
+                            inline_data:
+                              type: object
+                              description: >-
+                                内联参考素材（支持图像、视频或 PDF）。单次请求内联载荷合计不超过 100 MB，单个 PDF 文件不超过 50 MB；更大文件请改用 `file_data`。
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: image/png
+                                  description: 素材的 MIME 类型，例如 `image/png`、`image/jpeg`、`video/mp4`、`application/pdf`。
+                                data:
+                                  type: string
+                                  description: >-
+                                    原始字节的 Base64 编码字符串，不得包含 `data:image/png;base64,` 等 Data URL 前缀。
+                            file_data:
+                              type: object
+                              description: >-
+                                通过外部 URI 提供的参考素材，由上游拉取解析，适用于体积较大的文件。
+                              properties:
+                                mime_type:
+                                  type: string
+                                  example: video/mp4
+                                  description: 素材的 MIME 类型，格式要求同 `inline_data.mime_type`。
+                                file_uri:
+                                  type: string
+                                  example: https://example.com/clip.mp4
+                                  description: >-
+                                    Files API 资源 URI 或公网可访问的 HTTPS 链接（单文件上限 15 MB）。文件不可达时由上游返回错误。
+                            imageMetadata:
+                              type: object
+                              description: >-
+                                蒙版局部重绘时的图像角色标注。
+                              properties:
+                                referenceType:
+                                  type: string
+                                  enum: [BASE_IMAGE, MASK]
+                                  description: >-
+                                    标识该图像是底图（`BASE_IMAGE`）还是二值编辑蒙版（`MASK`，白色为重绘区，黑色为保留区）。
+                generationConfig:
+                  type: object
+                  required: [responseModalities]
+                  description: >-
+                    生成配置项。图像输出由 `responseModalities`、`imageConfig` 与可选 `thinkingConfig` 共同控制。
+                  properties:
+                    responseModalities:
+                      type: array
+                      items: { type: string, enum: [TEXT, IMAGE] }
+                      description: >-
+                        输出模态列表，生成图像时须包含 `IMAGE`（通常设为 `["TEXT", "IMAGE"]`）。
+                      example: [TEXT, IMAGE]
+                    imageConfig:
+                      type: object
+                      description: 输出图像尺寸、编码格式、透明背景、专用任务模式与人物策略配置。
+                      properties:
+                        aspectRatio:
+                          type: string
+                          enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                          description: >-
+                            画面宽高比，支持枚举列出的 14 种比例。超出支持范围的值（如 `9:21`）将被忽略并记录于 `amux.notes`，随后回退至模型默认值。
+                          example: '1:1'
+                        imageSize:
+                          type: string
+                          description: >-
+                            输出分辨率档位（`1K`、`2K`、`4K`、`8K`，默认 `1K`）或精确像素串 `<width>x<height>`（例如 `1280x768`）。不支持 `512` 档。`UPSCALE` 仅支持 `2K`/`4K`/`8K`（最大放大倍率 4×）；`SVG_LAYERING` 最高支持 `2K`。
+                          example: '1K'
+                        background:
+                          type: string
+                          enum: [AUTO, OPAQUE, TRANSPARENT]
+                          description: >-
+                            背景透明度控制。设为 `TRANSPARENT` 时输出带原生 Alpha 通道的 8-bit RGBA PNG（`image/png`），不可与 `image/jpeg` 同时指定。
+                          example: AUTO
+                        task:
+                          type: string
+                          enum: [UPSCALE, SVG_LAYERING]
+                          description: >-
+                            专用任务模式。常规生成/编辑请省略。`UPSCALE` 将输入图放大至 `2K`/`4K`/`8K`（最大 4×，可省提示词）；`SVG_LAYERING` 生成可编辑分层 `image/svg+xml` 及 `image/png` 预览（最高 `2K`）。
+                        imageOutputOptions:
+                          type: object
+                          description: >-
+                            输出编码选项。默认输出 `image/jpeg`（启用 `background: "TRANSPARENT"` 时自动切换为 `image/png`）。
+                          properties:
+                            mimeType:
+                              type: string
+                              enum: [image/jpeg, image/png]
+                              description: 输出 MIME 类型，仅支持 `image/jpeg` 与 `image/png`（`image/webp` 会被上游拒绝）。
+                              example: image/jpeg
+                            compressionQuality:
+                              type: integer
+                              minimum: 0
+                              maximum: 100
+                              description: JPEG 压缩质量（`0`–`100`）。
+                              example: 85
+                        personGeneration:
+                          type: string
+                          enum: [ALLOW_NONE, ALLOW_ADULT, ALLOW_ALL]
+                          description: >-
+                            控制是否允许生成人物（`ALLOW_NONE`、`ALLOW_ADULT` 或 `ALLOW_ALL`）。原生端点原样透传。
+                        prominentPeople:
+                          type: string
+                          enum: [ALLOW_PROMINENT_PEOPLE, BLOCK_PROMINENT_PEOPLE]
+                          description: >-
+                            控制是否允许生成知名公众人物。原生端点原样透传。
+                    thinkingConfig:
+                      type: object
+                      description: 出图前内部推理配置。
+                      properties:
+                        thinkingLevel:
+                          type: string
+                          enum: [MINIMAL, MEDIUM, HIGH]
+                          description: >-
+                            出图前思考深度，仅支持 `MINIMAL`、`MEDIUM`（默认）与 `HIGH`；本模型不支持 `LOW`。
+                          example: MEDIUM
+                        includeThoughts:
+                          type: boolean
+                          description: >-
+                            设为 `true` 时在响应中返回带 `thought: true` 标记的思考文本片段。
+                tools:
+                  type: array
+                  description: >-
+                    检索增强工具配置。传入 `[{ "googleSearch": { "searchTypes": { "webSearch": {}, "imageSearch": {} } } }]`（或 `[{ "google_search": {} }]`）启用 Google 网页与图片检索。按 `webSearchQueries` 与 `imageSearchQueries` 去重后的唯一查询总次数计费。
+                  items: { type: object }
+      responses:
+        '200':
+          description: 生成成功。输出图像、SVG 与可选文本在 `candidates[].content.parts` 中交错排列。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    description: 候选结果列表；当前端点单次返回单个候选结果。
+                    items:
+                      type: object
+                      description: 单个候选结果。
+                      properties:
+                        content:
+                          type: object
+                          description: 候选输出内容。
+                          properties:
+                            parts:
+                              type: array
+                              description: >-
+                                输出片段列表，可包含图像（`image/jpeg`、`image/png`）、分层 SVG（`image/svg+xml`）及可选文本或思考片段。
+                              items:
+                                type: object
+                                description: 单个输出片段：`text` 为文本或思考内容，`inlineData` 为图像或 SVG 字节。
+                                properties:
+                                  text:
+                                    type: string
+                                    description: 模型输出的文本说明或思考内容。
+                                  thought:
+                                    type: boolean
+                                    description: 标识该片段是否为中间思考过程。
+                                  inlineData:
+                                    type: object
+                                    description: 内联返回的图像或 SVG 数据。
+                                    properties:
+                                      mimeType:
+                                        type: string
+                                        example: image/jpeg
+                                        description: 产物 MIME 类型（`image/jpeg`、`image/png` 或 `image/svg+xml`）。
+                                      data:
+                                        type: string
+                                        description: Base64 编码字节串（不含 `data:` 前缀）。
+                  usageMetadata:
+                    type: object
+                    description: 本次调用的 token 用量明细，作为计费结算依据。
+                    properties:
+                      promptTokenCount:
+                        type: integer
+                        description: 输入 token 总数，包含文本提示词与参考素材（无提示词 `UPSCALE` 时省略或为 0）。
+                      candidatesTokenCount:
+                        type: integer
+                        description: >-
+                          非思考输出 token 总数（含图像输出 token）。按模态拆分的明细见 `candidatesTokensDetails`。
+                      thoughtsTokenCount:
+                        type: integer
+                        description: 思考过程消耗的 token，按文本输出单价计费。
+                      totalTokenCount:
+                        type: integer
+                        description: 输入、输出与思考 token 总数之和。
+                      promptTokensDetails:
+                        type: array
+                        description: 按模态拆分的输入 token 明细（`TEXT`、`IMAGE`）。
+                        items:
+                          type: object
+                          description: 单一模态的 token 统计项。
+                          properties:
+                            modality:
+                              type: string
+                              example: TEXT
+                              description: 模态标识（`TEXT` 或 `IMAGE`）。
+                            tokenCount:
+                              type: integer
+                              description: 对应模态的 token 数量。
+                      candidatesTokensDetails:
+                        type: array
+                        description: >-
+                          按模态拆分的输出 token 明细（`TEXT`、`IMAGE`）。图像输出 token（`1K`=1,120、`2K`=1,680、`4K`=3,780、`8K`=11,340 每张/每层）与文本输出 token 分项计费。
+                        items:
+                          type: object
+                          description: 单一模态的 token 统计项。
+                          properties:
+                            modality:
+                              type: string
+                              example: IMAGE
+                              description: 模态标识（`TEXT` 或 `IMAGE`）。
+                            tokenCount:
+                              type: integer
+                              description: 对应模态的 token 数量。
+
+  /v1/tasks:
+    post:
+      operationId: taskGeminiNanoBananaThree
+      summary: 创建异步图像任务
+      description: |
+        使用 `google/gemini-nano-banana-3` 提交异步图像生成、编辑、放大或分层 SVG 任务，请求立即返回任务 `id` 并在后台执行——推荐用于 `4K`/`8K` 高分辨率出图、高思考深度及 `svg_layering` 场景。
+
+        **统一端点覆盖生成、编辑、蒙版重绘与高清放大**：不传 `image` 时执行文生图；传入 `image` 可执行参考编辑或 `image_task: "upscale"`（可省 `prompt`）；附加 `mask` 可执行蒙版局部重绘。
+
+        下表展示完整的 `multipart/form-data` 参数结构；不上传文件时，也可使用 `application/json` 提交相同字段。
+
+        关于任务状态流转、Webhook 签名验签与幂等控制，请参阅[创建任务](/api-reference/models/create-task)。
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model:
+                  type: string
+                  description: 模型 ID。
+                  example: google/gemini-nano-banana-3
+                prompt:
+                  type: string
+                  description: >-
+                    生成、编辑或 SVG 分层提示词。仅在 `image_task` 为 `"upscale"` 且已上传 `image` 时可省略。
+                image:
+                  type: array
+                  description: |
+                    可选参考图像文件列表（单张上限 25 MB，最多 14 张）。启用 `image_task: "upscale"` 或携带 `mask` 时必传。
+
+                    字段名同时兼容 `image` 与 `image[]`。
+                  items: { type: string, format: binary }
+                mask:
+                  type: string
+                  format: binary
+                  description: 可选蒙版局部重绘二值 PNG 文件（须同时提供 `image`）。白色为重绘区，黑色为保留区。
+                aspect_ratio:
+                  type: string
+                  enum: ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
+                  description: 画面宽高比，支持 14 种比例。
+                image_size:
+                  type: string
+                  description: >-
+                    输出分辨率档位（`1K`、`2K`、`4K`、`8K`，默认 `1K`）或精确像素串 `<width>x<height>`（例如 `1280x768`）。`upscale` 仅支持 `2K`/`4K`/`8K`；`svg_layering` 最高支持 `2K`。
+                  example: '1K'
+                size:
+                  type: string
+                  example: 1280x768
+                  description: >-
+                    精确像素尺寸串（`<width>x<height>`）。未显式传 `aspect_ratio` 与 `image_size` 时，Nano Banana 3 直接按该像素尺寸出图。
+                background:
+                  type: string
+                  enum: [auto, opaque, transparent]
+                  description: >-
+                    背景模式（默认 `auto`，可选 `opaque` 或 `transparent` 生成原生 RGBA PNG）。`transparent` 不可与 `output_format: "jpeg"` 同时使用。
+                output_format:
+                  type: string
+                  enum: [jpeg, png]
+                  description: 输出图像格式（默认 `jpeg`，需要无损或透明通道请选 `png`）。
+                output_compression:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: JPEG 压缩质量（`0`–`100`）。
+                image_task:
+                  type: string
+                  enum: [upscale, svg_layering]
+                  description: >-
+                    专用任务模式：`upscale`（须带 `image` 且目标为 `2K`/`4K`/`8K`，最大放大 4×，可省 `prompt`）或 `svg_layering`（最高 `2K`，同步返回 `.svg` 与 `.png` 预览）。
+                thinking_level:
+                  type: string
+                  enum: [minimal, medium, high]
+                  description: 出图前推理深度（`minimal`、默认 `medium`、`high`）。
+                web_search:
+                  type: boolean
+                  description: 是否开启 Google 检索增强（按唯一查询次数计费）。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后接收结果推送的回调地址，请求载荷与 `POST /v1/tasks` 标准回调一致（`{event, sent_at, task}` 信封、`Amux-Signature` 签名头及指数退避重试）。
+
+                    仅支持公网 HTTPS 地址（禁止内网或回环地址），提交请求时即完成 URL 校验。
+      responses:
+        '202':
+          description: |
+            任务已受理并完成额度预留，可通过返回的 `id` 轮询或等待回调获取结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            请求参数无效（如透明背景配 JPEG、`thinking_level: "low"`、`upscale` 缺图或选 `1K`、`svg_layering` 超过 `2K`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: 工作区可用余额不足以覆盖本次任务的预留额度。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 当前并发任务已达上限，请按响应头 `Retry-After` 指示稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

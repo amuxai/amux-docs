@@ -1,0 +1,84 @@
+---
+title: Generate image
+description: '通过 Gemini 原生 generateContent 端点调用 google/gemini-nano-banana-3，支持最高 8K、透明背景、蒙版重绘、高清放大与可编辑分层 SVG。'
+updatedAt: '2026-12-09'
+section: 图像
+group: Google
+subgroup: gemini-nano-banana-3
+order: 54
+method: POST
+openapi: 'models-gemini-nano-banana-3.yaml#createGeminiNanoBananaThree'
+---
+
+通过 Gemini 原生 `generateContent` 端点调用 `google/gemini-nano-banana-3`。请求路径与文本对话端点一致，将 Google 官方 SDK 的基础地址指向网关即可直接调用。
+
+作为 Nano Banana 2.1 的下一代旗舰图像模型，Nano Banana 3 新增 **8K 超高清直出与无损放大**、**自定义 `<width>x<height>` 像素尺寸**、**原生 8-bit RGBA 透明背景**、**可编辑分层 SVG（`SVG_LAYERING`）**、**蒙版局部重绘（`imageMetadata`）** 与 **Prompt 驱动多图层拆解**。
+
+<Operation />
+
+## 启用图像输出
+
+将 `generationConfig.responseModalities` 设为 `["TEXT", "IMAGE"]`。未包含 `IMAGE` 时，端点仅返回文本响应。
+
+## 尺寸与支持范围
+
+**宽高比**（14 档）：
+
+`1:1` · `2:3` / `3:2` · `3:4` / `4:3` · `4:5` / `5:4` · `9:16` / `16:9` · `21:9` · `1:4` / `4:1` · `1:8` / `8:1`
+
+**分辨率档位与自定义像素**：
+
+- 标准档位：`1K`（默认）· `2K` · `4K` · `8K`（不支持 `512` 档）；
+- 自定义像素：可直接在 `imageConfig.imageSize`（或 `/v1/images/*`、`/v1/tasks` 的 `size`）中传入 `<width>x<height>`，例如 `1280x768`。
+
+超出支持范围的枚举取值将被忽略并记录于 `amux.notes`，随后回退至模型默认值。本原生端点与 [OpenAI 兼容图像端点](/api-reference/models/create-image)及[异步任务端点](/api-reference/images/gemini-nano-banana-3-task)共用统一媒体管线。
+
+## 透明背景与输出编码
+
+- **背景控制（`imageConfig.background`）**：支持 `AUTO`（默认）、`OPAQUE`、`TRANSPARENT`。选择 `TRANSPARENT` 时输出带真实 Alpha 通道的 8-bit RGBA PNG（`image/png`）。
+- **编码与压缩（`imageConfig.imageOutputOptions`）**：默认输出 `image/jpeg`，可通过 `mimeType` 指定 `image/jpeg` 或 `image/png`（不支持 `image/webp`），并通过 `compressionQuality`（`0`–`100`）调整 JPEG 压缩质量。
+- **互斥约束**：`background: "TRANSPARENT"` 不可与 `image/jpeg` 同时使用，否则返回 `400`。
+
+## 专用任务模式（`UPSCALE` 与 `SVG_LAYERING`）
+
+- **高清放大（`imageConfig.task: "UPSCALE"`）**：
+  - 需至少提供 1 张参考图，**可省略文本提示词**；
+  - 目标 `imageSize` 须为 `2K`、`4K` 或 `8K`（`1K` 返回 `400`），且**单次最大放大倍率为 4×**（例如 1K→4K、2K→8K 有效，1K→8K 会被上游拒绝）；
+  - 纯放大请求不计输入 token，仅按目标档位计输出图像 token。
+- **可编辑分层 SVG（`imageConfig.task: "SVG_LAYERING"`）**：
+  - 生成包含独立图层与可编辑 `<text>` 元素的 `image/svg+xml` 文档，同时返回一张 `image/png` 预览图；
+  - 最高支持 `2K` 分辨率（`4K`/`8K` 会被网关前置拦截）；
+  - 计费按实际生成的嵌入栅格图层数结算：纯矢量 SVG 仅按文本与思考 token 计费（0 图像 token），含嵌入栅格层的混合 SVG 按每个栅格层分别计图像 token。
+
+## 多模态参考与蒙版局部重绘
+
+文生图、多图参考编辑、视频/PDF 参考与蒙版局部重绘均通过 `contents[].parts` 在本端点完成：
+
+- **内联素材（`inline_data`）**：支持图片、视频、PDF（总载荷上限 100 MB，单个 PDF 上限 50 MB，最多 14 张参考图）。
+- **外部 URI（`file_data`）**：支持 Files API URI 或公网 HTTPS 链接（单文件上限 15 MB）。
+- **蒙版局部重绘（`imageMetadata`）**：为底图附加 `imageMetadata: { referenceType: "BASE_IMAGE" }`，为二值蒙版图（白色区域重绘、黑色区域保留）附加 `imageMetadata: { referenceType: "MASK" }`。在 `/v1/images/edits` 与 `/v1/tasks` 中可直接上传 `mask` 文件，网关自动转换为原生 `imageMetadata`。
+
+## 推理深度（`thinkingConfig.thinkingLevel`）
+
+模型在渲染图像前支持可配置的内部推理，仅支持 **`MINIMAL`**、**`MEDIUM`（默认）** 与 **`HIGH`** 三档（**不支持 `LOW`**）。设置 `includeThoughts: true` 可在响应中获取带 `thought: true` 标记的思考文本。更深思考可显著提升复杂排版、空间布局与多图层拆解准确度，并相应增加耗时与按文本输出单价计费的思考 token。
+
+## 计费说明
+
+具体费率以[模型详情页](/models/google/gemini-nano-banana-3)及[按量计费说明](/pricing/pay-as-you-go)公示的价格表为准。本原生端点、`/v1/images/*` 与 `/v1/tasks` 共用同一计费口径：
+
+- 图像输出与文本/思考输出分项计费；按分辨率档位每张消耗的图像输出 token 为：**`1K` 1,120 · `2K` 1,680 · `4K` 3,780 · `8K` 11,340**。
+- Prompt 驱动多图层拆解或混合 `SVG_LAYERING` 中，每个生成的栅格图层独立计入图像输出 token。
+- 输入图片（含蒙版图）约 1,120 token/张；视频与 PDF 参考输入按文本输入单价计费。
+
+## Google 网页与图片检索增强
+
+通过 `tools: [{ "googleSearch": { "searchTypes": { "webSearch": {}, "imageSearch": {} } } }]`（或简写 `[{ "google_search": {} }]`）启用检索增强；在 `/v1/images/*` 与 `/v1/tasks` 中传入 `web_search: true`。按响应中 `groundingMetadata.webSearchQueries` 与 `imageSearchQueries` 去重后的唯一查询总次数计费。
+
+## 合规策略与流式限制
+
+- 原生端点支持透传 `imageConfig.personGeneration`（`ALLOW_NONE` / `ALLOW_ADULT` / `ALLOW_ALL`）与 `imageConfig.prominentPeople`（`ALLOW_PROMINENT_PEOPLE` / `BLOCK_PROMINENT_PEOPLE`）。
+- 本模型不支持 `:streamGenerateContent` 流式输出；对于 `8K`、高思考深度或 `SVG_LAYERING` 等耗时较长的请求，推荐使用[异步任务端点](/api-reference/images/gemini-nano-banana-3-task)。
+
+## 错误处理
+
+错误响应遵循 Google Gemini 原生错误结构，错误码与重试策略见[错误与重试](/api-reference/errors)。

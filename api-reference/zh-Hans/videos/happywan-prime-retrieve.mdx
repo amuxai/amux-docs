@@ -1,0 +1,40 @@
+---
+title: Retrieve video task
+description: '按阿里云百炼兼容格式查询 alibaba/happywan-prime 视频任务状态、生成结果与视频用量。'
+updatedAt: '2026-12-09'
+section: 视频
+group: Alibaba
+subgroup: HappyWan Prime
+order: 104
+method: GET
+openapi: 'models-happywan-prime.yaml#videoTaskHappywanPrime'
+---
+
+按**阿里云百炼原生格式**查询 `alibaba/happywan-prime` 视频生成任务的状态、产物地址与视频用量，兼容 DashScope SDK 默认轮询路径。
+
+<Operation />
+
+## 任务状态与计费
+
+接口对进行中与已完成的任务均返回 HTTP `200`，请通过 `output.task_status` 判断执行状态：
+
+| `task_status` | 含义 | 计费说明 |
+|---|---|---|
+| `PENDING` | 排队中 | 预留额度冻结中 |
+| `RUNNING` | 生成中 | 预留额度冻结中 |
+| `SUCCEEDED` | 生成成功，视频地址位于 `output.video_url` | 按实际用量结算 |
+| `FAILED` | 任务失败 | 不计费，预留额度已释放 |
+| `CANCELED` | 任务已取消 | 不计费，预留额度已释放 |
+| `UNKNOWN` | 协议保留状态码 | 见下方说明 |
+
+网关持久保存任务记录，已提交任务始终返回真实终态，不会在 24 小时后变为 `UNKNOWN`。
+
+## 轮询间隔与超时配置
+
+视频生成耗时受分辨率、时长与队列调度影响。建议在任务提交 20 秒后开始轮询，轮询间隔设为 10–15 秒，并为长视频或 1080P 任务预留充足的客户端总超时。
+
+## 结果链接与用量字段
+
+- **视频下载链接**：`output.video_url` 为 MP4 视频下载链接，具有时效性，如需长期保存请及时下载。
+- **用量与费用对账**：`SUCCEEDED` 响应同时返回顶层 `usage`（含 `output_video_duration`、`input_video_duration`、`duration`、`SR` 等）；如需获取实际结算美元费用 `cost`，请调用[统一任务查询端点](/api-reference/videos/happywan-prime-task-retrieve)。
+- **404 响应**：任务 ID 不存在或不属于当前工作区时统一返回 HTTP `404`。

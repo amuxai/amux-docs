@@ -1,0 +1,61 @@
+---
+title: Create task
+description: '通过统一异步任务端点 /v1/tasks 提交 alibaba/happywan-prime 视频生成任务（平铺请求结构）。'
+updatedAt: '2026-12-09'
+section: 视频
+group: Alibaba
+subgroup: HappyWan Prime
+order: 105
+method: POST
+openapi: 'models-happywan-prime.yaml#taskHappywanPrime'
+---
+
+通过统一异步接口 `POST /v1/tasks` 提交 `alibaba/happywan-prime` 视频生成任务，请求成功后立即返回任务 `id`。
+
+该模型为 HappyWan 系列的**高速优速版**，参数定义与标准版完全一致，版本选型对比见[视频合成协议文档](/api-reference/models/create-video-synthesis)。
+
+<Operation />
+
+## 与百炼兼容端点的格式对照
+
+本端点与[百炼兼容端点](/api-reference/videos/happywan-prime-create)共享相同的路由、计费、额度预留与限流逻辑，仅请求字段布局存在以下差异：
+
+| 对比项 | [百炼兼容端点](/api-reference/videos/happywan-prime-create) | 统一任务端点（`/v1/tasks`） |
+|---|---|---|
+| 请求结构 | 嵌套对象（`input.prompt` / `parameters.duration`） | **顶层平铺字段**（`prompt` / `duration`） |
+| 宽高比参数 | `ratio` | **`aspect_ratio`** |
+| 参考任务子类型 | `reference_task_type` | **`omni_reference_task_type`**（同时兼容 `reference_task_type`） |
+
+请注意在 `/v1/tasks` 上应使用 `aspect_ratio` 指定画面比例（传入 `ratio` 不会生效）。跨厂商调用多个视频模型时推荐使用本端点，以复用统一的请求与轮询代码。
+
+## 输入素材约束
+
+`media` 数组中每项素材通过 `type` 声明用途，各类型的数量上限、格式与体积要求见上方参数表中的 `media[].type`。违反以下任一规则将返回 HTTP `400`：
+
+1. **首尾帧与参考素材互斥**：`first_frame` / `last_frame` 不可与任何 `reference_*` 同时传入；
+2. **尾帧须搭配首帧**：不可仅传入 `last_frame` 而不传 `first_frame`；
+3. **参考音频不可单独使用**：传入 `reference_audio` 时须至少搭配 1 项 `reference_image` 或 `reference_video`；
+4. **数量与时长上限**：参考图最多 50 项、参考视频最多 10 段、参考音频最多 10 段，参考素材合计不超过 70 项；参考视频与参考音频总时长均不超过 45 秒。
+
+所有素材地址须为公网可访问的 HTTPS URL，不支持 `oss://` 或 Base64 数据。
+
+## 关键参数说明
+
+- **`prompt` 与 `media` 至少提供一项**：首帧图生视频无需文本引导时可省略 `prompt`；提示词支持中英文，上限 20,000 字符。
+- **`duration` 取值范围**：合法值为 `4`–`45` 整数秒，默认 `5`；视频编辑模式（`edit`）下输出时长跟随输入视频（最长 45 秒）。
+- **`omni_reference_task_type`**：支持 `auto` / `reference` / `edit` / `extend`（默认 `auto`，同时兼容别名 `reference_task_type`）；`edit` / `extend` 须搭配至少 1 段 `reference_video` 且 `aspect_ratio` 为 `adaptive`。
+- **`audio` 与帧率**：音频开关不影响每秒单价；输出帧率固定为 24fps。
+
+## 计费与额度预留
+
+视频任务按**输出分辨率档位每秒单价**计费：输出视频按输出单价计费，参考视频输入按同档位输出单价的 60% 单独计费；首尾帧、参考图片与参考音频不单独计费。
+
+提交时按用量上界预留额度（常规生成按请求时长、未传按 `5` 秒，`edit` 按 `45` 秒，含参考视频时输入侧额外按 `45` 秒预留），完成后按实际用量结算并退还差额。失败或超时任务不计费。各档位实时单价见[模型目录](/models)。
+
+## 回调、幂等键与 `Prefer: wait`
+
+`webhook_url` 载荷格式、`Amux-Signature` 验签规则、幂等键及 `Prefer: wait` 说明见[创建任务](/api-reference/models/create-task)。`webhook_url` 仅接受公网 HTTPS 地址，并在提交任务时同步完成校验。
+
+## 错误处理
+
+错误类型码与重试策略见[错误与重试](/api-reference/errors)。

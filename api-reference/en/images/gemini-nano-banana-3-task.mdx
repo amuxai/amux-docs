@@ -1,0 +1,46 @@
+---
+title: Create task
+description: 'Submit asynchronous image tasks for google/gemini-nano-banana-3 supporting 8K, transparent PNGs, mask editing, prompt-less upscaling, and SVG layering.'
+updatedAt: '2026-12-09'
+section: Images
+group: Google
+subgroup: gemini-nano-banana-3
+order: 55
+method: POST
+openapi: 'models-gemini-nano-banana-3.yaml#taskGeminiNanoBananaThree'
+source:
+  locale: zh-Hans
+  hash: 'sha256:774e854dfb553df5'
+---
+
+Submit `google/gemini-nano-banana-3` image requests to `/v1/tasks` for asynchronous execution. Returns a task `id` immediately without holding an open HTTP connection—strongly recommended for **`4K`/`8K` renders**, **`high` reasoning**, **multi-layer decomposition**, and **`svg_layering`**.
+
+**Unified endpoint for generation, editing, mask inpainting, and upscaling**: omit `image` for text-to-image, supply `image` for editing or `image_task: "upscale"` (prompt optional), and include `mask` for mask-guided inpainting.
+
+<Operation />
+
+## Submission and retrieval
+
+Submission returns HTTP `202` with a `queued` task object. Poll the [retrieve task endpoint](/api-reference/models/get-task) by `id` until the task reaches a terminal state, or supply `webhook_url` at submission to receive a signed completion callback.
+
+When `status` is `succeeded`, `output.images[].url` contains temporary URLs to all generated artifacts (including both `.svg` and `.png` previews for `svg_layering`, or all RGBA PNG layers for prompt-driven layer decomposition). Download any artifacts required for long-term storage before retention expires.
+
+To wait inline for fast completions, include the `Prefer: wait=60` request header.
+
+## Parameters
+
+Generation parameters and supported ranges match the [synchronous endpoint](/api-reference/images/gemini-nano-banana-3-generate):
+
+- 14 aspect ratios, `1K` · `2K` · `4K` · `8K` resolution tiers, and custom `<width>x<height>` pixel dimensions;
+- `background` (`auto` / `opaque` / `transparent`), `output_format` (`jpeg` / `png`), and `output_compression` (`0`–`100`);
+- `image_task` (`upscale` / `svg_layering`), `thinking_level` (`minimal` / `medium` / `high`), `mask`, and `web_search`.
+
+Top-level snake_case fields are recommended on `/v1/tasks`; Gemini's nested `generationConfig.imageConfig` and `generationConfig.thinkingConfig` objects are also accepted (top-level fields take precedence).
+
+## Billing
+
+Billing matches synchronous calls. **Failed and expired tasks incur no charges**, and any funds reserved at submission are automatically released.
+
+## Errors
+
+Error responses use the standard gateway error schema. See [Errors and retries](/api-reference/errors) for error codes and retry guidance.

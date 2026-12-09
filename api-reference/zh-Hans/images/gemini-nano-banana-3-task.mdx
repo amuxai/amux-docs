@@ -1,0 +1,43 @@
+---
+title: Create task
+description: '提交 google/gemini-nano-banana-3 异步图像任务，支持 8K、透明 PNG、蒙版重绘、无提示词高清放大与 SVG 分层。'
+updatedAt: '2026-12-09'
+section: 图像
+group: Google
+subgroup: gemini-nano-banana-3
+order: 55
+method: POST
+openapi: 'models-gemini-nano-banana-3.yaml#taskGeminiNanoBananaThree'
+---
+
+将 `google/gemini-nano-banana-3` 图像任务提交至异步队列，接口立即返回任务 `id` 并在后台完成执行。对于 **`4K`/`8K` 超高清出图**、**高思考深度（`high`）**、**多图层拆解**或 **`svg_layering`** 等耗时较长的任务，强烈推荐使用本异步端点避免客户端连接超时。
+
+**本端点不区分图像生成与图像编辑（并覆盖蒙版重绘与高清放大）**：省略 `image` 执行文生图；传入 `image` 执行参考编辑或 `image_task: "upscale"`（可省 `prompt`）；附加 `mask` 文件执行蒙版局部重绘。
+
+<Operation />
+
+## 提交与结果获取
+
+提交成功后返回 HTTP `202` 及状态为 `queued` 的任务对象；随后可通过[查询任务接口](/api-reference/models/get-task)按 `id` 轮询直至进入终态，或在提交时传入 `webhook_url` 接收终态回调推送。
+
+当状态为 `succeeded` 时，`output.images[].url` 返回全部产物链接（`svg_layering` 会按序包含 `.svg` 与 `.png` 预览链接，Prompt 多图层拆解会包含全部 RGBA PNG 图层链接）。托管链接具有时效性，如需长期保存请及时下载。
+
+若希望在短时间内直接获取同步结果，可在请求头中携带 `Prefer: wait=60`。
+
+## 参数规范
+
+图像控制参数与[同步生成接口](/api-reference/images/gemini-nano-banana-3-generate)一致：
+
+- 支持 14 种宽高比、`1K` · `2K` · `4K` · `8K` 分辨率档位，以及 `<width>x<height>` 自定义像素尺寸；
+- 支持 `background`（`auto` / `opaque` / `transparent`）、`output_format`（`jpeg` / `png`）、`output_compression`（`0`–`100`）；
+- 支持 `image_task`（`upscale` / `svg_layering`）、`thinking_level`（`minimal` / `medium` / `high`）、`mask` 与 `web_search`。
+
+`/v1/tasks` 推荐使用顶层下划线字段；同时也兼容 Gemini 原生嵌套字段 `generationConfig.imageConfig` 与 `generationConfig.thinkingConfig`（顶层字段优先）。
+
+## 计费说明
+
+计费标准与同步生成端点完全一致。**失败或过期任务不收取费用**，提交时冻结的预留额度会自动释放。
+
+## 错误处理
+
+错误响应采用平台统一错误结构，错误码与重试策略见[错误与重试](/api-reference/errors)。

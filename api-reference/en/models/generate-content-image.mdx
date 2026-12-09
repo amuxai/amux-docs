@@ -1,7 +1,7 @@
 ---
 title: Generate Content (image)
 description: Generate and edit images over the Google Gemini generateContent protocol using official SDKs.
-updatedAt: '2026-09-02'
+updatedAt: '2026-12-09'
 section: Model endpoints
 group: Gemini compatible
 order: 31
@@ -9,7 +9,7 @@ method: POST
 openapi: 'gateway-image.yaml#generateContentImage'
 source:
   locale: zh-Hans
-  hash: 'sha256:a85377c2b58f35dc'
+  hash: 'sha256:fc2f165406b336d6'
 ---
 
 Gemini image models share the same endpoint path as text generation: `POST /v1beta/models/{model}:generateContent`. Image output is enabled via `generationConfig.responseModalities` in the request body.
@@ -22,12 +22,12 @@ Authentication and URL formatting follow the [text generation endpoint](/api-ref
 
 To generate images, set `generationConfig.responseModalities` to `["TEXT", "IMAGE"]`. When omitted, the endpoint returns text only.
 
-Configure output dimensions via `generationConfig.responseFormat.image`:
+Configure output dimensions and options via `generationConfig.imageConfig` (`generationConfig.responseFormat.image` is also accepted):
 
 - **`aspectRatio`**: Target aspect ratio of the generated image.
-- **`imageSize`**: Output resolution tier: `512`, `1K`, `2K`, or `4K` (`512` has no unit suffix, while `1K`, `2K`, and `4K` require an uppercase `K`).
+- **`imageSize`**: Output resolution tier across the protocol superset `512`, `1K`, `2K`, `4K`, and `8K` (`512` has no unit suffix, while `K` tiers require uppercase `K`); newer models such as [gemini-nano-banana-3](/api-reference/images/gemini-nano-banana-3-generate) also accept custom `<width>x<height>` pixel dimensions as well as `background`, `imageOutputOptions`, `task`, and `imageMetadata` mask controls.
 
-Supported aspect ratios and resolution tiers vary by model; refer to individual model pages under Images (for example, [gemini-3-pro-image](/api-reference/images/gemini-3-pro-image-generate)). Because this endpoint forwards the request body directly, unsupported dimension values return an upstream `400` error. When calling the same models via the [OpenAI-compatible image endpoint](/api-reference/models/create-image) or [Amux Tasks](/api-reference/models/create-task), unsupported dimension values are stripped at the gateway, logged in `amux.notes`, and replaced by the model's default.
+Supported aspect ratios, resolution tiers, and extended options vary by model; refer to individual model pages under Images (for example, [gemini-nano-banana-3](/api-reference/images/gemini-nano-banana-3-generate) or [gemini-3-pro-image](/api-reference/images/gemini-3-pro-image-generate)). Unsupported dimensions or options are narrowed or stripped at the gateway according to the model's parameter matrix, logged in `amux.notes`, and replaced by defaults.
 
 ## Reference images and editing
 
@@ -60,7 +60,7 @@ Text-to-image and image-to-image requests share this endpoint. Include one or mo
 
 Select Gemini image models accept `tools: [{ "google_search": {} }]` to ground generation with live web search (unsupported models return an upstream error).
 
-Search grounding is billed per executed search query. A single request may issue multiple queries, listed under `candidates[].groundingMetadata.webSearchQueries` in the response.
+Search grounding is billed per deduplicated search query. A single request may issue multiple queries, listed under `candidates[].groundingMetadata.webSearchQueries` and `imageSearchQueries` in the response.
 
 ## Alternative endpoints
 

@@ -1,0 +1,623 @@
+# HappyWan 模型专属接口规范（简体中文）
+#
+# 路径与 gateway.yaml 中的协议级端点一致，参数范围按 alibaba/happywan 实际支持能力收窄。
+# 与 ../en/ 下同名文件结构保持完全一致（由 CI 校验）。
+
+openapi: 3.1.0
+
+info:
+  title: Amux AI Gateway API
+  version: 1.0.0
+  description: HappyWan 模型专属接口规范，定义该模型支持的请求参数与响应结构。
+
+servers:
+  - url: https://{{GATEWAY_HOST}}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        API 密钥（Bearer Token）。
+
+  schemas:
+    Task:
+      type: object
+      description: |
+        异步生成任务对象。提交任务与查询任务返回相同结构。
+      properties:
+        id:
+          type: string
+          example: task_01M1CG35C16CJ790D00BV1RBVM
+          description: |
+            任务唯一标识符，用于查询任务状态与检索日志。
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled, expired]
+          description: |
+            任务状态。`succeeded`、`failed`、`canceled`、`expired` 为终态，进入终态后不再变更。
+
+            `expired` 表示任务超时未完成且无法获取结果；此类任务不计费，预留额度自动释放。
+        model:
+          type: string
+          example: alibaba/happywan
+          description: |
+            本次任务使用的模型名称，原样回显请求中传入的值。
+        created_at:
+          type: string
+          format: date-time
+          description: |
+            任务创建时间（ISO 8601 格式）。
+        output:
+          type: object
+          description: |
+            生成结果，仅在 `status` 为 `succeeded` 时返回。
+          properties:
+            images:
+              type: array
+              description: |
+                图像结果列表。本模型仅生成视频，该数组恒为空，为兼容统一任务结构始终保留；请勿通过该字段是否存在判断任务模态。
+              items:
+                type: object
+                description: |
+                  单张图像产物对象（视频模型下该数组恒为空）。
+            videos:
+              type: array
+              description: |
+                生成的视频结果列表。
+              items:
+                type: object
+                description: |
+                  单个视频结果对象。
+                properties:
+                  index:
+                    type: integer
+                    description: |
+                      结果序号，从 `0` 开始。
+                  url:
+                    type: string
+                    description: |
+                      MP4 视频下载链接。视频链接具有时效性，如需长期保存请及时下载。
+        usage:
+          type: object
+          description: |
+            实际资源用量，仅在任务处于终态时返回。
+          properties:
+            input_tokens:
+              type: integer
+              description: |
+                输入 Token 数量，视频生成任务恒为 `0`。
+            output_tokens:
+              type: integer
+              description: |
+                输出 Token 数量，视频生成任务恒为 `0`。
+            total_tokens:
+              type: integer
+              description: |
+                总 Token 数量，视频生成任务恒为 `0`。
+            output_video_seconds:
+              type: number
+              description: |
+                实际输出视频秒数，作为输出视频的计费依据。
+            input_video_seconds:
+              type: number
+              description: |
+                实际计费的参考视频输入秒数；仅在传入 `reference_video` 且产生计费时长时返回。
+        cost:
+          type: string
+          example: '0.50'
+          description: |
+            本次任务实际结算费用（美元）。任务失败、取消或过期时为 `'0'`。
+        error:
+          type: object
+          description: |
+            错误信息，仅在 `status` 为 `failed` 或 `expired` 时返回。
+          properties:
+            message:
+              type: string
+              description: |
+                错误原因说明。
+            code:
+              type: string
+              description: |
+                错误分类码。
+
+    DashScopeTask:
+      type: object
+      description: |
+        阿里云百炼异步任务响应结构。任务状态与输出位于 `output` 对象内，`request_id` 与任务 ID 一致。
+      properties:
+        output:
+          type: object
+          description: |
+            任务详情对象，包含的字段随 `task_status` 状态变化。
+          properties:
+            task_id:
+              type: string
+              description: |
+                Amux AI 任务 ID。所有任务查询接口均以该 ID 作为查询凭证。
+            task_status:
+              type: string
+              enum: [PENDING, RUNNING, SUCCEEDED, FAILED, CANCELED, UNKNOWN]
+              description: |
+                任务状态。`SUCCEEDED`、`FAILED`、`CANCELED` 为终态，进入终态后即可停止轮询。
+
+                `UNKNOWN` 为百炼协议保留枚举值；网关持久化保存任务终态，已提交任务不会因超过 24 小时而变为 `UNKNOWN`。
+            video_url:
+              type: string
+              description: |
+                生成的视频下载链接，仅在 `task_status` 为 `SUCCEEDED` 时返回。视频链接具有时效性，如需长期保存请及时下载。
+            code:
+              type: string
+              description: |
+                错误码，仅在任务失败时返回。
+            message:
+              type: string
+              description: |
+                错误说明，仅在任务失败时返回。
+        usage:
+          type: object
+          description: |
+            视频用量与规格统计，仅在任务处于 `SUCCEEDED` 终态时返回。
+          properties:
+            video_count:
+              type: integer
+              description: |
+                生成的视频数量，固定为 `1`。
+            duration:
+              type: number
+              description: |
+                总计费视频时长（秒），等于 `output_video_duration` 与 `input_video_duration` 之和。
+            SR:
+              type: integer
+              description: |
+                输出视频短边分辨率像素值（如 `480`、`720`、`1080`）。
+            output_video_duration:
+              type: number
+              description: |
+                实际输出视频时长（秒）。
+            input_video_duration:
+              type: number
+              description: |
+                实际计费的参考视频输入时长（秒），无参考视频时为 `0`。
+            fps:
+              type: integer
+              description: |
+                输出视频帧率（如 `24`），未提供时省略。
+            ratio:
+              type: string
+              description: |
+                输出视频实际宽高比（如 `16:9`），未提供时省略。
+        request_id:
+          type: string
+          description: |
+            请求追踪 ID，与 `output.task_id` 相同。
+
+    Error:
+      type: object
+      description: |
+        与当前调用协议一致的标准错误响应结构。
+      properties:
+        error:
+          type: object
+          description: |
+            错误详情对象。
+          properties:
+            type:
+              type: string
+              example: insufficient_credits
+              description: |
+                错误类型码。
+            message:
+              type: string
+              example: Workspace balance is not enough.
+              description: |
+                错误原因描述。
+
+paths:
+  /api/v1/services/aigc/video-generation/video-synthesis:
+    post:
+      operationId: videoHappywan
+      summary: 创建视频生成任务（百炼兼容格式）
+      description: |
+        使用阿里云百炼原生嵌套请求结构（`input` / `parameters`）提交 `alibaba/happywan` 异步视频生成任务。现有 DashScope SDK 客户端只需将 `base_url` 配置为网关地址即可直接调用。
+
+        接口采用异步模式：请求成功后立即返回 `output.task_id`，客户端通过轮询查询接口或配置 `webhook_url` 获取生成结果。
+
+        ## 任务 ID 说明
+
+        响应中的 `output.task_id` 为 Amux AI 任务 ID，适用于 `GET /api/v1/tasks/{id}` 与 `GET /v1/tasks/{id}` 两个查询端点。
+
+        ## 计费规则
+
+        按**输出分辨率档位每秒单价 × 计费秒数**计费（不产生 Token 计费）。输入参考视频与输出视频适用相同每秒单价；首尾帧、参考图与参考音频不单独计费。提交任务时按时长上限预留额度，完成后按实际用量结算并释放差额；可用余额不足以覆盖预留额度时返回 HTTP 402。任务失败或超时不计费。
+
+        ## 输入素材要求
+
+        仅支持公网可访问的 HTTPS URL，不支持 `oss://` 协议或 Base64 编码数据；非 HTTPS 地址或内网地址返回 HTTP 400。单次请求最多传入 70 项参考素材，各角色的细分数量上限与组合约束按模型规则校验。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              # 最小可运行请求示例，保留计价相关核心参数（resolution 与 duration）。
+              example:
+                model: alibaba/happywan
+                input:
+                  prompt: A golden retriever running along a misty coastline at sunrise, cinematic 24fps
+                parameters:
+                  resolution: '720P'
+                  duration: 5
+              properties:
+                model:
+                  type: string
+                  example: alibaba/happywan
+                  description: |
+                    模型 ID，固定传 `alibaba/happywan`。
+                input:
+                  type: object
+                  description: |
+                    输入内容对象。`prompt` 与 `media` 至少提供一项，也可同时提供。使用首帧图生成视频且无需文本引导时可省略 `prompt`，请勿传入空字符串。
+                  properties:
+                    prompt:
+                      type: string
+                      maxLength: 20000
+                      description: |
+                        视频内容文本描述。支持中英文，最大长度 20,000 字符。可在提示词中使用「图1」「视频1」「音频1」等标识引用 `media` 中的对应素材。
+                    media:
+                      type: array
+                      maxItems: 70
+                      description: |
+                        输入素材列表，每项通过 `type` 指定用途。仅支持公网可访问的 HTTPS URL（不支持 `oss://` 或 Base64），参考素材总数不超过 70 项。
+                      items:
+                        type: object
+                        required: [type, url]
+                        description: |
+                          单项输入素材配置，包含角色类型 `type` 与资源地址 `url`。
+                        properties:
+                          type:
+                            type: string
+                            enum:
+                              [
+                                first_frame,
+                                last_frame,
+                                reference_image,
+                                reference_video,
+                                reference_audio,
+                              ]
+                            description: |
+                              素材用途类型。组合约束如下（违反返回 HTTP 400）：
+
+                              1. **首尾帧与参考素材互斥**：`first_frame` / `last_frame` 不可与任何 `reference_*` 同时传入；
+                              2. **尾帧须搭配首帧**：不可仅传入 `last_frame` 而不传 `first_frame`；
+                              3. **参考音频不可单独使用**：传入 `reference_audio` 时须至少搭配 1 项 `reference_image` 或 `reference_video`；
+                              4. **数量与时长上限**：参考素材（图 + 视频 + 音频）合计不超过 70 项；参考视频与参考音频总时长均不超过 45 秒。
+
+                              各类型规格限制：
+
+                              | 类型 | 数量上限 | 支持格式 | 规格要求 |
+                              |---|---|---|---|
+                              | `first_frame` / `last_frame` | 各 1 项 | JPEG/JPG/PNG/BMP/WEBP | ≤30MB，边长 240–8000px，宽高比 ≤8:1 |
+                              | `reference_image` | 50 项 | JPEG/JPG/PNG/BMP/WEBP | ≤30MB，边长 240–8000px，宽高比 ≤8:1 |
+                              | `reference_video` | 10 段 | MP4/MOV | 单段 ≤200MB、2–45 秒，总时长 ≤45 秒 |
+                              | `reference_audio` | 10 段 | WAV/MP3 | 总大小 ≤15MB，单段 2–45 秒，总时长 ≤45 秒 |
+                          url:
+                            type: string
+                            example: https://example.com/first-frame.png
+                            description: |
+                              公网可访问的 HTTPS 素材地址，由模型服务端直接拉取。
+                parameters:
+                  type: object
+                  description: |
+                    视频生成控制参数，所有字段均为可选，未指定时采用模型默认值。
+                  properties:
+                    resolution:
+                      type: string
+                      enum: ['480P', '720P', '1080P']
+                      default: '720P'
+                      description: |
+                        输出视频分辨率档位，默认 `'720P'`。该参数决定每秒计费单价。
+                    ratio:
+                      type: string
+                      enum: [adaptive, '16:9', '4:3', '1:1', '3:4', '9:16', '21:9']
+                      default: '16:9'
+                      description: |
+                        输出画面宽高比，默认 `'16:9'`。`adaptive` 表示跟随输入参考视频比例自适应；`reference_task_type` 为 `edit` 或 `extend` 时仅支持 `adaptive`。
+                    duration:
+                      type: integer
+                      minimum: 4
+                      maximum: 45
+                      default: 5
+                      description: |
+                        目标生成视频秒数，取值 `4`–`45` 整数，默认 `5`。视频编辑模式（`reference_task_type: "edit"`）下输出时长跟随输入视频（最长 45 秒）。
+                    reference_task_type:
+                      type: string
+                      enum: [auto, reference, edit, extend]
+                      default: auto
+                      description: |
+                        全模态参考任务子类型，默认 `auto`（自动识别）：
+
+                        - `auto`：自动根据输入素材与提示词判别任务模式；
+                        - `reference`：多模态参考生成；
+                        - `edit`：视频编辑（须提供至少 1 段 `reference_video`，且 `ratio` 为 `adaptive`）；
+                        - `extend`：视频续写（须提供至少 1 段 `reference_video`，且 `ratio` 为 `adaptive`）。
+                    audio:
+                      type: boolean
+                      default: true
+                      description: |
+                        是否生成同步音轨，默认 `true`。开启或关闭不影响每秒单价。输出帧率固定为 24fps。
+                    watermark:
+                      type: boolean
+                      default: false
+                      description: |
+                        是否在输出视频中添加水印，默认 `false`。
+
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后的回调通知地址（网关扩展参数）。回调载荷结构、`Amux-Signature` 签名头及退避重试策略与 `POST /v1/tasks` 一致。仅支持公网可访问的 HTTPS URL，地址有效性在提交任务时同步校验。
+      responses:
+        '200':
+          description: |
+            任务已受理，请使用 `output.task_id` 查询任务状态与生成结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '400':
+          description: |
+            请求参数无效或输入素材组合不符合模型约束。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次任务的预留额度（`edit` 模式按 45 秒输出上界预留，含参考视频时额外按 45 秒输入上界预留）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/tasks/{id}:
+    get:
+      operationId: videoTaskHappywan
+      summary: 查询视频生成任务（百炼兼容格式）
+      description: |
+        按阿里云百炼原生响应结构查询 `alibaba/happywan` 任务状态与结果。本端点与 `GET /v1/tasks/{id}` 查询同一任务记录，供 DashScope SDK 客户端无缝轮询。
+
+        任务完成（`SUCCEEDED`）时同时返回 `output.video_url` 与顶层 `usage`（含 `output_video_duration` 与 `input_video_duration`）；如需获取实际结算费用 `cost`，请调用 `GET /v1/tasks/{id}`。
+
+        网关持久保存任务终态记录，已提交任务不会因超过 24 小时而返回 `UNKNOWN`。
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            创建任务时返回的 Amux AI 任务 ID。
+
+      responses:
+        '200':
+          description: |
+            返回任务当前状态（进行中与已完成均返回 HTTP 200，状态见 `output.task_status`）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashScopeTask' }
+        '404':
+          description: |
+            任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks:
+    post:
+      operationId: taskHappywan
+      summary: 创建视频生成任务（Amux Tasks 统一格式）
+      description: |
+        通过统一异步任务接口提交 `alibaba/happywan` 视频生成任务。
+
+        本端点与百炼兼容端点的计费、预留额度与限流规则完全一致，仅请求体结构存在以下字段命名差异：
+
+        | 对比项 | 百炼兼容端点 | 统一任务端点（`/v1/tasks`） |
+        |---|---|---|
+        | 请求体结构 | 嵌套结构（`input.*` / `parameters.*`） | **顶层平铺结构** |
+        | 宽高比字段名 | `ratio` | **`aspect_ratio`** |
+        | 参考任务子类型 | `reference_task_type` | **`omni_reference_task_type`**（同时兼容 `reference_task_type`） |
+
+        统一任务生命周期、`webhook_url` 验签、幂等键与 `Prefer: wait` 详见[创建任务](/api-reference/models/create-task)。
+
+      security:
+        - bearer: []
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              # 最小可运行示例；首帧图生视频可省略 prompt，故 prompt 不列入 required。
+              example:
+                model: alibaba/happywan
+                prompt: A golden retriever running along a misty coastline at sunrise, cinematic 24fps
+                resolution: '720P'
+                duration: 5
+              properties:
+                model:
+                  type: string
+                  example: alibaba/happywan
+                  description: |
+                    模型 ID，固定传 `alibaba/happywan`。
+                prompt:
+                  type: string
+                  maxLength: 20000
+                  description: |
+                    视频内容文本描述。支持中英文，最大长度 20,000 字符。可在提示词中使用「图1」「视频1」「音频1」等标识引用 `media` 中的对应素材。
+                media:
+                  type: array
+                  maxItems: 70
+                  description: |
+                    输入素材列表，每项通过 `type` 指定用途。仅支持公网可访问的 HTTPS URL（不支持 `oss://` 或 Base64），参考素材总数不超过 70 项。
+                  items:
+                    type: object
+                    required: [type, url]
+                    description: |
+                      单项输入素材配置，包含角色类型 `type` 与资源地址 `url`。
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          [
+                            first_frame,
+                            last_frame,
+                            reference_image,
+                            reference_video,
+                            reference_audio,
+                          ]
+                        description: |
+                          素材用途类型。组合约束如下（违反返回 HTTP 400）：
+
+                          1. **首尾帧与参考素材互斥**：`first_frame` / `last_frame` 不可与任何 `reference_*` 同时传入；
+                          2. **尾帧须搭配首帧**：不可仅传入 `last_frame` 而不传 `first_frame`；
+                          3. **参考音频不可单独使用**：传入 `reference_audio` 时须至少搭配 1 项 `reference_image` 或 `reference_video`；
+                          4. **数量与时长上限**：参考素材（图 + 视频 + 音频）合计不超过 70 项；参考视频与参考音频总时长均不超过 45 秒。
+
+                          各类型规格限制：
+
+                          | 类型 | 数量上限 | 支持格式 | 规格要求 |
+                          |---|---|---|---|
+                          | `first_frame` / `last_frame` | 各 1 项 | JPEG/JPG/PNG/BMP/WEBP | ≤30MB，边长 240–8000px，宽高比 ≤8:1 |
+                          | `reference_image` | 50 项 | JPEG/JPG/PNG/BMP/WEBP | ≤30MB，边长 240–8000px，宽高比 ≤8:1 |
+                          | `reference_video` | 10 段 | MP4/MOV | 单段 ≤200MB、2–45 秒，总时长 ≤45 秒 |
+                          | `reference_audio` | 10 段 | WAV/MP3 | 总大小 ≤15MB，单段 2–45 秒，总时长 ≤45 秒 |
+                      url:
+                        type: string
+                        example: https://example.com/first-frame.png
+                        description: |
+                          公网可访问的 HTTPS 素材地址，由模型服务端直接拉取。
+                resolution:
+                  type: string
+                  enum: ['480P', '720P', '1080P']
+                  default: '720P'
+                  description: |
+                    输出视频分辨率档位，默认 `'720P'`。该参数决定每秒计费单价。
+                aspect_ratio:
+                  type: string
+                  enum: [adaptive, '16:9', '4:3', '1:1', '3:4', '9:16', '21:9']
+                  default: '16:9'
+                  description: |
+                    输出画面宽高比，默认 `'16:9'`。本端点参数名为 `aspect_ratio`（对应百炼兼容端点的 `ratio`）；`edit` / `extend` 模式仅支持 `adaptive`。
+                duration:
+                  type: integer
+                  minimum: 4
+                  maximum: 45
+                  default: 5
+                  description: |
+                    目标生成视频秒数，取值 `4`–`45` 整数，默认 `5`。视频编辑模式（`edit`）下输出时长跟随输入视频（最长 45 秒）。
+                omni_reference_task_type:
+                  type: string
+                  enum: [auto, reference, edit, extend]
+                  default: auto
+                  description: |
+                    全模态参考任务子类型，默认 `auto`（亦兼容别名 `reference_task_type`）。`edit` 与 `extend` 须搭配至少 1 段 `reference_video` 且 `aspect_ratio` 为 `adaptive`。
+                audio:
+                  type: boolean
+                  default: true
+                  description: |
+                    是否生成同步音轨，默认 `true`。开启或关闭不影响每秒单价。输出帧率固定为 24fps。
+                watermark:
+                  type: boolean
+                  default: false
+                  description: |
+                    是否在输出视频中添加水印，默认 `false`。
+                webhook_url:
+                  type: string
+                  format: uri
+                  description: |
+                    任务进入终态后的回调通知地址。仅支持公网可访问的 HTTPS URL，提交时同步校验有效性。回调载荷与签名验证规则见[创建任务](/api-reference/models/create-task)。
+
+      responses:
+        '200':
+          description: |
+            任务已创建并完成额度预留，请使用 `id` 查询任务结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400':
+          description: |
+            请求参数无效或输入素材组合不符合模型约束。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '402':
+          description: |
+            工作区可用余额不足以覆盖本次任务的预留额度（`edit` 模式按 45 秒输出上界预留，含参考视频时额外按 45 秒输入上界预留）。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: |
+            服务暂时不可用，请稍后重试。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/tasks/{id}:
+    get:
+      operationId: getTaskHappywan
+      summary: 查询视频生成任务（Amux Tasks 统一格式）
+      description: |
+        按统一任务结构查询 `alibaba/happywan` 任务状态、视频产物、实际用量与计费金额。任务进行中与已完成均返回 HTTP 200，通过 `status` 判断当前状态；进入 `succeeded`、`failed`、`expired`、`canceled` 任一终态后不再变更。
+
+        ## 轮询建议
+
+        视频生成耗时受分辨率、时长与队列调度影响。建议提交后等待 20 秒再开始轮询，轮询间隔设为 10–15 秒，并预留充足的客户端总超时。
+
+        ## 结果与用量字段
+
+        - **视频结果**：位于 `output.videos[].url`（链接具有时效性，请及时下载保存）；`output.images` 恒为空数组。
+        - **计费用量**：读取 `usage.output_video_seconds`（及含参考视频时的 `usage.input_video_seconds`），Token 相关字段在视频任务中恒为 `0`。
+
+      security:
+        - bearer: []
+
+      parameters:
+        - name: id
+          in: path
+          required: true
+          example: "{id}"
+          schema: { type: string }
+          description: |
+            创建任务时返回的 Amux AI 任务 ID。
+
+      responses:
+        '200':
+          description: |
+            返回任务当前状态；`status` 为 `succeeded` 时包含 `output` 结果。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '404':
+          description: |
+            任务不存在或不属于当前工作区。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

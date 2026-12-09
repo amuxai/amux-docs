@@ -2586,6 +2586,8 @@ paths:
 
                     | 模型 | 说明 |
                     |---|---|
+                    | `alibaba/happywan` | HappyWan 标准版 |
+                    | `alibaba/happywan-prime` | HappyWan 优速版 |
                     | `alibaba/wan3.0-video` | 通义万相 3.0 标准版 |
                     | `alibaba/wan3.0-video-prime` | 通义万相 3.0 加速版 |
                     | `alibaba/happyhorse-1.1` | HappyHorse 1.1 |
@@ -2601,7 +2603,7 @@ paths:
                     prompt:
                       type: string
                       description: |
-                        视频画面描述文本，支持中英文（超出字符上限的部分自动截断）。长度上限与素材引用语法因模型而异：万相系列上限为 20,000 字符（使用「图1」指代素材），HappyHorse 系列上限为 5,000 非中文字符或 2,500 中文字符（使用 `[Image 1]` 指代素材）。详情请参阅对应模型文档。
+                        视频画面描述文本，支持中英文。长度上限与素材引用语法因模型而异：HappyWan 与万相系列上限为 20,000 字符（使用「图1」「视频1」指代素材），HappyHorse 系列上限为 5,000 非中文字符或 2,500 中文字符（使用 `[Image 1]` 指代素材）。详情请参阅对应模型文档。
                     media:
                       type: array
                       description: |
@@ -2613,7 +2615,7 @@ paths:
                           type:
                             type: string
                             description: |
-                              素材用途类型（协议并集，实际支持范围因模型而异）：万相系列支持全部七类（首尾帧与参考类素材互斥，`file` 与 `link` 二选一）；HappyHorse 系列仅支持 `first_frame` 与 `reference_image` 且两者互斥。各模型的支持类型与数量上限请参阅对应模型文档。
+                              素材用途类型（协议并集，实际支持范围因模型而异）：HappyWan 系列支持首尾帧与参考图/视频/音频 5 类（合计最多 70 项，不含 `file`/`link`）；万相系列支持全部七类（首尾帧与参考类素材互斥，`file` 与 `link` 二选一）；HappyHorse 系列仅支持 `first_frame` 与 `reference_image` 且两者互斥。各模型的支持类型与数量上限请参阅对应模型文档。
                             enum:
                               [
                                 first_frame,
@@ -2636,13 +2638,13 @@ paths:
                     resolution:
                       type: string
                       description: |
-                        输出视频分辨率档位（计费核心维度，按所选档位的每秒单价计费）。注意：`alibaba/happyhorse-1.0` 仅支持 `720P` 与 `1080P`。
+                        输出视频分辨率档位（计费核心维度，按所选档位的每秒单价计费）。默认档位因模型而异（HappyWan 默认 `720P`，万相默认 `1080P`）；`alibaba/happyhorse-1.0` 仅支持 `720P` 与 `1080P`。
                       enum: ['480P', '720P', '1080P']
                       default: '1080P'
                     ratio:
                       type: string
                       description: |
-                        输出画面宽高比（协议并集，实际可选值按模型收窄：`adaptive` 自适应比例仅万相系列支持，`4:5`、`5:4`、`9:21`、`21:9` 仅 HappyHorse 系列支持）。
+                        输出画面宽高比（协议并集，实际可选值按模型收窄：`adaptive` 由万相与 HappyWan 支持，`21:9` 由 HappyHorse 与 HappyWan 支持，`4:5`、`5:4`、`9:21` 仅 HappyHorse 系列支持）。
                       enum:
                         [
                           adaptive,
@@ -2660,25 +2662,31 @@ paths:
                     duration:
                       type: integer
                       description: |
-                        输出视频时长（秒）。万相系列支持 `2`–`30` 秒及 `-1`（智能自适应时长，提交时按 30 秒上界预留费用）；HappyHorse 系列支持 `3`–`15` 秒。
+                        输出视频时长（秒）。HappyWan 系列支持 `4`–`45` 秒（默认 `5`）；万相系列支持 `2`–`30` 秒及 `-1`（智能自适应时长，提交时按 30 秒上界预留费用）；HappyHorse 系列支持 `3`–`15` 秒。
                       default: 5
+                    reference_task_type:
+                      type: string
+                      description: |
+                        全模态参考任务子类型（仅 HappyWan 系列支持，默认 `auto`；其余系列传入时忽略并记录说明）。`edit` 与 `extend` 须搭配至少 1 段 `reference_video` 且 `ratio` 为 `adaptive`。
+                      enum: [auto, reference, edit, extend]
+                      default: auto
                     audio:
                       type: boolean
                       description: |
-                        是否为输出视频生成音轨（不影响计费单价）。仅万相系列支持配置此开关；HappyHorse 系列固定生成音轨（传入该参数将被忽略并在任务 `notes` 中说明）。输出帧率固定为模型默认值（万相 30 fps，HappyHorse 24 fps）。
+                        是否为输出视频生成音轨（不影响计费单价）。HappyWan 与万相系列支持配置此开关；HappyHorse 系列固定生成音轨（传入该参数将被忽略并在任务 `notes` 中说明）。输出帧率固定为模型默认值（万相 30 fps，HappyWan 与 HappyHorse 24 fps）。
                       default: true
                     seed:
                       type: integer
-                      description: 随机种子，用于复现生成结果（取值 `-1` 或 `0`–`2147483647`；未指定时随机生成）。
+                      description: 随机种子，用于复现生成结果（万相与 HappyHorse 支持，取值 `-1` 或 `0`–`2147483647`；HappyWan 不支持并将忽略该参数）。
                     prompt_extend:
                       type: boolean
                       description: |
-                        是否在生成前自动改写扩充提示词。仅万相系列支持；HappyHorse 系列将忽略该参数并记录说明。
+                        是否在生成前自动改写扩充提示词。仅万相系列支持；HappyWan 与 HappyHorse 系列将忽略该参数并记录说明。
                       default: true
                     watermark:
                       type: boolean
                       description: |
-                        是否在输出视频中添加水印。默认值因模型而异（万相系列默认 `false`，HappyHorse 系列默认 `true`）；如需关闭水印请显式传入 `false`。
+                        是否在输出视频中添加水印。默认值因模型而异（HappyWan 与万相系列默认 `false`，HappyHorse 系列默认 `true`）；如需关闭水印请显式传入 `false`。
                       default: false
 
                 webhook_url:

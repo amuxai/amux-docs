@@ -1,0 +1,61 @@
+---
+title: Retrieve task
+description: 'Retrieve alibaba/happywan task status, video URL, metered usage, and settled cost via the unified task endpoint.'
+updatedAt: '2026-12-09'
+section: Video
+group: Alibaba
+subgroup: HappyWan
+order: 102
+method: GET
+openapi: 'models-happywan.yaml#getTaskHappywan'
+source:
+  locale: zh-Hans
+  hash: 'sha256:683f89cc85676562'
+---
+
+Retrieve status, generated video artifacts, metered usage, and settled cost for an `alibaba/happywan` task in the unified task schema.
+
+<Operation />
+
+## Task Status and Billing
+
+Both in-progress and completed tasks return HTTP `200`; inspect `status` to track execution. Once a task enters any of the four terminal states below, its state does not change:
+
+| `status` | Meaning | Billing |
+|---|---|---|
+| `succeeded` | Completed; video results in `output.videos` | Settled against actual video seconds |
+| `failed` | Task failed | Not billed; reservation released |
+| `expired` | Timed out before completion with no output | Not billed; reservation released |
+| `canceled` | Task canceled | Not billed; reservation released |
+
+## Polling Interval and Timeouts
+
+Video generation latency depends on resolution, duration, and queue depth. Wait 20 seconds after submission before starting to poll, poll every 10–15 seconds, and allow a generous overall client timeout.
+
+## Reading Output Artifacts (`output.videos`)
+
+- Video download links are returned in `output.videos[].url`. Video URLs expire periodically; download promptly for long-term storage.
+- `output.images` is always present as an empty array for unified task schema compatibility; do not infer task modality from the presence of `images`.
+
+## Usage and Cost Reconciliation (`usage.output_video_seconds`)
+
+Video tasks produce no tokens (`input_tokens`, `output_tokens`, and `total_tokens` are always `0`). Reconcile settled `cost` against `output_video_seconds` (and `input_video_seconds` when reference videos are supplied):
+
+```json
+{
+  "status": "succeeded",
+  "usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0,
+    "output_video_seconds": 5
+  },
+  "cost": "0.50"
+}
+```
+
+The example above corresponds to a settled 720P, 5-second text-to-video task. `cost` is denominated in USD (`'0'` for failed, canceled, or expired tasks); see the [model catalog](/models) for current per-tier rates.
+
+## 404 Responses
+
+Non-existent task IDs or tasks belonging to another workspace return HTTP `404`.
