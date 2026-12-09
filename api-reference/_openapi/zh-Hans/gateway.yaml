@@ -3871,7 +3871,7 @@ paths:
                   description: 是否同步生成原生人声、音效与配乐（默认 `true`，不额外加价）。
                 enhancePrompt:
                   type: boolean
-                  description: 是否开启提示词增强（当前平台渠道暂不支持，传入将返回 HTTP `400`）。
+                  description: 是否开启提示词增强（当前平台暂不支持，传入将返回 HTTP `400`）。
                 seed:
                   type: integer
                   minimum: -1

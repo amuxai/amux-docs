@@ -10,7 +10,7 @@ method: POST
 openapi: 'models-magi-2.yaml#videoMagi2'
 source:
   locale: zh-Hans
-  hash: 'sha256:ee34610c3bcb801b'
+  hash: 'sha256:5c11bd54229d2498'
 ---
 
 Submit an asynchronous video generation task with `sandai/magi-2` using **Sand.ai's native v2 schema** (`parts[]` array with camelCase parameters). Existing Sand.ai clients can integrate directly by pointing `base_url` to the gateway host. You can also invoke the same model through the [unified task endpoint](/api-reference/videos/magi-2-task) (`POST /v1/tasks`) or the [Volcengine Ark-compatible endpoint](/api-reference/models/create-seedance-task) (`POST /api/v3/contents/generations/tasks`).
@@ -69,7 +69,7 @@ To fail fast before queueing, the following Sand.ai or Ark-compatible fields are
 
 | Parameter / feature | Behavior and notes |
 |---|---|
-| `first_frame` / `last_frame` keyframes | **Unsupported** (`400`). Neither native v2 nor the current upstream channel offers keyframe mode; use text-to-video or `reference_image` multimodal reference instead |
+| `first_frame` / `last_frame` keyframes | **Unsupported** (`400`). Neither native v2 nor this platform offers keyframe mode; use text-to-video or `reference_image` multimodal reference instead |
 | `enhancePrompt` / `enhance_prompt` / `prompt_extend` | **Currently unsupported** (`400`). Rewrite or expand prompts client-side before submission |
 | Fixed seed (`seed >= 0`) | **Currently unsupported** (`400`). Only omitting `seed` or passing `-1` (random seed) is accepted |
 | `assetId` / `asset://` asset references | **Unsupported** (`400`). The gateway does not proxy Sand.ai `/v1/assets`; supply public HTTPS URLs |

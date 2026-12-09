@@ -66,7 +66,7 @@ openapi: 'models-magi-2.yaml#videoMagi2'
 
 | 参数 / 能力 | 行为与说明 |
 |---|---|
-| `first_frame` / `last_frame`（首帧 / 尾帧） | **不支持**（返回 `400`）。原生 v2 与当前接入渠道均不提供首尾帧模式，请改用文生视频或 `reference_image` 多模态参考 |
+| `first_frame` / `last_frame`（首帧 / 尾帧） | **不支持**（返回 `400`）。原生 v2 与当前平台均不提供首尾帧模式，请改用文生视频或 `reference_image` 多模态参考 |
 | `enhancePrompt` / `enhance_prompt` / `prompt_extend` | **当前不支持**（返回 `400`）。如需优化提示词，请在提交前自行改写 |
 | 固定随机种子（`seed >= 0`） | **当前不支持**（返回 `400`）。仅允许省略 `seed` 或显式传入 `-1`（随机种子） |
 | `assetId` / `asset://` 私有资产引用 | **不支持**（返回 `400`）。本站不代理 Sand.ai `/v1/assets`，请传入公网 HTTPS URL |
