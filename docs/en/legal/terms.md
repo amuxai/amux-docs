@@ -1,14 +1,14 @@
 ---
 title: Terms of Service
 description: The rules for using Amux AI — account responsibilities, billing, acceptable use, geographic restrictions, and the limits of our liability.
-updatedAt: '2026-11-28'
+updatedAt: '2026-12-11'
 group: Legal and policies
 order: 90
 redirectFrom:
   - /legal/terms
 source:
   locale: zh-Hans
-  hash: 'sha256:5d228b766929e2b3'
+  hash: 'sha256:c13ad3ea91ed23b1'
 
 ---
 
@@ -63,9 +63,21 @@ For the full rules, see [billing overview](/docs/billing).
 
 Tax, where applicable, is calculated exclusive of the price, as shown on the checkout page.
 
+### 4.1 Personal subscriptions
+
+In addition to Pay-as-you-go billing, we offer recurring personal subscription plans (such as Plan A, Plan A+, Plan S, and Plan S+, with available tiers and included models published live on the subscription page). In addition to all other provisions of these Terms, personal subscriptions are subject to the following rules:
+
+- **Strictly for individual personal use.** Personal subscriptions are strictly limited to everyday individual development and interactive use by a single natural person under a personal account. **You may not share an account, distribute, lend, rent, or resell a subscription API key (`amux-sub-`) to other individuals or teams, operate reverse proxies, relays, shared account pools, or repackaged APIs for third parties, or use a personal subscription for company/team collaboration, end-user-facing commercial or production services, or automated bulk scraping.** For business, team, and production workloads, use Pay-as-you-go billing
+- **Rolling windows and model availability.** Personal subscriptions provide quota through dynamic rolling usage windows with automated routing and fair-use protections. We may adjust the list of included models and protective policies as upstream supply and operating conditions change, as published on the subscription page
+- **Auto-renewal and cancellation.** One-time checkout does not turn on auto-renewal by default. If you choose to save a payment method and enable auto-renewal, we will automatically charge the applicable cycle fee 24 hours before expiry with prior notice, and you may turn auto-renewal off at any time in one click from the console. Turning off auto-renewal stops future charges while your current paid cycle remains active until its natural expiry
+- **Non-refundable.** **Except where required by applicable mandatory law, subscription fees (including monthly, annual, renewal, and prorated upgrade payments) take effect immediately upon payment and are strictly non-refundable, with no partial or prorated refunds for unused time or quota**
+- **Enforcement.** If you breach the personal-use, anti-distribution, or anti-proxy restrictions of this Section, Section 6 (Acceptable Use), or Section 15 (Geographic Restrictions), we may **without prior notice** restrict, suspend, or terminate your subscription and permanently ban your account, and **all paid subscription fees and any remaining account balance are forfeited without refund** (you may still appeal by ticket under Section 14)
+
 ## 5. Refunds
 
-Unconsumed paid credit may be refunded **within 24 hours of a successful top-up**, less the payment processing fee actually incurred on that top-up. Promotional credit and subscription allowances are not refundable.
+Under Pay-as-you-go billing, unconsumed paid credit may be refunded **within 24 hours of a successful top-up**, less the payment processing fee actually incurred on that top-up.
+
+**Personal subscription fees (including monthly, annual, renewal, and upgrade payments) and promotional credit are non-refundable** (except where required by applicable mandatory law); cancelling a subscription stops future auto-renewal only, and your current paid cycle remains usable until its natural expiry.
 
 For the full rules, calculation method, and process, see the [Refund Policy](/docs/refund).
 
@@ -175,11 +187,11 @@ You will indemnify and hold us harmless against third-party claims arising from 
 
 **Your termination.** You may stop using the service and request account closure at any time.
 
-> ⚠️ **Closing an account does not itself trigger a refund.** Refunds of paid credit are subject to the time limit in the [Refund Policy](/docs/refund) (currently 24 hours from a successful top-up); top-ups beyond that limit are no longer eligible, and promotional credit and subscription allowances are never refundable. Consider spending down your balance before closing the account.
+> ⚠️ **Closing an account does not itself trigger a refund.** Refunds of Pay-as-you-go paid credit are subject to the time limit in the [Refund Policy](/docs/refund) (currently 24 hours from a successful top-up); top-ups beyond that limit are no longer eligible, and promotional credit and personal subscription fees are never refundable. Turn off auto-renewal and consider spending down your balance before closing the account.
 
 **Our termination.** We may suspend or terminate the service where:
 
-- These Terms are seriously breached, in particular Section 6 on acceptable use
+- These Terms are seriously breached, in particular Section 4.1 on personal subscription restrictions and Section 6 on acceptable use
 - The geographic restriction in Section 15 is breached or circumvented
 - There is payment risk such as fraud, stolen cards, or chargebacks
 - Required by law or a competent authority

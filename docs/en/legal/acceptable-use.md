@@ -1,12 +1,12 @@
 ---
 title: Acceptable Use Policy
 description: The rules that calls made through Amux AI must follow, and what happens when they are broken.
-updatedAt: '2026-11-28'
+updatedAt: '2026-12-11'
 group: Legal and policies
 order: 94
 source:
   locale: zh-Hans
-  hash: 'sha256:2f75d35a4d133b11'
+  hash: 'sha256:0dfd78aace819c7c'
 
 ---
 
@@ -72,6 +72,17 @@ These applications are not categorically prohibited, but **a qualified person mu
 
 - The service may not be resold, or provided to third parties in a manner substantially equivalent to resale, without written consent
 - The service may not be used to train competing models
+
+### Personal subscription restrictions
+
+Personal subscription plans (All-in-One Subscription) are **strictly limited to individual personal use by a single natural person**. Each of the following constitutes a severe violation:
+
+- **No sharing or distribution**: sharing a personal subscription account with other individuals or teams, or distributing, lending, renting, or reselling subscription API keys (`amux-sub-`)
+- **No reverse proxies or relays**: using personal subscription quota to operate reverse proxies, relays, pooled/rotated accounts, or any repackaged API exposed to third parties
+- **No business or production workloads**: integrating personal subscriptions into company/team systems, end-user-facing commercial or production applications, or unattended bulk crawling and automated scraping (use Pay-as-you-go billing for business, team, and production workloads)
+- **No circumvention of usage limits**: registering multiple accounts or using technical workarounds to bypass rolling quota windows or fair-use protections
+
+Breaching these restrictions will result in immediate revocation of the subscription and permanent account termination, with **all paid subscription fees and remaining account balances forfeited without refund** (see [Section 4.1 of the Terms of Service](/docs/legal/terms)).
 
 ## Generated content
 
@@ -139,7 +150,7 @@ Depending on severity, we may take the following measures:
 | Notice and request to remediate | Minor or apparently unintentional breaches |
 | Restricting specific models or capabilities | Repeated problems of the same kind |
 | Suspending the account | Serious breaches, or as an interim measure during investigation |
-| Terminating and banning | Severe or repeated breaches, zero-tolerance content, or circumventing the geographic restriction |
+| Terminating and banning | Severe or repeated breaches, zero-tolerance content, breaching personal subscription anti-distribution/anti-proxy restrictions, or circumventing the geographic restriction |
 
 **Where service is terminated for a breach of this policy, the related fees are not refundable** (see the [Terms of Service](/docs/legal/terms)).
 

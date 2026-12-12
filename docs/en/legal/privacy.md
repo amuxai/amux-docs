@@ -1,14 +1,14 @@
 ---
 title: Privacy Policy
 description: What information Amux AI collects, how it is used and stored, where data flows, and how you can exercise your rights.
-updatedAt: '2026-11-28'
+updatedAt: '2026-12-11'
 group: Legal and policies
 order: 92
 redirectFrom:
   - /legal/privacy
 source:
   locale: zh-Hans
-  hash: 'sha256:88621b05d00a4d0c'
+  hash: 'sha256:92dfe15c99ba85e3'
 
 ---
 
@@ -62,7 +62,7 @@ For content you would rather not have retained, call the API directly instead of
 
 For invoicing and reconciliation, we retain aggregated usage records and the transaction ledger long-term. This data is kept even after you delete detailed logs — without it, historical invoices cannot be reproduced.
 
-Information needed for payment (legal name, address, tax ID, invoice email) is provided by you. **We neither handle nor store your full card number**; card details are collected and held directly by the payment provider.
+Information needed for payment (legal name, address, tax ID, invoice email) is provided by you. **We neither handle nor store your full card number**; card details are collected and held directly by the payment provider. When you choose to save a payment method for auto top-up or personal subscription auto-renewal, we store only the payment method identifier returned by the payment provider, the card brand, last four digits, expiry date, and your renewal preferences.
 
 ### Technical information
 
@@ -86,7 +86,7 @@ Ticket content and attachments you submit are stored so that we can handle your 
 |---|---|
 | Providing the service | Account information, API keys, call data |
 | Billing and invoicing | Usage records, transaction ledger, billing details |
-| Security and risk management | Technical information, call metadata, audit records, and automated content safety detection results for playground and generated image/video artifacts |
+| Security and risk management | Technical information, call metadata, audit records (for account security and preventing unauthorized sharing, distribution, reverse proxying, and other abuse), and automated content safety detection results for playground and generated image/video artifacts |
 | Customer support | Account information, ticket content, call records |
 | Troubleshooting failed calls | Sampled failed calls (request body, some request headers, upstream error message) |
 | Improving the service | Aggregated statistics, on-site search terms |
@@ -96,7 +96,7 @@ Ticket content and attachments you submit are stored so that we can handle your 
 
 ## 3. Where your prompts go
 
-**Request content is forwarded to the upstream model provider you select or that routing selects**, and is subject to that provider's own privacy policy. The model catalog states the provider for every model, so you can pin or avoid specific providers.
+**Request content is forwarded to the upstream model provider you select or that routing selects**, and is subject to that provider's own privacy policy. Under Pay-as-you-go billing, the model catalog states the provider for every model, so you can pin or avoid specific providers. Under personal subscriptions, requests are forwarded automatically to the applicable upstream model providers under our automated routing policy and cannot be pinned to a single provider; if you have specific compliance requirements regarding processing locations or individual providers, please use Pay-as-you-go billing with provider pinning.
 
 ### Generation tasks
 
@@ -228,7 +228,7 @@ We do not use advertising cookies and do not share data with third-party adverti
 - **Delete playground conversations** — remove a single turn or an entire conversation at any time
 - **Correction** — change account and billing details in settings
 - **Unsubscribe from marketing and product update emails** — toggle topics or unsubscribe all in console Settings → Email subscriptions, or click the unsubscribe link at the bottom of any email (essential account, security, and billing notifications remain unaffected)
-- **Deletion** — request account deletion through a ticket or by email. Once the request is accepted, the account enters a cooling-off period (normally 24 hours) and we email you the exact deletion time. During this period you can still sign in, view, and download your data, but you cannot top up, make calls, or create new resources; to withdraw the request, reply to that email or open a ticket before the period ends. When the period ends, we handle the deletion by **anonymization**: name, email, avatar, and sign-in methods are cleared; API keys, playground conversations, uploaded and generated files, ticket attachments, and the customer record held by our payment processor are deleted; source IP addresses and personal identifiers are erased from call and sign-in records; and sampled failed calls are deleted. Any remaining balance is forfeited. The transaction ledger and aggregated usage are retained under statutory financial record requirements, at which point those records no longer point to an identifiable person. After deletion, signing up again with the same email creates a new account with no connection to the original one
+- **Deletion** — request account deletion through a ticket or by email. Once the request is accepted, the account enters a cooling-off period (normally 24 hours) and we email you the exact deletion time. During this period you can still sign in, view, and download your data, but you cannot top up, make calls, or create new resources; to withdraw the request, reply to that email or open a ticket before the period ends. When the period ends, we handle the deletion by **anonymization**: name, email, avatar, and sign-in methods are cleared; API keys, playground conversations, uploaded and generated files, ticket attachments, and the customer record held by our payment processor are deleted; source IP addresses and personal identifiers are erased from call and sign-in records; and sampled failed calls are deleted. Any remaining balance and active subscription access are forfeited (and auto-renewal is disabled once the cooling-off period begins). The transaction ledger and aggregated usage are retained under statutory financial record requirements, at which point those records no longer point to an identifiable person. After deletion, signing up again with the same email creates a new account with no connection to the original one
 - **Objection and restriction of processing** — available where applicable law grants you that right
 
 To exercise these rights, contact support@amux.ai. We usually respond within 30 days; where a request is complex we will tell you first and extend appropriately.

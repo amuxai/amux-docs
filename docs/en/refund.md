@@ -1,33 +1,39 @@
 ---
 title: Refunds
 description: Which balance is refundable, how the amount is calculated, how to request one, and what changes on the account afterwards.
-updatedAt: '2026-11-26'
+updatedAt: '2026-12-11'
 group: Billing
 order: 58
 source:
   locale: zh-Hans
-  hash: 'sha256:536e8f7ce835405e'
+  hash: 'sha256:29445baabeb345e2'
 
 ---
 
-Amux AI bills as prepaid credit drawn down by actual usage. This page explains which balance can be refunded, how the amount is calculated, and how to request one.
+Amux AI offers two ways to use the platform: Pay-as-you-go (prepaid credit drawn down by actual usage) and Personal Subscriptions. This page explains what is refundable, how refunds are calculated, and how subscription cancellations work.
 
 ## What is refundable
 
 | Type | Source | Refundable |
 |---|---|---|
-| Paid credit | Added by you | Yes |
+| Paid credit (Pay-as-you-go) | Added by you | Yes (unconsumed portion within 24 hours) |
 | Promotional credit | Campaigns, offers, referral rewards | No |
-| Subscription allowance | Included with a subscription plan | No |
+| Personal subscription fees | New purchases, renewals, upgrades | **No** |
 
-**Charges consume credit in a fixed order: promotional credit → subscription allowance → paid credit**, and within a type, lots expiring sooner go first. The system consumes non-refundable credit first so that refundable paid credit is preserved as far as possible. See [balance, credit, and consumption order](/docs/billing/credits).
+**Pay-as-you-go charges consume credit in a fixed order: promotional credit → paid credit**, and within a type, lots expiring sooner go first. The system consumes non-refundable credit first so that refundable paid credit is preserved as far as possible. See [balance, credit, and consumption order](/docs/billing/credits).
 
-### Conditions
+### Pay-as-you-go conditions
 
 - Only **unconsumed paid credit** is refundable; consumed amounts are not
-- Promotional credit and subscription allowances are not refundable
-- **If service is terminated for a breach of the [terms of service](/docs/legal/terms) — including the acceptable use policy and the geographic restriction — the remaining balance is not refunded**
+- Promotional credit is not refundable
+- **If service is terminated for a breach of the [terms of service](/docs/legal/terms) — including the acceptable use policy, personal subscription restrictions, and the geographic restriction — all remaining balances and paid fees are forfeited without refund**
 - **The refund window is 24 hours from a successful top-up.** Top-ups beyond that window are no longer eligible
+
+## Personal subscription refunds and cancellations
+
+- **Non-refundable.** Except where required by applicable mandatory law, personal subscription fees (including monthly, annual, manual or automatic renewals, and prorated upgrades) take effect immediately upon payment and **are strictly non-refundable regardless of whether any usage has occurred or how much time remains in the cycle, with no partial or prorated refunds**.
+- **Cancelling stops future renewals only.** If you have enabled auto-renewal, you may turn it off at any time in one click from the console Subscription page to stop future charges. Turning off auto-renewal does not interrupt your current paid period — **you retain full access through the end of the current cycle**.
+- **Termination for violation.** Personal subscriptions are strictly for individual personal use; account or key sharing, distribution, reverse proxying, and company, team, or production workloads are prohibited (use Pay-as-you-go for those workloads). If a subscription or account is terminated for breaching these rules, all paid subscription fees and account balances are forfeited without refund.
 
 ## Calculating the amount
 
